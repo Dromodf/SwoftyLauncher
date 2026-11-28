@@ -45,6 +45,8 @@ namespace Swofty.Overcooked2.Core
         private static List<MemberInfo> members = new List<MemberInfo>();
         private static List<FakeMember> fakes = new List<FakeMember>();
         private static bool warned;
+        private static float presenceSetAt = float.MinValue;
+        private static int presenceSets;
 
         internal static ulong LobbyId
         {
@@ -138,6 +140,8 @@ namespace Swofty.Overcooked2.Core
                 }
                 lobby = current;
                 firstSeen.Clear();
+                presenceSetAt = float.MinValue;
+                presenceSets = 0;
                 if (current != 0)
                 {
                     localId = Steam.LocalId();
@@ -147,10 +151,14 @@ namespace Swofty.Overcooked2.Core
             List<MemberInfo> now2 = new List<MemberInfo>();
             if (lobby != 0)
             {
-                if (Steam.MemberData(lobby, localId, LevelShare.PresenceKey) != presence)
+                if (now - presenceSetAt > 5f && Steam.MemberData(lobby, localId, LevelShare.PresenceKey) != presence)
                 {
                     Steam.SetMemberData(lobby, LevelShare.PresenceKey, presence);
-                    host.Log.Info("set lobby member data " + LevelShare.PresenceKey + " = " + presence);
+                    presenceSetAt = now;
+                    if (presenceSets++ < 3)
+                    {
+                        host.Log.Info("set lobby member data " + LevelShare.PresenceKey + " = " + presence);
+                    }
                 }
                 ulong owner = Steam.Owner(lobby);
                 isHost = owner == localId;
