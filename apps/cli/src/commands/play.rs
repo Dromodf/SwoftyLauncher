@@ -74,7 +74,7 @@ impl Execute for PlayArgs {
 }
 
 /// The copy Play uses: the one the launcher picked, else the first one found.
-fn copy(invocation: &Invocation, game: &GameDef) -> Result<PathBuf> {
+pub(crate) fn copy(invocation: &Invocation, game: &GameDef) -> Result<PathBuf> {
     let config = invocation.store.config();
     let found = game.find(&Probe::here(&config));
     let picked = config

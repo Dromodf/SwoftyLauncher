@@ -9,6 +9,7 @@ pub(crate) mod game_addons;
 pub(crate) mod games;
 pub(crate) mod hud;
 pub(crate) mod laps;
+pub(crate) mod levels;
 pub(crate) mod logs;
 pub(crate) mod offline;
 pub(crate) mod play;

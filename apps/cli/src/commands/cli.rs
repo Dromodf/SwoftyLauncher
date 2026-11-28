@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    addons, build, db, dev, game, games, hud, laps, logs, offline, play, postfx, profile, registry, run,
-    saves, settings, setup, shaders, steam, testing, update,
+    addons, build, db, dev, game, games, hud, laps, levels, logs, offline, play, postfx, profile, registry,
+    run, saves, settings, setup, shaders, steam, testing, update,
 };
 
 #[derive(Parser)]
@@ -103,6 +103,11 @@ pub(crate) enum Command {
         about = "Start a game with its Swofty Core and the addons that are on (Overcooked 2: swofty --game overcooked_2 play)"
     )]
     Play(play::PlayArgs),
+    #[command(
+        subcommand,
+        about = "Overcooked 2 custom levels: list, mine, download, upload, play and delete (swofty --game overcooked_2 levels)"
+    )]
+    Levels(levels::LevelsCommand),
     #[command(
         about = "Show whether Steam is running and signed in; --start starts it and waits, as Play does"
     )]

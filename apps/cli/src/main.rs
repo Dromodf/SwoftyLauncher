@@ -89,7 +89,7 @@ fn dispatch(store: &Store, cli: Cli) -> Result<ExitCode> {
     };
     if invocation.game.addons.is_some() && !cli.command.for_every_game() {
         anyhow::bail!(
-            "this command is for F1 25; for {} use addons, play or games",
+            "this command is for F1 25; for {} use addons, levels, play or games",
             invocation.game.info.name
         );
     }
@@ -99,7 +99,10 @@ fn dispatch(store: &Store, cli: Cli) -> Result<ExitCode> {
 impl Command {
     /// Whether the command works for every game; the rest are F1 25's.
     fn for_every_game(&self) -> bool {
-        matches!(self, Command::Addons(_) | Command::Play(_) | Command::Games(_))
+        matches!(
+            self,
+            Command::Addons(_) | Command::Levels(_) | Command::Play(_) | Command::Games(_)
+        )
     }
 }
 
@@ -123,6 +126,7 @@ impl Execute for Command {
             Command::Game(cmd) => cmd.execute(invocation),
             Command::Games(args) => args.execute(invocation),
             Command::Play(args) => args.execute(invocation),
+            Command::Levels(cmd) => cmd.execute(invocation),
             Command::Saves(cmd) => cmd.execute(invocation),
             Command::Laps(cmd) => cmd.execute(invocation),
             Command::Steam(args) => args.execute(invocation),

@@ -242,7 +242,7 @@ fn f1_25_commands_are_refused_for_overcooked_2_and_play_is_refused_for_f1_25() {
     let root = Root::new("scope");
     let e = root.fails(&["--game", "overcooked_2", "build"]);
     assert!(
-        e.contains("this command is for F1 25; for Overcooked 2 use addons, play or games"),
+        e.contains("this command is for F1 25; for Overcooked 2 use addons, levels, play or games"),
         "{e}"
     );
     let e = root.fails(&["play", "--dry-run"]);
@@ -306,4 +306,180 @@ fn play_dry_run_on_windows_places_doorstop_next_to_the_exe() {
     }
     assert!(!game.join("winhttp.dll").exists());
     assert!(!root.0.join("data/games/overcooked_2/sessions").exists());
+}
+
+fn level_json(id: &str, name: &str, version: u32) -> String {
+    serde_json::json!({
+        "schema": 1, "game": "overcooked_2", "id": id, "name": name, "description": "Two kitchens, one hatch.",
+        "author": "swofty", "version": version, "base": { "scene": "Scene_World1_Level1", "title": "1-1" },
+        "players": { "min": 1, "max": 4 }, "time_limit": 180, "core": ">=0.2.0", "layout": { "objects": [] }
+    })
+    .to_string()
+}
+
+impl Root {
+    fn level(&self, rel: &str, id: &str, name: &str) -> PathBuf {
+        self.write(&format!("{rel}/level.json"), &level_json(id, name, 3));
+        std::fs::write(
+            self.0.join(rel).join("thumbnail.png"),
+            b"\x89PNG\r\n\x1a\n\0\0\0\0",
+        )
+        .unwrap();
+        self.0.join(rel)
+    }
+}
+
+fn with_oc2<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+    [&["--game", "overcooked_2"][..], rest].concat()
+}
+
+#[test]
+fn levels_mine_lists_the_editor_levels_and_upload_needs_the_discord_sign_in() {
+    let root = Root::new("levels-mine");
+    assert!(
+        root.ok(&with_oc2(&["levels", "mine"]))
+            .contains("make one in the game: MODS > LEVEL EDITOR")
+    );
+    root.level(
+        "data/games/overcooked_2/levels/mine/a1b2c3d4e5f6",
+        "a1b2c3d4e5f6",
+        "Pass the Plates",
+    );
+    root.write(
+        "data/games/overcooked_2/levels/downloaded/0123456789ab/level.json",
+        "{}",
+    );
+    let out = root.ok(&with_oc2(&["levels", "mine"]));
+    let mut lines = out.lines();
+    let first = lines.next().unwrap();
+    assert!(
+        first.starts_with("a1b2c3d4e5f6 v3    mine       Pass the Plates (1-1, 1-4 players)"),
+        "{out}"
+    );
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .starts_with("0123456789ab ?     unusable   "),
+        "{out}"
+    );
+    let e = root.fails(&with_oc2(&["levels", "upload", "a1b2c3d4e5f6"]));
+    assert!(e.contains("sign in with Discord in Swofty Launcher first"), "{e}");
+    let e = root.fails(&["levels", "mine"]);
+    assert!(e.contains("F1 25 has no custom levels"), "{e}");
+}
+
+#[test]
+#[cfg(not(windows))]
+fn levels_play_starts_the_game_with_the_level_in_its_session() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new("levels-play");
+    root.core();
+    let level = root.level("src/plates", "a1b2c3d4e5f6", "Pass the Plates");
+    root.write("game/Overcooked2.x86_64", "#!/bin/sh\nexit 0\n");
+    let exe = root.0.join("game/Overcooked2.x86_64");
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let game = root.0.join("game").display().to_string();
+    let out = root.ok(&with_oc2(&[
+        "levels",
+        "play",
+        &level.display().to_string(),
+        "--game-dir",
+        &game,
+    ]));
+    assert!(out.contains("to play Pass the Plates"), "{out}");
+    let session = out
+        .lines()
+        .find_map(|l| l.strip_prefix("session "))
+        .map(PathBuf::from)
+        .unwrap();
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(session.join("session.json")).unwrap()).unwrap();
+    assert_eq!(json["play_level"], serde_json::json!(level));
+    assert_eq!(json["inbox"], serde_json::json!(session.join("inbox")));
+    assert_eq!(
+        json["levels_dir"],
+        serde_json::json!(root.0.join("data/games/overcooked_2/levels"))
+    );
+    assert!(session.join("outbox").is_dir());
+    let e = root.fails(&with_oc2(&["levels", "play", "not-a-level"]));
+    assert!(
+        e.contains("not-a-level is not a level folder or a level id"),
+        "{e}"
+    );
+}
+
+#[test]
+fn levels_list_and_download_read_the_levels_server() {
+    use std::io::{BufRead, BufReader, Write};
+    let root = Root::new("levels-list");
+    let src = root.level("src/plates", "a1b2c3d4e5f6", "Pass the Plates");
+    let (_, zip) = swofty_core::games::overcooked_2::levels::package::pack(&src).unwrap();
+    let mut entry: serde_json::Value =
+        serde_json::from_str(&level_json("a1b2c3d4e5f6", "Pass the Plates", 3)).unwrap();
+    entry.as_object_mut().unwrap().remove("layout");
+    entry["uploader"] = serde_json::json!({"id": "1", "name": "chef", "avatar": null});
+    entry["plays"] = 12.into();
+    entry["downloads"] = 7.into();
+    entry["size"] = zip.len().into();
+    entry["sha256"] = swofty_core::game_folder::baseline::sha256_bytes(&zip).into();
+    let list = serde_json::json!({ "levels": [entry.clone()] }).to_string();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).ok();
+            loop {
+                let mut h = String::new();
+                if reader.read_line(&mut h).unwrap_or(0) <= 2 {
+                    break;
+                }
+            }
+            let path = line.split_whitespace().nth(1).unwrap_or_default().to_owned();
+            let body: Vec<u8> = match path.as_str() {
+                p if p.starts_with("/v1/levels?") => list.clone().into_bytes(),
+                "/v1/levels/a1b2c3d4e5f6" => entry.to_string().into_bytes(),
+                "/v1/levels/a1b2c3d4e5f6/download" => zip.clone(),
+                _ => Vec::new(),
+            };
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).ok();
+            stream.write_all(&body).ok();
+        }
+    });
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_swofty"))
+            .args(with_oc2(args))
+            .env("SWOFTY_DATA_DIR", root.0.join("data"))
+            .env("SWOFTY_REGISTRY_URL", &base)
+            .env("SWOFTY_USAGE", "0")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let out = run(&["levels", "list", "--sort", "plays"]);
+    assert!(
+        out.lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("a1b2c3d4e5f6    3     12         7  Pass the Plates by chef (1-1, 1-4 players)"),
+        "{out}"
+    );
+    let out = run(&["levels", "download", "a1b2c3d4e5f6"]);
+    let dir = root
+        .0
+        .join("data/games/overcooked_2/levels/downloaded/a1b2c3d4e5f6");
+    assert_eq!(out, format!("downloaded a1b2c3d4e5f6 v3 to {}\n", dir.display()));
+    assert!(dir.join("level.json").is_file() && dir.join("thumbnail.png").is_file());
+    assert!(run(&["levels", "mine"]).contains("downloaded"));
 }
