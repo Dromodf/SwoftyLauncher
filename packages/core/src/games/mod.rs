@@ -43,6 +43,16 @@ pub trait Launch: Sync {
             "this game is started through its own Play".into(),
         ))
     }
+
+    /// [`Launch::start`], with the core playing the custom level in the folder `level` once the main menu shows.
+    fn start_level(&self, _root: &Path, _game_dir: &Path, _level: &Path) -> crate::Result<Started> {
+        Err(crate::Error::Other("this game has no custom levels".into()))
+    }
+
+    /// The session folder of the game running now that this data folder started, when one is.
+    fn running_session(&self, _root: &Path) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// A game [`Launch::start`] started: the process the launcher spawned and the session it plays.
@@ -129,6 +139,8 @@ pub struct GameDef {
     pub addon_kinds: &'static [Kind],
     pub online: bool,
     pub time_trial: bool,
+    /// Custom levels the launcher lists, shares and plays, made in the game's own editor.
+    pub levels: bool,
     pub detect: &'static dyn Detect,
     pub build: Option<&'static dyn Build>,
     pub loader: Option<&'static dyn Loader>,
@@ -145,6 +157,7 @@ pub struct Capabilities {
     pub online: bool,
     pub time_trial: bool,
     pub addons: bool,
+    pub levels: bool,
 }
 
 impl GameDef {
@@ -156,6 +169,7 @@ impl GameDef {
             online: self.online,
             time_trial: self.time_trial,
             addons: !self.addon_kinds.is_empty() || self.addons.is_some(),
+            levels: self.levels && self.launch.is_some(),
         }
     }
 

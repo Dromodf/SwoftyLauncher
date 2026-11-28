@@ -1,9 +1,12 @@
 //! Overcooked 2: found on Steam and the Epic Games Launcher, its own addon store under
-//! `<data>/games/overcooked_2/`, and Play that starts it with the Swofty Core for Overcooked 2.
+//! `<data>/games/overcooked_2/`, Play that starts it with the Swofty Core for Overcooked 2, and custom levels the
+//! launcher lists, shares and sends to the running core.
 
 pub mod addons;
 pub mod core_dir;
+pub mod inbox;
 pub mod launch;
+pub mod levels;
 pub mod manifest;
 pub mod session;
 
@@ -24,6 +27,7 @@ pub static DEF: GameDef = GameDef {
     addon_kinds: &[],
     online: false,
     time_trial: false,
+    levels: true,
     detect: &ByStores,
     build: None,
     loader: Some(&Doorstop),
@@ -50,16 +54,39 @@ impl Launch for Direct {
             game_dir,
             &launch::Host::here(),
             &crate::updates::release::current_version().to_string(),
+            None,
         )
+    }
+
+    fn start_level(&self, root: &Path, game_dir: &Path, level: &Path) -> Result<Started> {
+        levels::read(level)?;
+        start(
+            root,
+            game_dir,
+            &launch::Host::here(),
+            &crate::updates::release::current_version().to_string(),
+            Some(level),
+        )
+    }
+
+    fn running_session(&self, root: &Path) -> Option<PathBuf> {
+        running_session(&addons::Store::new(root))
     }
 }
 
-/// Writes the session, places what the launch needs and spawns the game.
-pub fn start(root: &Path, game_dir: &Path, host: &launch::Host, launcher: &str) -> Result<Started> {
+/// Writes the session, places what the launch needs and spawns the game; `play_level` is a level folder the core
+/// plays once the main menu shows.
+pub fn start(
+    root: &Path,
+    game_dir: &Path,
+    host: &launch::Host,
+    launcher: &str,
+    play_level: Option<&Path>,
+) -> Result<Started> {
     let core = core_dir::require()?;
     launch::build_in(game_dir, host.os)?;
     let store = addons::Store::new(root);
-    let written = session::write(&store, game_dir, launcher, catalog::now_secs())?;
+    let written = session::write(&store, game_dir, launcher, catalog::now_secs(), play_level)?;
     let plan = launch::plan(game_dir, &core, &written.path, host)?;
     let placed = plan.place()?;
     let started = Started {
@@ -77,6 +104,18 @@ pub fn start(root: &Path, game_dir: &Path, host: &launch::Host, launcher: &str) 
         placed,
     };
     Ok(started)
+}
+
+/// The session folder of an Overcooked 2 running now that a launcher or the CLI started from the data folder of
+/// `store`, read from the session its process was given.
+pub fn running_session(store: &addons::Store) -> Option<PathBuf> {
+    let sessions = std::path::absolute(store.sessions_dir()).ok()?;
+    crate::platform::process::running_named(launch::LINUX_EXE)
+        .into_iter()
+        .filter_map(|pid| crate::platform::process::env_of(pid, session::ENV))
+        .map(PathBuf::from)
+        .filter_map(|file| file.parent().map(Path::to_path_buf))
+        .find(|dir| dir.starts_with(&sessions) && dir.join(session::SESSION_FILE).is_file())
 }
 
 /// The Overcooked 2 addon store as the games seam offers it.

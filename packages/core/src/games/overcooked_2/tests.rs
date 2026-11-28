@@ -351,8 +351,9 @@ fn the_session_lists_the_addons_on_in_load_order_as_the_contract_says() {
     std::fs::create_dir_all(&game).unwrap();
     let secs = crate::catalog::epoch("2026-11-29T00:15:02Z").unwrap();
     assert_eq!(session::stamp(secs), "20261129-001502");
-    let written = session::write(&store, &game, "1.10.63", secs).unwrap();
-    let again = session::write(&store, &game, "1.10.63", secs).unwrap();
+    let written = session::write(&store, &game, "1.10.63", secs, None).unwrap();
+    let level = t.0.join("level");
+    let again = session::write(&store, &game, "1.10.63", secs, Some(&level)).unwrap();
     assert_eq!(
         written.dir,
         data.join("games/overcooked_2/sessions/20261129-001502")
@@ -382,8 +383,19 @@ fn the_session_lists_the_addons_on_in_load_order_as_the_contract_says() {
             "log": written.dir.join("core.log"),
             "status": written.dir.join("status.json"),
             "addons": [addon("b.second"), addon("a.first")],
+            "levels_dir": game_data.join("levels"),
+            "inbox": written.dir.join("inbox"),
         })
     );
+    for made in ["inbox", "outbox"] {
+        assert!(written.dir.join(made).is_dir(), "{made}");
+    }
+    for made in ["levels/mine", "levels/downloaded"] {
+        assert!(game_data.join(made).is_dir(), "{made}");
+    }
+    let again_json: serde_json::Value = serde_json::from_slice(&std::fs::read(&again.path).unwrap()).unwrap();
+    assert_eq!(again_json["play_level"], serde_json::json!(level));
+    assert_eq!(again_json["inbox"], serde_json::json!(again.dir.join("inbox")));
     assert_eq!(session::latest(&store), Some(again.dir.clone()));
     assert_eq!(written.status(), None);
     std::fs::write(
@@ -592,7 +604,7 @@ fn play_writes_the_session_and_starts_the_game_with_its_environment() {
     let game = t.0.join("game");
     // SAFETY: this test is the only one that sets the core folder variable.
     unsafe { std::env::set_var(core_dir::ENV, &core.0) };
-    let mut started = start(&data, &game, &linux(), "1.10.63").unwrap();
+    let mut started = start(&data, &game, &linux(), "1.10.63", None).unwrap();
     unsafe { std::env::remove_var(core_dir::ENV) };
     assert!(started.child.wait().unwrap().success());
     started.finish();

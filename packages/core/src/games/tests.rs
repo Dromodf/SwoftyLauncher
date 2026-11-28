@@ -152,6 +152,7 @@ fn f1_25_has_every_capability_it_had() {
             online: true,
             time_trial: true,
             addons: true,
+            levels: false,
         }
     );
     for kind in KINDS {
@@ -172,6 +173,7 @@ fn overcooked_2_plays_with_its_own_addon_store_and_core() {
             online: false,
             time_trial: false,
             addons: true,
+            levels: true,
         }
     );
     assert!(d.addons.is_some());

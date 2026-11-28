@@ -42,6 +42,7 @@ pub static DEF: GameDef = GameDef {
     ],
     online: true,
     time_trial: true,
+    levels: false,
     detect: &Copies,
     build: Some(&Pipeline),
     loader: Some(&VersionProxy),

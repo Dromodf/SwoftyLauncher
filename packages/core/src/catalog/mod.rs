@@ -702,16 +702,20 @@ pub fn log(root: &Path, line: &str) {
 }
 
 pub fn verify(v: &Version, len: u64, sha256: &str) -> Result<()> {
-    if len != v.size {
+    verify_listed("the registry", v.size, &v.sha256, len, sha256)
+}
+
+/// Checks a download of `len` bytes with the SHA-256 `sha256` against the `size` and `listed` SHA-256 that
+/// `lister` lists for it.
+pub fn verify_listed(lister: &str, size: u64, listed: &str, len: u64, sha256: &str) -> Result<()> {
+    if len != size {
         return Err(Error::Other(format!(
-            "downloaded {len} bytes, the registry lists {}",
-            v.size
+            "downloaded {len} bytes, {lister} lists {size}"
         )));
     }
-    if !sha256.eq_ignore_ascii_case(v.sha256.trim()) {
+    if !sha256.eq_ignore_ascii_case(listed.trim()) {
         return Err(Error::Other(format!(
-            "the download's SHA-256 is {sha256}, the registry lists {}",
-            v.sha256
+            "the download's SHA-256 is {sha256}, {lister} lists {listed}"
         )));
     }
     Ok(())

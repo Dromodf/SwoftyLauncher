@@ -76,6 +76,24 @@ pub fn flag(name: &str, value: impl AsRef<std::ffi::OsStr>) -> std::ffi::OsStrin
     arg
 }
 
+/// The pids of the processes running an exe named `name`.
+pub fn running_named(name: &str) -> Vec<u32> {
+    named(name).into_iter().map(|p| p.pid).collect()
+}
+
+/// The value of `key` in the environment the process `pid` was started with, where the system shows it (Linux).
+pub fn env_of(pid: u32, key: &str) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
+    let prefix = format!("{key}=");
+    environ
+        .split(|&b| b == 0)
+        .find_map(|entry| entry.strip_prefix(prefix.as_bytes()))
+        .map(|value| String::from_utf8_lossy(value).into_owned())
+}
+
 pub fn game_running() -> bool {
     !game_processes().is_empty()
 }

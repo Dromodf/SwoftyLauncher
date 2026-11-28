@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::addons::Store;
+use super::levels::Store as Levels;
 use crate::{Result, io_err};
 
 pub const ENV: &str = "SWOFTY_OC2_SESSION";
@@ -34,6 +35,15 @@ pub struct Session {
     pub log: PathBuf,
     pub status: PathBuf,
     pub addons: Vec<SessionAddon>,
+    /// `<data>/games/overcooked_2/levels`: `mine/` for the editor's levels, `downloaded/` for the server's.
+    #[serde(default)]
+    pub levels_dir: PathBuf,
+    /// Where the launcher sends commands to the running core.
+    #[serde(default)]
+    pub inbox: PathBuf,
+    /// The level folder to play once, when the main menu first shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_level: Option<PathBuf>,
 }
 
 /// What the core writes to `status` once the addons are loaded.
@@ -109,6 +119,9 @@ pub fn build(store: &Store, game_dir: &Path, launcher: &str, dir: &Path) -> Sess
         data_dir: abs(&store.dir),
         log: dir.join(LOG_FILE),
         status: dir.join(STATUS_FILE),
+        levels_dir: abs(&Levels::of(store).dir),
+        inbox: super::inbox::inbox_dir(dir),
+        play_level: None,
         addons: store
             .on()
             .into_iter()
@@ -123,11 +136,26 @@ pub fn build(store: &Store, game_dir: &Path, launcher: &str, dir: &Path) -> Sess
     }
 }
 
-/// Writes a new session for the copy in `game_dir` with the addons on in `store`, under its sessions folder.
-pub fn write(store: &Store, game_dir: &Path, launcher: &str, secs: i64) -> Result<Written> {
+/// Writes a new session for the copy in `game_dir` with the addons on in `store`, under its sessions folder, with
+/// its inbox and outbox and the levels folders made. `play_level` is the level folder to play at the main menu.
+pub fn write(
+    store: &Store,
+    game_dir: &Path,
+    launcher: &str,
+    secs: i64,
+    play_level: Option<&Path>,
+) -> Result<Written> {
     let dir = next_dir(store, secs);
-    std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
-    let session = build(store, game_dir, launcher, &dir);
+    for made in [
+        dir.clone(),
+        super::inbox::inbox_dir(&dir),
+        super::inbox::outbox_dir(&dir),
+    ] {
+        std::fs::create_dir_all(&made).map_err(io_err(&made))?;
+    }
+    Levels::of(store).ensure()?;
+    let mut session = build(store, game_dir, launcher, &dir);
+    session.play_level = play_level.map(|p| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()));
     let path = dir.join(SESSION_FILE);
     crate::write_json(&path, &session)?;
     Ok(Written { dir, path, session })
