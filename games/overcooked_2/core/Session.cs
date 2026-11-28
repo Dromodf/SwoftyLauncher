@@ -26,6 +26,9 @@ namespace Swofty.Overcooked2.Core
         internal string DataDir;
         internal string Log;
         internal string Status;
+        internal string LevelsDir;
+        internal string Inbox;
+        internal string PlayLevel;
         internal List<SessionAddon> Addons = new List<SessionAddon>();
         internal List<string> Warnings = new List<string>();
 
@@ -38,6 +41,27 @@ namespace Swofty.Overcooked2.Core
             string parent = System.IO.Path.GetDirectoryName(addon.Dir);
             string root = string.IsNullOrEmpty(parent) ? addon.Dir : System.IO.Path.GetDirectoryName(parent);
             return System.IO.Path.Combine(root ?? addon.Dir, "addon-data");
+        }
+
+        internal string Outbox
+        {
+            get
+            {
+                string dir = string.IsNullOrEmpty(Path) ? null : System.IO.Path.GetDirectoryName(Path);
+                return string.IsNullOrEmpty(dir) ? null : System.IO.Path.Combine(dir, "outbox");
+            }
+        }
+
+        internal string EffectiveLevelsDir
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(LevelsDir))
+                {
+                    return LevelsDir;
+                }
+                return string.IsNullOrEmpty(DataDir) ? null : System.IO.Path.Combine(DataDir, "levels");
+            }
         }
 
         internal static Session Load(string path)
@@ -92,6 +116,9 @@ namespace Swofty.Overcooked2.Core
             s.DataDir = OptString(obj, "data_dir");
             s.Log = OptString(obj, "log");
             s.Status = OptString(obj, "status");
+            s.LevelsDir = OptString(obj, "levels_dir");
+            s.Inbox = OptString(obj, "inbox");
+            s.PlayLevel = OptString(obj, "play_level");
             object addons;
             if (obj.TryGetValue("addons", out addons) && addons != null)
             {
