@@ -98,6 +98,8 @@ namespace Swofty.Overcooked2.Tests
         {
             MainMenu.ResetForTests();
             Game.ResetForTests();
+            Levels.ResetForTests();
+            CustomLevels.ResetForTests();
             Dialogs.Backend = null;
             Runtime.SetAddons(new AddonInfo[0]);
             Runtime.LauncherVersion = null;

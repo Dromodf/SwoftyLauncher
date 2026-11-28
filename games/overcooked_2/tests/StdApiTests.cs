@@ -117,7 +117,7 @@ namespace Swofty.Overcooked2.Tests
 
             IList<AddonInfo> addons = Runtime.Addons;
 
-            Assert.Equal("0.1.0", Runtime.StdVersion);
+            Assert.Equal("0.2.0", Runtime.StdVersion);
             Assert.Equal("1.10.63", Runtime.LauncherVersion);
             Assert.Equal(new[] { "a 1.0.0 (loaded)", "b 2.0.0 (failed: nope)" }, addons.Select(x => x.ToString()));
             Assert.True(addons.IsReadOnly);
@@ -151,6 +151,8 @@ namespace Swofty.Overcooked2.Tests
                 ["Game"] = new[] { "SceneLoaded", "Version" },
                 ["Runtime"] = new[] { "Addons", "CoreVersion", "LauncherVersion", "StdVersion" },
                 ["AddonInfo"] = new[] { "Error", "Id", "Loaded", "Name", "Version" },
+                ["Levels"] = new[] { "Current", "LevelEnded", "LevelStarted" },
+                ["LevelInfo"] = new[] { "Author", "BaseScene", "BaseTitle", "Description", "Id", "Name", "Version" },
             };
 
             Type[] exported = typeof(IAddon).Assembly.GetExportedTypes();
