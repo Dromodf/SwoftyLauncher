@@ -151,6 +151,8 @@ namespace Swofty.Overcooked2.Tests
                 ["Game"] = new[] { "SceneLoaded", "Version" },
                 ["Runtime"] = new[] { "Addons", "CoreVersion", "LauncherVersion", "StdVersion" },
                 ["AddonInfo"] = new[] { "Error", "Id", "Loaded", "Name", "Version" },
+                ["Lobby"] = new[] { "Changed", "IsHost", "Members", "Online" },
+                ["LobbyMember"] = new[] { "CoreVersion", "IsHost", "IsLocal", "Name", "OnSwofty", "SteamId" },
             };
 
             Type[] exported = typeof(IAddon).Assembly.GetExportedTypes();

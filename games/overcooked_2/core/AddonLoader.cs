@@ -141,6 +141,7 @@ namespace Swofty.Overcooked2.Core
             MainMenu.RemoveOwnedBy(ctx.Id);
             MainMenu.RemoveHandlersOwnedBy(ctx.Id);
             Game.RemoveHandlersOwnedBy(ctx.Id);
+            Lobby.RemoveHandlersOwnedBy(ctx.Id);
             if (ctx.HasHarmony)
             {
                 try
