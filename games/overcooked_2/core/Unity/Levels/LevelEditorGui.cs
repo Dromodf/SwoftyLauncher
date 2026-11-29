@@ -452,6 +452,18 @@ namespace Swofty.Overcooked2.Core
             tipKey = null;
             mouseGui = Event.current.mousePosition;
             tipClip = Screenful;
+            Event ev = Event.current;
+            if (ev.type == EventType.KeyDown && (ev.keyCode == KeyCode.Tab || ev.character == '\t'))
+            {
+                ev.Use();
+            }
+            if (dropFocus)
+            {
+                GUI.FocusControl(null);
+                GUIUtility.keyboardControl = 0;
+                dropFocus = false;
+                typing = false;
+            }
             unfocusCheck = Event.current.type == EventType.MouseDown && !string.IsNullOrEmpty(GUI.GetNameOfFocusedControl());
             bool live = modal == Modal.None;
             GUI.enabled = live;
@@ -518,7 +530,7 @@ namespace Swofty.Overcooked2.Core
         {
             Rect r = new Rect(12f, 12f, W - 24f, 60f);
             Block(r);
-            GUI.Box(r, GUIContent.none, skin.Panel);
+            Backing(r, skin.Panel);
             float x = r.xMax - 9f;
             x = BarButton(x, r, "EXIT", "Esc", "Leave the editor; asks first if there are unsaved changes", skin.Soft, Exit);
             x = BarButton(x, r, "SAVE", "Ctrl+S", "Save the level and its thumbnail", skin.Button, () => Save(false));
@@ -720,6 +732,15 @@ namespace Swofty.Overcooked2.Core
         }
 
         private bool unfocusCheck;
+        private bool dropFocus;
+
+        private void Backing(Rect r, GUIStyle style)
+        {
+            bool was = GUI.enabled;
+            GUI.enabled = true;
+            GUI.Box(r, GUIContent.none, style);
+            GUI.enabled = was;
+        }
 
         private void NoteField(Rect r)
         {
@@ -737,7 +758,7 @@ namespace Swofty.Overcooked2.Core
         private void PaletteGui(Rect r)
         {
             Block(r);
-            GUI.Box(r, GUIContent.none, skin.Panel);
+            Backing(r, skin.Panel);
             float x = r.x + 14f;
             float w = r.width - 28f;
             float y = r.y + 12f;
@@ -897,7 +918,7 @@ namespace Swofty.Overcooked2.Core
                 keyW = skin.KeyCap.CalcSize(new GUIContent("1-9")).x;
                 GUI.Label(new Rect(r.xMax - keyW, r.y + (r.height - 24f) / 2f, keyW, 24f), "1-9", skin.KeyCap);
             }
-            GUIStyle head = Aligned(current ? skin.Heading : skin.LabelBold, TextAnchor.MiddleLeft);
+            GUIStyle head = Aligned(current ? skin.LabelAccent : skin.LabelBold, TextAnchor.MiddleLeft);
             FitLabel(new Rect(x, r.y, r.xMax - x - keyW - 8f, r.height), title, head);
         }
 
@@ -954,7 +975,7 @@ namespace Swofty.Overcooked2.Core
         private void LevelPanel(Rect r)
         {
             Block(r);
-            GUI.Box(r, GUIContent.none, skin.Panel);
+            Backing(r, skin.Panel);
             float x = r.x + 14f;
             float w = r.width - 28f;
             float y = r.y + 12f;
@@ -1401,7 +1422,7 @@ namespace Swofty.Overcooked2.Core
             float y = Mathf.Clamp(at.y - cardH / 2f, TopY, Math.Max(TopY, H - StatusHeight - 24f - cardH));
             Rect r = new Rect(x, y, width, cardH);
             Block(r);
-            GUI.Box(r, GUIContent.none, skin.Panel);
+            Backing(r, skin.Panel);
             float h = carried != null ? CarryCard(r) : ThingCard(r, t);
             if (Event.current.type == EventType.Repaint)
             {
@@ -1578,7 +1599,7 @@ namespace Swofty.Overcooked2.Core
         {
             Rect r = new Rect(12f, H - StatusHeight - 12f, W - 24f, StatusHeight);
             Block(r);
-            GUI.Box(r, GUIContent.none, skin.Bar);
+            Backing(r, skin.Bar);
             float x = r.x + 16f;
             x = Segment(x, r, "CELL", cursorOnGrid ? cx + ", " + cz : "-", 128f);
             string tool = carried != null ? "CARRY " + LevelEditModel.Label(carried.Kind, carried.Item, model.Facts)

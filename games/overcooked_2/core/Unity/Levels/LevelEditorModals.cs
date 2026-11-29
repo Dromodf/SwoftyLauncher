@@ -29,7 +29,7 @@ namespace Swofty.Overcooked2.Core
         private Vector2 listScroll;
         private Vector2 addonScroll;
         private float listContentH = 600f;
-        private float addonContentH = 400f;
+        private float addonContentH = 80f;
         private bool listFollow;
 
         private void OpenRecipe(string id)
@@ -334,8 +334,7 @@ namespace Swofty.Overcooked2.Core
             {
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Tab))
                 {
-                    GUIUtility.keyboardControl = 0;
-                    typing = false;
+                    dropFocus = true;
                 }
                 return;
             }
@@ -420,9 +419,25 @@ namespace Swofty.Overcooked2.Core
             return step;
         }
 
+        private float RecipeHeight()
+        {
+            float h = 374f + draft.Parts.Count * 56f + (draft.Parts.Count < RecipeSpec.MaxParts ? 52f : 0f);
+            float w = Math.Min(W - 80f, 940f) - 64f;
+            List<string> problems = DraftProblems();
+            if (problems.Count == 0)
+            {
+                h += 26f;
+            }
+            foreach (string p in problems)
+            {
+                h += skin.Problem.CalcHeight(new GUIContent("! " + p), w) + 4f;
+            }
+            return Math.Max(520f, h);
+        }
+
         private void RecipeGui()
         {
-            Rect r = ModalRect(940f, 820f);
+            Rect r = ModalRect(940f, RecipeHeight());
             GUI.Box(r, GUIContent.none, skin.Modal);
             float x = r.x + 32f;
             float w = r.width - 64f;
@@ -685,7 +700,7 @@ namespace Swofty.Overcooked2.Core
 
         private void AddonsGui()
         {
-            Rect r = ModalRect(880f, 720f);
+            Rect r = ModalRect(880f, Math.Max(400f, 270f + Math.Max(addonContentH, 80f)));
             GUI.Box(r, GUIContent.none, skin.Modal);
             float x = r.x + 32f;
             float w = r.width - 64f;

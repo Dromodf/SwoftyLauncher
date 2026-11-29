@@ -78,6 +78,10 @@ namespace Swofty.Overcooked2.Core
         {
             ContentEntry e = new ContentEntry();
             e.Item = item;
+            if (item.Icon == null && item.IconPath != null)
+            {
+                ContentKitchen.IconFor(item);
+            }
             e.AddonName = item.Addon;
             foreach (AddonInfo a in Runtime.Addons)
             {

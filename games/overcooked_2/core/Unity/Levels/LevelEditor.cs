@@ -470,8 +470,9 @@ namespace Swofty.Overcooked2.Core
                 string id = node == null ? "item:" + kv.Key : node.name;
                 f.ItemIngredient[kv.Key] = id;
                 f.ItemMakes[kv.Key] = Makes(kv.Value, props);
-                f.Titles[kv.Key] = KitchenFacts.Pretty(kv.Key);
-                f.Titles[id] = KitchenFacts.Pretty(kv.Key);
+                string title = node == null ? KitchenFacts.Pretty(kv.Key) : RecipeTitle(node.name);
+                f.Titles[kv.Key] = title;
+                f.Titles[id] = title;
                 EditorIcon icon = node == null ? null : EditorIcon.Of(R.Get(node, "m_iconSprite") as Sprite);
                 if (icon != null)
                 {
@@ -495,6 +496,7 @@ namespace Swofty.Overcooked2.Core
                 f.Titles[r.Order] = r.Title;
                 f.RecipeNeeds[r.Order] = r.Needs;
             }
+            MatchLooseCrates(f);
             foreach (object e in BaseKitchens.BaseEntries(kitchen))
             {
                 string name = BaseKitchens.OrderName(e);
@@ -505,6 +507,37 @@ namespace Swofty.Overcooked2.Core
             }
             ContentFacts(f);
             return f;
+        }
+
+        private void MatchLooseCrates(KitchenFacts f)
+        {
+            foreach (KeyValuePair<string, string> kv in new List<KeyValuePair<string, string>>(f.ItemIngredient))
+            {
+                List<string> makes = f.ItemMakes[kv.Key];
+                if (!kv.Value.StartsWith("item:", StringComparison.Ordinal) || makes.Count > 0)
+                {
+                    continue;
+                }
+                foreach (Recipe r in recipes)
+                {
+                    foreach (string need in r.Needs)
+                    {
+                        if (need.Length >= 3 && kv.Key.IndexOf(need, StringComparison.OrdinalIgnoreCase) >= 0 && !makes.Contains(need))
+                        {
+                            makes.Add(need);
+                        }
+                    }
+                }
+                if (makes.Count == 1)
+                {
+                    string title;
+                    if (f.Titles.TryGetValue(makes[0], out title))
+                    {
+                        f.Titles[kv.Key] = title;
+                        f.Titles[kv.Value] = title;
+                    }
+                }
+            }
         }
 
         private static List<string> Makes(GameObject prefab, Type props)
@@ -577,7 +610,7 @@ namespace Swofty.Overcooked2.Core
                     s = s.Substring(prefix.Length);
                 }
             }
-            foreach (string suffix in new[] { "_Order", "_Recipe", "_Ingredient" })
+            foreach (string suffix in new[] { "_Order", "_Recipe", "_Ingredient", "_New" })
             {
                 if (s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 {
@@ -614,6 +647,17 @@ namespace Swofty.Overcooked2.Core
                             if (model.Facts.ItemIngredient.TryGetValue(crate.Key, out node))
                             {
                                 ingredientIcons.TryGetValue(node, out icon);
+                            }
+                            List<string> makes;
+                            if (icon == null && model.Facts.ItemMakes.TryGetValue(crate.Key, out makes))
+                            {
+                                foreach (string m in makes)
+                                {
+                                    if (ingredientIcons.TryGetValue(m, out icon))
+                                    {
+                                        break;
+                                    }
+                                }
                             }
                             s.Icon = icon ?? EditorIcons.Render(crate.Value.Go, 128);
                             c.Slots.Add(s);
@@ -935,8 +979,7 @@ namespace Swofty.Overcooked2.Core
                 {
                     if (Input.GetKeyDown(KeyCode.Escape) || ((Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Tab)) && GUI.GetNameOfFocusedControl() != "swofty.description"))
                     {
-                        GUIUtility.keyboardControl = 0;
-                        typing = false;
+                        dropFocus = true;
                     }
                 }
                 else if (Shown && Time.frameCount > quietUntil)
