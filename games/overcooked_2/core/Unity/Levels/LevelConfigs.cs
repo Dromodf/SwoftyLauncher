@@ -84,6 +84,10 @@ namespace Swofty.Overcooked2.Core
             object freestyle = baseList == null ? null : R.Get(baseList, "m_freestyle");
             R.Set(list, "m_freestyle", freestyle ?? Array.CreateInstance(entryType, 0));
             R.Set(round, "m_recipes", list);
+            if (HarmonyLib.AccessTools.Field(round.GetType(), "m_manualOrder") != null)
+            {
+                R.Set(round, "m_manualOrder", Array.CreateInstance(entryType, 0));
+            }
             ExtendMatching(config, orders);
             return config;
         }
