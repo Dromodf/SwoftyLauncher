@@ -13,7 +13,7 @@ namespace Swofty.Overcooked2.Core
         internal const string OffLabel = "Not Using\nSwofty Launcher";
         internal const string OffWarning = "Things may break";
         private const string BadgeName = "SwoftyPresence";
-        private const float MessageShift = 26f;
+        private const float MessageShift = 34f;
 
         private static readonly Color Green = new Color(0.36f, 0.86f, 0.42f, 1f);
         private static readonly Color Red = new Color(0.95f, 0.33f, 0.30f, 1f);
@@ -312,7 +312,7 @@ namespace Swofty.Overcooked2.Core
             rt.anchorMin = new Vector2(0.5f, 0f);
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.sizeDelta = new Vector2(slotRect.rect.width + 6f, 56f);
+            rt.sizeDelta = new Vector2(slotRect.rect.width + 6f, 62f);
             rt.anchoredPosition = new Vector2(0f, -3f);
 
             GameObject dotGo = new GameObject("Dot", typeof(RectTransform));
@@ -322,7 +322,7 @@ namespace Swofty.Overcooked2.Core
             dotRect.anchorMin = new Vector2(0.5f, 1f);
             dotRect.anchorMax = new Vector2(0.5f, 1f);
             dotRect.pivot = new Vector2(0.5f, 0.5f);
-            dotRect.sizeDelta = new Vector2(11f, 11f);
+            dotRect.sizeDelta = new Vector2(12f, 12f);
             Component image = dotGo.AddComponent(imageType);
             Ui.SetSprite(image, DotSprite());
             SetProperty(image, "raycastTarget", false);
@@ -337,7 +337,7 @@ namespace Swofty.Overcooked2.Core
             textRect.offsetMax = Vector2.zero;
             Component text = textGo.AddComponent(textType);
             SetProperty(text, "font", ChalkFont(slot));
-            SetProperty(text, "fontSize", 15);
+            SetProperty(text, "fontSize", 17);
             SetProperty(text, "lineSpacing", 0.82f);
             SetProperty(text, "supportRichText", true);
             SetProperty(text, "alignment", TextAnchor.UpperCenter);
@@ -425,7 +425,7 @@ namespace Swofty.Overcooked2.Core
                 }
                 state = now;
                 string label = on ? OnLabel : OffLabel;
-                string body = on ? label : label + "\n<size=13><color=#" + Hex(Warning) + ">" + OffWarning + "</color></size>";
+                string body = on ? label : label + "\n<size=14><color=#" + Hex(Warning) + ">" + OffWarning + "</color></size>";
                 SetProperty(Text, "text", body);
                 SetProperty(Text, "color", on ? Green : Red);
                 SetProperty(DotImage, "color", on ? Green : Red);

@@ -29,7 +29,7 @@ namespace Swofty.Overcooked2.Core
             string legend = Legend.Current();
             Type symbols = AccessTools.Inner(dialogType, "Symbols");
             object warning = Enum.Parse(symbols, "Warning");
-            AccessTools.Method(dialogType, "Initialize").Invoke(dialog, new object[] { title, body, "Text.Dialog.Prompt.Yes", "Text.Dialog.Prompt.Cancel", string.Empty, warning, false, false, false });
+            AccessTools.Method(dialogType, "Initialize").Invoke(dialog, new object[] { title, body, "Text.Button.Confirm", "Text.Button.Cancel", string.Empty, warning, false, false, false });
             Component confirmButton = Ui.Field(dialog, "m_ConfirmButton") as Component;
             if (confirmButton != null)
             {
