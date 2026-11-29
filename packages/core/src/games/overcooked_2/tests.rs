@@ -44,7 +44,8 @@ impl Tree {
         );
         self.file("dist/core/Swofty.Overcooked2.Core.dll", b"MZ");
         self.file("dist/doorstop/linux_x64/libdoorstop.so", b"\x7fELF");
-        self.file("dist/doorstop/windows_x64/winhttp.dll", b"MZ doorstop");
+        self.file("dist/doorstop/windows_x86/winhttp.dll", b"MZ doorstop");
+        self.file("dist/doorstop/windows_x64/winhttp.dll", b"MZ doorstop x64");
         CoreDir(self.0.join("dist"))
     }
 }
@@ -562,7 +563,7 @@ fn the_windows_launch_places_only_winhttp_and_turns_doorstop_on_from_its_command
     assert_eq!(
         plan.place,
         [Place::Copy {
-            from: core.0.join("doorstop/windows_x64/winhttp.dll"),
+            from: core.0.join("doorstop/windows_x86/winhttp.dll"),
             to: game.join("winhttp.dll"),
         }]
     );
@@ -708,7 +709,7 @@ fn the_windows_build_on_linux_runs_under_proton_with_its_paths_through_wine_s_z_
     assert_eq!(
         plan.place,
         [Place::Copy {
-            from: core.doorstop_windows(),
+            from: core.doorstop_windows(launch::Bits::X86),
             to: game.join("winhttp.dll"),
         }]
     );
@@ -1316,4 +1317,45 @@ fn a_windows_game_is_found_running_by_the_pid_its_session_recorded_and_swept_onc
     assert!(running_sessions(&store).is_empty());
     assert_eq!(placed::sweep_here(&store).cleared, [session]);
     assert!(!game.join("winhttp.dll").exists());
+}
+
+fn pe(machine: u16) -> Vec<u8> {
+    let mut exe = vec![0u8; 0x90];
+    exe[..2].copy_from_slice(b"MZ");
+    exe[60..64].copy_from_slice(&0x80u32.to_le_bytes());
+    exe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    exe[0x84..0x86].copy_from_slice(&machine.to_le_bytes());
+    exe
+}
+
+#[test]
+fn the_windows_launch_places_the_doorstop_built_for_the_exe_steam_s_32_bit_one_unless_it_is_64_bit() {
+    let t = Tree::new("bits");
+    let core = t.core();
+    let game = t.0.join("game");
+    let exe = game.join("Overcooked2.exe");
+    t.file("game/Overcooked2.exe", &pe(0x14c));
+    assert_eq!(launch::exe_bits(&exe), launch::Bits::X86);
+    t.file("game/Overcooked2.exe", b"MZ");
+    assert_eq!(launch::exe_bits(&exe), launch::Bits::X86);
+    assert_eq!(launch::exe_bits(&game.join("missing.exe")), launch::Bits::X86);
+    t.file("game/Overcooked2.exe", &pe(0x8664));
+    assert_eq!(launch::exe_bits(&exe), launch::Bits::X64);
+    let host = Host {
+        os: Os::Windows,
+        ..linux()
+    };
+    let plan = launch::plan(&game, &core, &t.0.join("s").join("session.json"), &host).unwrap();
+    assert_eq!(
+        plan.place,
+        [Place::Copy {
+            from: core.doorstop_windows(launch::Bits::X64),
+            to: game.join("winhttp.dll"),
+        }]
+    );
+    plan.place().unwrap();
+    assert_eq!(
+        std::fs::read(game.join("winhttp.dll")).unwrap(),
+        b"MZ doorstop x64"
+    );
 }

@@ -67,9 +67,10 @@ std_version=$(prop SwoftyStdVersion)
 harmony_version=$(prop HarmonyVersion)
 
 rm -rf dist
-mkdir -p dist/core dist/doorstop/linux_x64 dist/doorstop/windows_x64
+mkdir -p dist/core dist/doorstop/linux_x64 dist/doorstop/windows_x86 dist/doorstop/windows_x64
 cp "core/bin/$config/Swofty.Overcooked2.Core.dll" "core/bin/$config/Swofty.Overcooked2.dll" "core/bin/$config/0Harmony.dll" dist/core/
 unzip -q -o -j ".downloads/doorstop_linux_release_$doorstop_version.zip" x64/libdoorstop.so -d dist/doorstop/linux_x64
+unzip -q -o -j ".downloads/doorstop_win_release_$doorstop_version.zip" x86/winhttp.dll -d dist/doorstop/windows_x86
 unzip -q -o -j ".downloads/doorstop_win_release_$doorstop_version.zip" x64/winhttp.dll -d dist/doorstop/windows_x64
 cp ".downloads/doorstop_LICENSE_$doorstop_version" dist/doorstop/LICENSE
 printf '{"core": "%s", "std": "%s", "harmony": "%s", "doorstop": "%s"}\n' \

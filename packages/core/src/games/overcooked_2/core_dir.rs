@@ -14,7 +14,10 @@ pub const BUNDLED: &str = "cores/overcooked_2";
 pub const CHECKOUT: &str = "games/overcooked_2/dist";
 pub const TARGET_ASSEMBLY: &str = "core/Swofty.Overcooked2.Core.dll";
 pub const DOORSTOP_LINUX: &str = "doorstop/linux_x64/libdoorstop.so";
-pub const DOORSTOP_WINDOWS: &str = "doorstop/windows_x64/winhttp.dll";
+/// Doorstop for the 32-bit Windows build, the one Steam ships.
+pub const DOORSTOP_WINDOWS_X86: &str = "doorstop/windows_x86/winhttp.dll";
+/// Doorstop for a 64-bit Windows build.
+pub const DOORSTOP_WINDOWS_X64: &str = "doorstop/windows_x64/winhttp.dll";
 
 /// The versions in the core's `core.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -46,8 +49,12 @@ impl CoreDir {
         under(&self.0, DOORSTOP_LINUX)
     }
 
-    pub fn doorstop_windows(&self) -> PathBuf {
-        under(&self.0, DOORSTOP_WINDOWS)
+    /// The `winhttp.dll` for a Windows exe of `bits`: Windows only loads a DLL built for the exe's own.
+    pub fn doorstop_windows(&self, bits: super::launch::Bits) -> PathBuf {
+        match bits {
+            super::launch::Bits::X86 => under(&self.0, DOORSTOP_WINDOWS_X86),
+            super::launch::Bits::X64 => under(&self.0, DOORSTOP_WINDOWS_X64),
+        }
     }
 
     pub fn versions(&self) -> Versions {

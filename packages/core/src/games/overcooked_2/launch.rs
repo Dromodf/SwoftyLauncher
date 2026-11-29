@@ -38,6 +38,39 @@ impl Os {
     }
 }
 
+/// What a Windows exe is built for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bits {
+    X86,
+    X64,
+}
+
+const PE_MACHINE_AMD64: u16 = 0x8664;
+
+/// What the Windows exe `exe` is built for, from its PE header. Steam's Windows build of Overcooked 2 is 32-bit,
+/// so an exe whose header can't be read counts as that.
+pub fn exe_bits(exe: &Path) -> Bits {
+    let machine = (|| {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut file = std::fs::File::open(exe).ok()?;
+        let mut dos = [0u8; 64];
+        file.read_exact(&mut dos).ok()?;
+        if &dos[..2] != b"MZ" {
+            return None;
+        }
+        let pe = u32::from_le_bytes([dos[60], dos[61], dos[62], dos[63]]);
+        file.seek(SeekFrom::Start(u64::from(pe))).ok()?;
+        let mut head = [0u8; 6];
+        file.read_exact(&mut head).ok()?;
+        (&head[..4] == b"PE\0\0").then(|| u16::from_le_bytes([head[4], head[5]]))
+    })();
+    if machine == Some(PE_MACHINE_AMD64) {
+        Bits::X64
+    } else {
+        Bits::X86
+    }
+}
+
 /// Which build of the game Play starts, and how.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Build {
@@ -253,7 +286,7 @@ pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Res
         ),
     ];
     let doorstop = vec![Place::Copy {
-        from: core.doorstop_windows(),
+        from: core.doorstop_windows(exe_bits(&exe)),
         to: game_dir.join(DOORSTOP_DLL),
     }];
     let (program, args, place) = match build {

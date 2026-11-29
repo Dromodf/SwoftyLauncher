@@ -95,6 +95,7 @@ impl Root {
         self.write("dist/core.json", r#"{"core":"0.1.0","std":"0.1.0"}"#);
         self.write("dist/core/Swofty.Overcooked2.Core.dll", "MZ");
         self.write("dist/doorstop/linux_x64/libdoorstop.so", "ELF");
+        self.write("dist/doorstop/windows_x86/winhttp.dll", "MZ");
         self.write("dist/doorstop/windows_x64/winhttp.dll", "MZ");
     }
 }
