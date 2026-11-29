@@ -10,6 +10,7 @@
 #include <swofty/mixin.hpp>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -128,9 +129,13 @@ void note_fallback(const std::string &slot_key, const Pick &p)
 extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, const void *caller, SwoftyHudSlotState *out)
 {
     namespace s = hud::slots;
-    if (!out || out->size < sizeof(SwoftyHudSlotState))
+    constexpr size_t kV1Size = offsetof(SwoftyHudSlotState, default_x);
+    if (!out || out->size < kV1Size)
         return 2;
-    std::memset(reinterpret_cast<char *>(out) + sizeof(uint32_t), 0, sizeof(SwoftyHudSlotState) - sizeof(uint32_t));
+    s::Default def;
+    if (out->size >= sizeof(SwoftyHudSlotState) && out->has_default)
+        def = {true, out->default_x, out->default_y};
+    std::memset(reinterpret_cast<char *>(out) + sizeof(uint32_t), 0, out->size - sizeof(uint32_t));
     out->scale = 1;
     out->opacity = 1;
     out->enabled = 1;
@@ -149,7 +154,7 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     if (k.empty())
         return 1;
     uintptr_t ctrl = r.any_controller(d);
-    s::Pick pk = s::pick(r, d, ctrl, k, !editor);
+    s::Pick pk = s::pick(r, d, ctrl, k, def, !editor);
     uint32_t ek = pk.key;
     if (!ek)
         return 1;
@@ -178,4 +183,4 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     return 0;
 }
 
-extern "C" __declspec(dllexport) uint32_t SwoftyCoreHudSlotVersion(void) { return 1; }
+extern "C" __declspec(dllexport) uint32_t SwoftyCoreHudSlotVersion(void) { return 2; }
