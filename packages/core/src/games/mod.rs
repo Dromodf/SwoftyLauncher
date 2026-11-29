@@ -377,6 +377,12 @@ impl GameDef {
     pub fn find(&self, probe: &Probe<'_>) -> Vec<Found> {
         self.detect.find(self.info, probe)
     }
+
+    /// The copy Play uses: the one picked in the game switcher while it is still found, else the first one found.
+    pub fn play_copy(&self, config: &crate::session::Config) -> Option<Found> {
+        let found = self.find(&Probe::here(config));
+        detect::play_copy(&found, config.game_copies.get(self.info.id).map(PathBuf::as_path)).cloned()
+    }
 }
 
 pub static ALL: [&GameDef; 2] = [&f1_25::DEF, &overcooked_2::DEF];
