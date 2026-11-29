@@ -26,6 +26,7 @@ namespace Swofty.Overcooked2.Core
             ContentKitchen.Init(host.Log);
             ContentRegistry.Runtime = new Backend();
             Kitchen.Backend = new ContentKitchenApi();
+            Scenery.Backend = new ContentScenery();
             ContentMovement.Install(harmony);
             Patch(harmony, "ClientKitchenFlowControllerBase", "OnSuccessfulDelivery", "DeliveredPrefix", null);
             Patch(harmony, "ClientFlowControllerBase", "OnGameStateChanged", null, "GameStatePostfix");
