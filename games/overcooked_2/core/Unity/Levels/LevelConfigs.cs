@@ -127,14 +127,14 @@ namespace Swofty.Overcooked2.Core
             List<UnityEngine.Object> extra = new List<UnityEngine.Object>();
             foreach (UnityEngine.Object o in orders)
             {
-                if (!known.Contains(o) && !extra.Contains(o))
+                if (!Has(known, o) && !Has(extra, o))
                 {
                     extra.Add(o);
                 }
             }
             foreach (UnityEngine.Object o in ContentKitchen.MatchingNodes())
             {
-                if (!known.Contains(o) && !extra.Contains(o))
+                if (!Has(known, o) && !Has(extra, o))
                 {
                     extra.Add(o);
                 }
@@ -160,6 +160,11 @@ namespace Swofty.Overcooked2.Core
             R.Set(fresh, "m_includeLists", matching == null ? Array.CreateInstance(R.Need("RecipeMatchList"), 0) : R.Get(matching, "m_includeLists"));
             R.Set(fresh, "m_cookingSteps", matching == null ? Array.CreateInstance(R.Need("CookingStepData"), 0) : R.Get(matching, "m_cookingSteps"));
             field.SetValue(config, fresh);
+        }
+
+        private static bool Has(List<UnityEngine.Object> list, UnityEngine.Object o)
+        {
+            return list.Exists(x => ReferenceEquals(x, o));
         }
 
         private static List<UnityEngine.Object> KitchenNodes(ScriptableObject config)

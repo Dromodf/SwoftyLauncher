@@ -25,6 +25,7 @@ namespace Swofty.Overcooked2.Core
             host = coreHost;
             ContentKitchen.Init(host.Log);
             ContentRegistry.Runtime = new Backend();
+            Kitchen.Backend = new ContentKitchenApi();
             ContentMovement.Install(harmony);
             Patch(harmony, "ClientKitchenFlowControllerBase", "OnSuccessfulDelivery", "DeliveredPrefix", null);
             Patch(harmony, "ClientFlowControllerBase", "OnGameStateChanged", null, "GameStatePostfix");
@@ -211,6 +212,7 @@ namespace Swofty.Overcooked2.Core
                     {
                         ContentAnimations.Play(chef, ContentAnimations.IdOf(def));
                     }
+                    host.Log.Info("content: " + (recipe ?? "order #" + uid.ToString("x")) + " served; " + anims.Count + " serve animation(s) on " + chef.name);
                 }
             }
             catch (Exception e)

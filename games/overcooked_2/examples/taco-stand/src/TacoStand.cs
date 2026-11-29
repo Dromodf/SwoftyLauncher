@@ -50,6 +50,15 @@ namespace TacoStand
                 .Score(36)
                 .Time(70);
 
+            Content.Recipe("fish-taco")
+                .Name("Fish Taco")
+                .Icon("icons/fish-taco.png")
+                .Part("tortilla", "toasted")
+                .Part("SushiFish", "chopped")
+                .Part("avocado", "chopped")
+                .Score(38)
+                .Time(70);
+
             Content.Movement("hot-sauce")
                 .Name("Hot Sauce")
                 .Icon("icons/hot-sauce.png")
@@ -73,7 +82,7 @@ namespace TacoStand
                 .Hop(0f, 0.5f, 0.6f)
                 .Spin(0.5f, 0.5f)
                 .Hop(1.0f, 0.4f, 0.35f)
-                .OnServe("taco", "veggie-taco");
+                .OnServe("taco", "veggie-taco", "fish-taco");
 
             Content.Animation("salsa-dance")
                 .Name("Salsa Dance")

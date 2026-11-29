@@ -33,6 +33,7 @@ public sealed class RecipeBuilder
 }
 ```
 
+- `Container`: a kitchen without that container serves the recipe on a plate. On the dish, each part shows its own model, laid out like the kitchen's own dishes on that container.
 - `Part`: one to six parts. `prep` is `null` or `"raw"` for the food as it comes from the crate.
 - `Time`: seconds before the order runs out.
 
@@ -77,7 +78,7 @@ IList<string> problems = RecipeCheck.Problems(spec, stock);
 // ["no crate gives Lettuce", "no station in the kitchen makes Lettuce chopped"]
 ```
 
-- `KitchenStock`: the ingredients a kitchen's crates give (built-in names or content ids), the preps its stations give (`"raw"` is always there), and its containers (empty for any).
+- `KitchenStock`: the ingredients a kitchen's crates give (built-in names or content ids) and the preps its stations give (`"raw"` is always there). Its `Containers` aren't checked: a kitchen without a recipe's container serves it on a plate.
 - `RecipeCheck.Problems`: the spec's own problems and what the kitchen lacks for it, as the editor shows them.
 - `RecipeCheck.StationFor(prep)`: the content station that gives a prep, or `null`.
 - `RecipeCheck.NameOf(id)`: a content item's name, or the id for a built-in.

@@ -16,7 +16,7 @@ dotnet build -c Release -p:SwoftyCoreDir=/path/to/SwoftyLauncher/cores/overcooke
 swofty --game overcooked_2 addons install dist
 ```
 
-The template is MIT-licensed; your addon can use any licence.
+The template is MIT-licensed; your addon can use any licence. For level content (foods, stations, recipes, movement and animations for custom levels) start from `templates/overcooked-2-content-addon` instead; see [Level content](../std/content).
 
 ```text
 templates/overcooked-2-addon/

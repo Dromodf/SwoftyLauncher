@@ -142,6 +142,9 @@ namespace Swofty.Overcooked2.Content
                 case ContentKind.Animation:
                     Animation(p, (AnimationDefinition)item.Definition);
                     break;
+                case ContentKind.Prop:
+                    Model(p, item, ((PropDefinition)item.Definition).Model);
+                    break;
                 default:
                     Movement(p, item, (MovementDefinition)item.Definition, batch);
                     break;

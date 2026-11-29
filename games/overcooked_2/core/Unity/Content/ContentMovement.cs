@@ -78,6 +78,9 @@ namespace Swofty.Overcooked2.Core
                 go.name = "Swofty " + item.Id;
                 go.transform.SetParent(parent, false);
                 go.transform.localScale = new Vector3(1.2f, 0.04f, 1.2f);
+                BoxCollider box = go.GetComponent<BoxCollider>();
+                box.size = new Vector3(1f, 3f, 1f);
+                box.center = new Vector3(0f, -1.75f, 0f);
                 Texture2D tex = def.Model == null || def.Model.Png == null ? null : ContentAssets.Texture(ContentAssets.PathOf(item, def.Model.Png));
                 go.GetComponent<Renderer>().sharedMaterial = ContentAssets.Material(null, tex, def.Tint ?? "#a8d8ff");
                 Component surface = go.AddComponent(R.Need("PlayerPhysicsSurface"));

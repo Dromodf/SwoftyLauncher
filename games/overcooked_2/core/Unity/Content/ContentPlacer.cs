@@ -41,6 +41,7 @@ namespace Swofty.Overcooked2.Core
             GameObject clone = Object.Instantiate(proto, holder.transform, false);
             clone.name = proto.name + " (Swofty " + n + ")";
             Object.DestroyImmediate(clone.GetComponent<ContentPrototype>());
+            KeepIds(proto, clone);
             Vector3 cell = scan.CellSize;
             Vector3 pos;
             Quaternion rot = Quaternion.Euler(0f, p.Rot, 0f);
@@ -66,15 +67,34 @@ namespace Swofty.Overcooked2.Core
             {
                 pos = station != null ? LayoutApplier.AttachPoint(station) : scan.PosOf(p.X, p.Z, scan.FloorY);
             }
-            clone.transform.SetParent(parent, false);
-            clone.transform.position = pos;
-            clone.transform.rotation = rot;
+            clone.transform.localPosition = parent == null ? pos : parent.InverseTransformPoint(pos);
+            clone.transform.localRotation = parent == null ? rot : Quaternion.Inverse(parent.rotation) * rot;
             if (info.HasTemplate)
             {
                 clone.transform.localScale = info.Scale;
             }
+            clone.transform.SetParent(parent, false);
             clone.transform.SetAsLastSibling();
+            ContentProps.Placed(clone, p.X, p.Z);
             return clone;
+        }
+
+        private static void KeepIds(GameObject proto, GameObject clone)
+        {
+            Keep<ContentCooker>(proto, clone, c => c.Id, (c, id) => c.Id = id);
+            Keep<ContentSurface>(proto, clone, c => c.Id, (c, id) => c.Id = id);
+            Keep<ContentPickup>(proto, clone, c => c.Id, (c, id) => c.Id = id);
+            Keep<ContentPropTag>(proto, clone, c => c.Id, (c, id) => c.Id = id);
+        }
+
+        private static void Keep<T>(GameObject proto, GameObject clone, System.Func<T, string> get, System.Action<T, string> set) where T : Component
+        {
+            T from = proto.GetComponent<T>();
+            T to = clone.GetComponent<T>();
+            if (from != null && to != null && string.IsNullOrEmpty(get(to)))
+            {
+                set(to, get(from));
+            }
         }
     }
 }

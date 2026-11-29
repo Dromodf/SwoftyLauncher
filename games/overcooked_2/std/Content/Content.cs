@@ -15,6 +15,7 @@ namespace Swofty.Overcooked2.Content
         Surface,
         Pickup,
         Animation,
+        Prop,
     }
 
     /// <summary>
@@ -24,6 +25,12 @@ namespace Swofty.Overcooked2.Content
     /// </summary>
     public static class Content
     {
+        /// <summary>A model the editor places in a cell, for scenery and for markers a gimmick finds when the level loads.</summary>
+        public static PropBuilder Prop(string localId)
+        {
+            return new PropBuilder(ContentRegistry.Begin(localId, ContentKind.Prop));
+        }
+
         /// <summary>A new food with its own model or a tinted built-in one, an icon, an optional crate and the preps it takes.</summary>
         public static IngredientBuilder Ingredient(string localId)
         {

@@ -27,7 +27,7 @@ swofty --game overcooked_2 addons install dist
 swofty --game overcooked_2 addons enable example.my-food
 ```
 
-Open the level editor: the content shows in the palette under **My Food**, and the recipe builder lists **Dumpling Plate**.
+Open the level editor: the content shows in the palette under **My Food**, and the recipe builder lists **Dumpling Plate**. With the game already running, installing or turning the addon on from the launcher loads it at once; its content is in the next kitchen that loads.
 
 ## Rules
 
