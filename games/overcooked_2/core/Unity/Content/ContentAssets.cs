@@ -200,7 +200,7 @@ namespace Swofty.Overcooked2.Core
             {
                 if (r != keep && !(r is ParticleSystemRenderer))
                 {
-                    r.enabled = false;
+                    Blank(r);
                 }
             }
             GameObject holder = new GameObject("Swofty model");
@@ -209,11 +209,27 @@ namespace Swofty.Overcooked2.Core
             if (keep != null)
             {
                 holder.transform.localPosition = root.transform.InverseTransformPoint(keep.bounds.center) - new Vector3(0f, root.transform.InverseTransformVector(keep.bounds.extents).y, 0f);
-                keep.enabled = false;
+                Blank(keep);
             }
             holder.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer mr = holder.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
+        }
+
+        private static void Blank(Renderer r)
+        {
+            r.enabled = false;
+            SkinnedMeshRenderer skinned = r as SkinnedMeshRenderer;
+            if (skinned != null)
+            {
+                skinned.sharedMesh = null;
+                return;
+            }
+            MeshFilter filter = r.GetComponent<MeshFilter>();
+            if (filter != null)
+            {
+                filter.sharedMesh = null;
+            }
         }
 
         internal static Material DefaultTemplate;
