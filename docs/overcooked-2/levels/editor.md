@@ -1,0 +1,198 @@
+---
+title: Level editor
+description: Build a custom Overcooked 2 level on one of the game's kitchens, test it, and save it as level.json with a thumbnail. The file format, the kinds of object you can place, and the Levels API for addons.
+---
+
+# Level editor
+
+![The level editor on Sushi 1-1](/overcooked-2/level-editor.png)
+
+Open it from the main menu: **MODS**, then **LEVEL EDITOR**. The launcher's **Open editor** does the same.
+
+1. Pick a base kitchen, or one of **YOUR LEVELS**: arrows and **Enter**, or click. **P** plays one of your levels.
+2. The kitchen loads with the round held. The palette is on the left, the inspector and the level panel on the right, the status bar at the bottom.
+3. Build, pick the orders, set the time limit and the name.
+4. **TEST** (`F5`) plays it. When the round ends, or you quit from the pause menu, you are back in the editor.
+5. **SAVE** (`Ctrl+S`) writes the level to `levels/mine/<id>/`. **EXIT** (`Esc`) goes back to the main menu and asks first when there are unsaved changes.
+
+## Building
+
+The cursor is the cell under the mouse, or the cell you moved to with the arrows. The ghost of the brush shows on it: green where it fits, amber where it replaces what is there, red where it can't go, with the reason next to it.
+
+- **Palette**: the objects the base kitchen has, in five categories: Counters, Crates (one per ingredient), Cooking, Washing & serving, Kit. Each slot shows its key, `1` to `9`.
+- **Inspector**: the selected object, or the one under the cursor. Its cell and facing with buttons to move and turn it, the crate's ingredient, what sits on it, and **MOVE**, **COPY**, **REMOVE**.
+- **Level**: name, description, base kitchen, players, time limit, recipes and checks.
+- **Status bar**: the cursor cell, the tool, saved or unsaved, the number of checks, and the keys that do something now.
+- **H** collapses the panels; the kitchen is then all yours.
+
+Every action has a key. **F1** shows them all in the editor:
+
+<!-- editor keys: generated from EditorKeymap.cs -->
+| | Keys | Does |
+|---|---|---|
+| **Cursor** | `Arrows`, `WASD`, mouse | Move the cursor one cell |
+|  | `Shift+Arrows`, middle drag, screen edge | Pan the camera |
+|  | `Home` | Centre the camera again |
+| **Build** | `Enter`, `Space`, left click | Place the brush; with no brush, pick up or put down |
+|  | left drag | Place along the drag |
+|  | `Delete`, `Backspace`, `X`, right click | Remove the object under the cursor |
+|  | `R`, wheel down | Rotate the brush or the selection clockwise |
+|  | `Shift+R`, wheel up | Rotate anticlockwise |
+|  | `M`, drag a selection | Pick up the object under the cursor, then put it down |
+|  | `Ctrl+C`, `Ctrl+D` | Copy the object under the cursor into the brush |
+|  | `Ctrl+V` | Place the brush at the cursor |
+|  | `C` | Set or clear a chef start |
+| **Palette** | `1-9` | Pick a slot of the open category |
+|  | `Tab` | Next category |
+|  | `Shift+Tab` | Previous category |
+|  | `Q` | Previous object in the category |
+|  | `E` | Next object in the category |
+|  | `V` | Select tool: drop the brush |
+| **Edit** | `Ctrl+Z` | Undo |
+|  | `Ctrl+Y`, `Ctrl+Shift+Z` | Redo |
+| **Level** | `Ctrl+S` | Save |
+|  | `F5`, `T` | Test-play; the end of the round comes back here |
+|  | `L` | Open the level panel: name, players, time, recipes |
+|  | `I` | Open the inspector |
+| **View** | `F1`, `?` | Show these keys |
+|  | `G` | Show or hide the grid |
+|  | `H` | Collapse or expand the panels |
+|  | `Esc` | Back out: close, drop, deselect, drop the brush, then leave |
+<!-- /editor keys -->
+
+![The keys overlay](/overcooked-2/level-editor-keys.png)
+
+Placing a station on a cell the kitchen already uses replaces what is there. Items such as pots and plates go on a counter or a station that holds them: a hob takes a pot, pan or basket, a mixer a bowl, and bins, sinks, plate returns and the serving hatch take nothing. Moving or turning a station takes what is on it along.
+
+**RECIPES**, in the level panel, starts with the base level's orders. **CHANGE THE ORDERS** makes them yours to add to, remove and weigh: every recipe of the base kitchen's world can be added. Each shows its ingredients, red when no crate gives one.
+
+### Checks
+
+| Check | |
+|---|---|
+| No serving hatch | stops **TEST** and **SAVE** until you confirm |
+| No plates and no plate return | stops until you confirm |
+| A recipe needs an ingredient no crate gives | stops until you confirm |
+| No plates on the counters, no bin, fewer chef starts than players | shown in the level panel |
+
+![A check before testing](/overcooked-2/level-editor-validate.png)
+
+Scores and level progress are not saved for custom levels.
+
+## Playing
+
+- **PLAY** next to a saved level in the editor, or **Play in game** in the launcher.
+- Solo and couch play start from the main menu, like the game's own levels, with orders, the timer and the results screen.
+- Online, the host's level loads for every player on Swofty Launcher: see [Custom levels online](./online).
+
+A level that can't be played is refused with the reason, and the game stays on the menu:
+
+```text
+Custom Level
+"Pass the Plates" is built on the kitchen Sushi 1-1 (s_sushi_1_1), which this copy of the game doesn't have.
+```
+
+## level.json
+
+```json [levels/mine/5ca1ab1e0c02/level.json]
+{
+  "schema": 1,
+  "game": "overcooked_2",
+  "id": "5ca1ab1e0c02",
+  "name": "Pass the Plates",
+  "description": "Two kitchens, one hatch.",
+  "author": "swofty",
+  "version": 3,
+  "base": {"scene": "s_sushi_1_1", "title": "Sushi 1-1"},
+  "players": {"min": 1, "max": 4},
+  "time_limit": 180,
+  "core": ">=0.2.0",
+  "layout": {
+    "remove": [
+      {"x": 2, "z": 1},
+      {"x": 3, "z": 1, "layer": "item"}
+    ],
+    "place": [
+      {"kind": "hob", "x": 0, "z": 0, "rot": 90},
+      {"kind": "pot", "x": 0, "z": 0, "rot": 0},
+      {"kind": "crate", "x": 1, "z": 0, "rot": 180, "item": "Onion"}
+    ],
+    "recipes": [
+      {"order": "Sushi_Fish", "weight": 2, "score": 30}
+    ],
+    "chefs": [
+      {"x": 0, "z": -2}
+    ]
+  }
+}
+```
+
+Next to it is `thumbnail.png`, 1280×720, taken from the editor's camera on **SAVE**.
+
+- `id`: 12 lowercase hex characters, made on the first save. Saving a level that isn't in `levels/mine/` saves a copy with a new id.
+- `version`: goes up by one on every save.
+- `base.scene`: the kitchen the level starts from. Everything not removed stays.
+- `x`, `z`: cells of the kitchen's grid, the same grid the game uses for counters.
+- `rot`: the object's facing, 0, 90, 180 or 270 degrees around the vertical axis, as the base kitchen's objects report it.
+- `remove`: `"layer": "all"` (the default) removes the station and what is on it, `"item"` only what is on it.
+- `recipes`: `order` is the game's order name. `weight` defaults to 1. `score` replaces the order's score.
+- `chefs`: start cells for player 1 to 4. Players without one start where the base kitchen puts them.
+- `time_limit`: seconds, 30 to 1800.
+
+A level is applied after the kitchen loads and before the game links its objects, in the same order on every machine: removals, then stations, then items, then chefs.
+
+### Kinds
+
+| Layer | Kinds |
+|---|---|
+| station | `counter`, `chopping_board`, `crate`, `hob`, `oven`, `fryer`, `grill`, `mixer`, `sink`, `plate_return`, `serving`, `bin` |
+| item | `pot`, `pan`, `basket`, `bowl`, `plate`, `extinguisher` |
+
+The editor lists the kinds the base kitchen has: it copies them from that kitchen. A level that places a kind its base kitchen lacks loads without it, with a warning in `core.log`.
+
+Refused levels: an unknown `kind`, a `crate` without `item`, an `item` on another kind, a `rot` that isn't a right angle, two stations or two items on one cell, a cell more than 40 from the centre, more than 600 placements, 30 recipes or 4 chefs, JSON over 512 KB.
+
+## Levels in addons
+
+```csharp [LevelAnnouncer.cs]
+using Swofty.Overcooked2;
+
+namespace LevelAnnouncer
+{
+    public sealed class LevelAnnouncer : IAddon
+    {
+        public void Load(AddonContext ctx)
+        {
+            Levels.LevelStarted += level =>
+                ctx.Log.Info("playing " + level.Name + " v" + level.Version + " by " + level.Author + " on " + level.BaseTitle);
+            Levels.LevelEnded += level => ctx.Log.Info(level.Name + " is over");
+        }
+    }
+}
+```
+
+```csharp
+public static class Levels
+{
+    public static LevelInfo Current { get; }
+    public static event System.Action<LevelInfo> LevelStarted;
+    public static event System.Action<LevelInfo> LevelEnded;
+}
+
+public sealed class LevelInfo
+{
+    public string Id { get; }
+    public string Name { get; }
+    public string Author { get; }
+    public string Description { get; }
+    public int Version { get; }
+    public string BaseScene { get; }
+    public string BaseTitle { get; }
+}
+```
+
+- `Current`: the custom level being played, or `null` in the game's own levels, the menus and the editor.
+- `LevelStarted`: the level's kitchen is built and its round is about to start.
+- `LevelEnded`: the kitchen is unloading, after the results or a quit.
+
+`Levels` is in std 0.2.0: set `compat.std` to `">=0.2.0"` in [`swofty.json`](/overcooked-2/addons/manifest).
