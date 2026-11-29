@@ -117,7 +117,7 @@ namespace Swofty.Overcooked2.Core
 
         internal static Material Material(Material template, Texture2D tex, string tint)
         {
-            Material m = template != null ? new Material(template) : new Material(Shader.Find("Standard") ?? Shader.Find("Diffuse"));
+            Material m = new Material(template ?? DefaultTemplate ?? new Material(FallbackShader()));
             m.name = "Swofty " + (tex != null ? tex.name : "tint");
             m.hideFlags = HideFlags.DontUnloadUnusedAsset;
             if (tex != null)
@@ -166,6 +166,21 @@ namespace Swofty.Overcooked2.Core
             holder.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer mr = holder.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
+        }
+
+        internal static Material DefaultTemplate;
+
+        private static Shader FallbackShader()
+        {
+            foreach (string name in new[] { "Standard", "Legacy Shaders/Diffuse", "Diffuse", "Unlit/Texture", "Sprites/Default" })
+            {
+                Shader s = Shader.Find(name);
+                if (s != null)
+                {
+                    return s;
+                }
+            }
+            throw new InvalidOperationException("no shader to draw addon models with: open a kitchen first");
         }
 
         internal static Material FirstMaterial(GameObject root)

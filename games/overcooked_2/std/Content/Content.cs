@@ -93,6 +93,47 @@ namespace Swofty.Overcooked2.Content
             runtime.ApplyMovement(id, chef);
         }
 
+        /// <summary>Plays an animation on the chef this GameObject is, or belongs to. Ignored for anything else.</summary>
+        public static void PlayAnimation(string id, GameObject chef)
+        {
+            int i = ChefIndex(chef);
+            if (i >= 0)
+            {
+                PlayAnimation(id, i);
+            }
+        }
+
+        /// <summary>The chefs in the kitchen, in the order the chef numbers (0-3) of PlayAnimation and ApplyMovement use. Empty outside a kitchen.</summary>
+        public static IList<GameObject> Chefs
+        {
+            get
+            {
+                IContentRuntime runtime = ContentRegistry.Runtime;
+                return new ReadOnlyCollection<GameObject>(runtime == null ? new List<GameObject>() : runtime.Chefs());
+            }
+        }
+
+        /// <summary>The chef number of the chef this GameObject is or is part of, or -1.</summary>
+        public static int ChefIndex(GameObject go)
+        {
+            if (go == null)
+            {
+                return -1;
+            }
+            IList<GameObject> chefs = Chefs;
+            for (Transform t = go.transform; t != null; t = t.parent)
+            {
+                for (int i = 0; i < chefs.Count; i++)
+                {
+                    if (chefs[i] == t.gameObject)
+                    {
+                        return i;
+                    }
+                }
+            }
+            return -1;
+        }
+
         /// <summary>The game's own ingredient names a recipe part or <see cref="IngredientBuilder.LooksLike"/> can use.</summary>
         public static IList<string> BuiltInIngredients
         {
@@ -199,5 +240,15 @@ namespace Swofty.Overcooked2.Content
         void PlayAnimation(string id, int chef);
 
         void ApplyMovement(string id, int chef);
+
+        List<GameObject> Chefs();
+
+        Mesh LoadMesh(string path, float scale);
+
+        Texture2D LoadTexture(string path);
+
+        Sprite LoadSprite(string path);
+
+        Material MakeMaterial(Texture2D texture, string tint);
     }
 }

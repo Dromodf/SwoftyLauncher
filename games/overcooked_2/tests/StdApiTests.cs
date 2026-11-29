@@ -172,7 +172,7 @@ namespace Swofty.Overcooked2.Tests
         {
             string[] types =
             {
-                "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Content", "ContentBuilder`1",
+                "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Assets", "Content", "ContentBuilder`1",
                 "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "IngredientBuilder", "IngredientDefinition", "KitchenStock",
                 "ModelRef", "MovementBuilder", "MovementDefinition", "MovementUse", "RecipeBuilder", "RecipeCheck", "RecipePart", "RecipeSpec",
                 "StationBase", "StationBuilder", "StationDefinition",

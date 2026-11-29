@@ -519,5 +519,21 @@ public sealed class " + className + @" : IAddon
 
             Assert.Equal(new[] { "a" }, seen);
         }
-    }
+    
+        [Fact]
+        public void AssetPathsMustBeAbsolute()
+        {
+            ArgumentException e = Assert.Throws<ArgumentException>(() => Assets.Mesh("models/bell.obj"));
+
+            Assert.Equal("asset paths are absolute: use Path.Combine(ctx.Directory, \"models/bell.obj\")", e.Message);
+            Assert.Throws<ArgumentException>(() => Assets.Material(null, "red"));
+        }
+
+        [Fact]
+        public void OutsideTheGameThereAreNoChefs()
+        {
+            Assert.Empty(Content.Chefs);
+            Assert.Throws<InvalidOperationException>(() => Assets.Texture(typeof(ContentTests).Assembly.Location));
+        }
+}
 }

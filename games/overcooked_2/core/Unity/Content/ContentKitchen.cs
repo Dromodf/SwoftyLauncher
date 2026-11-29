@@ -159,6 +159,13 @@ namespace Swofty.Overcooked2.Core
             root.SetActive(false);
             UnityEngine.Object.DontDestroyOnLoad(root);
             Templates t = Templates.From(scan);
+            GameObject look = t.AnyPlateable ?? t.Counter;
+            Material lookMaterial = look == null ? null : ContentAssets.FirstMaterial(look);
+            if (lookMaterial != null)
+            {
+                ContentAssets.DefaultTemplate = new Material(lookMaterial);
+                ContentAssets.DefaultTemplate.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            }
             BuiltIns.Add(BuiltIns.Ingredients, Templates.CrateNames);
             foreach (ContentItem item in Content.Content.All)
             {

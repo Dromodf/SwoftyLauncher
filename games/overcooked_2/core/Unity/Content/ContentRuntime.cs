@@ -255,6 +255,36 @@ namespace Swofty.Overcooked2.Core
 
         private sealed class Backend : IContentRuntime
         {
+            public List<GameObject> Chefs()
+            {
+                List<GameObject> list = new List<GameObject>();
+                foreach (Component c in ContentMovement.Chefs())
+                {
+                    list.Add(c.gameObject);
+                }
+                return list;
+            }
+
+            public Mesh LoadMesh(string path, float scale)
+            {
+                return ContentAssets.Mesh(path, scale);
+            }
+
+            public Texture2D LoadTexture(string path)
+            {
+                return ContentAssets.Texture(path);
+            }
+
+            public Sprite LoadSprite(string path)
+            {
+                return ContentAssets.Sprite(path);
+            }
+
+            public Material MakeMaterial(Texture2D texture, string tint)
+            {
+                return ContentAssets.Material(null, texture, tint);
+            }
+
             public void PlayAnimation(string id, int chef)
             {
                 List<Component> chefs = ContentMovement.Chefs();
