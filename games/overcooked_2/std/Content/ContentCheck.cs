@@ -145,6 +145,9 @@ namespace Swofty.Overcooked2.Content
                 case ContentKind.Prop:
                     Model(p, item, ((PropDefinition)item.Definition).Model);
                     break;
+                case ContentKind.Instructions:
+                    Instructions(p, item, (InstructionsDefinition)item.Definition);
+                    break;
                 default:
                     Movement(p, item, (MovementDefinition)item.Definition, batch);
                     break;
@@ -259,6 +262,15 @@ namespace Swofty.Overcooked2.Content
             if ((d.Triggers & AnimationTrigger.Emote) != 0 && (d.EmoteSlot < 1 || d.EmoteSlot > 4))
             {
                 p.Add("an emote slot is 1 to 4");
+            }
+        }
+
+        private static void Instructions(List<string> p, ContentItem item, InstructionsDefinition d)
+        {
+            p.AddRange(InstructionsDefinition.Problems(d.Title, d.Label, d.PageList));
+            foreach (InstructionsPage page in d.PageList)
+            {
+                File(p, item, page.Image, "the picture");
             }
         }
 

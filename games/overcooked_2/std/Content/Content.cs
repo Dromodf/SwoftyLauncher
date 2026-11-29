@@ -16,6 +16,7 @@ namespace Swofty.Overcooked2.Content
         Pickup,
         Animation,
         Prop,
+        Instructions,
     }
 
     /// <summary>
@@ -59,6 +60,15 @@ namespace Swofty.Overcooked2.Content
         public static AnimationBuilder Animation(string localId)
         {
             return new AnimationBuilder(ContentRegistry.Begin(localId, ContentKind.Animation));
+        }
+
+        /// <summary>
+        /// A set of level instructions: the popup a level shows before its round starts, in place of the game's own
+        /// "how to cook" popup. A level names the set by its full id in its "instructions".
+        /// </summary>
+        public static InstructionsBuilder Instructions(string localId)
+        {
+            return new InstructionsBuilder(ContentRegistry.Begin(localId, ContentKind.Instructions));
         }
 
         /// <summary>Every published item: addons sorted by id, then each addon's items in registration order; content hot-loaded after the first kitchen comes after.</summary>

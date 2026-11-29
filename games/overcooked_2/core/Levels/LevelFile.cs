@@ -89,6 +89,36 @@ namespace Swofty.Overcooked2.Core
         }
     }
 
+    internal sealed class LevelInstructions
+    {
+        public string Set;
+        public string Title;
+        public string Label;
+        public readonly List<InstructionsPage> Pages = new List<InstructionsPage>();
+
+        public bool IsSet
+        {
+            get { return Set != null; }
+        }
+
+        public static LevelInstructions OfSet(string id)
+        {
+            LevelInstructions i = new LevelInstructions();
+            i.Set = id;
+            return i;
+        }
+
+        public LevelInstructions Clone()
+        {
+            LevelInstructions c = new LevelInstructions();
+            c.Set = Set;
+            c.Title = Title;
+            c.Label = Label;
+            c.Pages.AddRange(Pages);
+            return c;
+        }
+    }
+
     internal sealed class LevelLayout
     {
         public readonly List<LevelRemoval> Remove = new List<LevelRemoval>();
@@ -110,6 +140,7 @@ namespace Swofty.Overcooked2.Core
         public const int MaxAddons = 16;
         public const string CoreV1 = ">=0.2.0";
         public const string CoreV2 = ">=0.3.0";
+        public const string CoreV3 = ">=0.4.0";
         public const string GameId = "overcooked_2";
         public const int MaxJsonBytes = 512 * 1024;
         public const int MaxThumbnailBytes = 2 * 1024 * 1024;
@@ -130,6 +161,7 @@ namespace Swofty.Overcooked2.Core
         public int TimeLimit = 180;
         public string Core = CoreV1;
         public readonly List<LevelAddon> Addons = new List<LevelAddon>();
+        public LevelInstructions Instructions;
         public LevelLayout Layout = new LevelLayout();
         public string Dir;
 
@@ -172,7 +204,7 @@ namespace Swofty.Overcooked2.Core
         public void PrepareSave()
         {
             Schema = SupportedSchema;
-            Core = UsesContent ? CoreV2 : CoreV1;
+            Core = Instructions != null ? CoreV3 : UsesContent ? CoreV2 : CoreV1;
         }
 
         public LevelAddon FindAddon(string id)
@@ -282,6 +314,7 @@ namespace Swofty.Overcooked2.Core
                 addon.Name = Str(a, "name", null);
                 level.Addons.Add(addon);
             }
+            level.Instructions = ReadInstructions(obj);
             Dictionary<string, object> layout = Obj(obj, "layout", false);
             if (layout != null)
             {
@@ -289,6 +322,77 @@ namespace Swofty.Overcooked2.Core
             }
             LevelPlan.Validate(level);
             return level;
+        }
+
+        private static LevelInstructions ReadInstructions(Dictionary<string, object> obj)
+        {
+            object v;
+            if (!obj.TryGetValue("instructions", out v) || v == null)
+            {
+                return null;
+            }
+            string id = v as string;
+            if (id != null)
+            {
+                return LevelInstructions.OfSet(id);
+            }
+            Dictionary<string, object> d = v as Dictionary<string, object>;
+            if (d == null)
+            {
+                throw new FormatException("\"instructions\" is not an instructions id or an object with pages");
+            }
+            LevelInstructions instructions = new LevelInstructions();
+            instructions.Title = Str(d, "title", null);
+            instructions.Label = Str(d, "label", null);
+            object pagesValue;
+            List<object> pages = d.TryGetValue("pages", out pagesValue) ? pagesValue as List<object> : null;
+            if (pages == null)
+            {
+                throw new FormatException("instructions has no pages array");
+            }
+            for (int i = 0; i < pages.Count; i++)
+            {
+                Dictionary<string, object> page = Item(pages, i, "instructions.pages");
+                if (page.ContainsKey("image"))
+                {
+                    throw new FormatException("instructions.pages[" + i + "] has an image; a level's own pages are text, and an addon's instructions have pictures");
+                }
+                instructions.Pages.Add(new InstructionsPage(Str(page, "text", null), null, Str(page, "title", null)));
+            }
+            return instructions;
+        }
+
+        private static void WriteInstructions(PrettyJson w, LevelInstructions instructions)
+        {
+            if (instructions.IsSet)
+            {
+                w.Field("instructions", instructions.Set);
+                return;
+            }
+            w.Name("instructions");
+            w.BeginObject();
+            if (!string.IsNullOrEmpty(instructions.Title))
+            {
+                w.Field("title", instructions.Title);
+            }
+            if (!string.IsNullOrEmpty(instructions.Label))
+            {
+                w.Field("label", instructions.Label);
+            }
+            w.Name("pages");
+            w.BeginArray();
+            foreach (InstructionsPage page in instructions.Pages)
+            {
+                w.BeginObject(true);
+                if (!string.IsNullOrEmpty(page.Title))
+                {
+                    w.Field("title", page.Title);
+                }
+                w.Field("text", page.Text ?? string.Empty);
+                w.EndObject();
+            }
+            w.EndArray();
+            w.EndObject();
         }
 
         private static void ReadLayout(Dictionary<string, object> obj, LevelLayout layout)
@@ -449,6 +553,10 @@ namespace Swofty.Overcooked2.Core
                     w.EndObject();
                 }
                 w.EndArray();
+            }
+            if (level.Instructions != null)
+            {
+                WriteInstructions(w, level.Instructions);
             }
             w.Name("layout");
             w.BeginObject();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Swofty.Overcooked2.Content;
 using Xunit;
 
 namespace Swofty.Overcooked2.Tests
@@ -117,7 +118,7 @@ namespace Swofty.Overcooked2.Tests
 
             IList<AddonInfo> addons = Runtime.Addons;
 
-            Assert.Equal("0.3.0", Runtime.StdVersion);
+            Assert.Equal("0.4.0", Runtime.StdVersion);
             Assert.Equal("1.10.63", Runtime.LauncherVersion);
             Assert.Equal(new[] { "a 1.0.0 (loaded)", "b 2.0.0 (failed: nope)" }, addons.Select(x => x.ToString()));
             Assert.True(addons.IsReadOnly);
@@ -174,7 +175,8 @@ namespace Swofty.Overcooked2.Tests
             string[] types =
             {
                 "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Assets", "Cell", "Content", "ContentBuilder`1",
-                "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "IngredientBuilder", "IngredientDefinition", "Kitchen", "KitchenStock",
+                "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "IngredientBuilder", "IngredientDefinition", "InstructionsBuilder", "InstructionsDefinition",
+                "InstructionsPage", "Kitchen", "KitchenStock",
                 "ModelRef", "MovementBuilder", "MovementDefinition", "MovementUse", "PropBuilder", "PropDefinition", "RecipeBuilder", "RecipeCheck", "RecipePart", "RecipeSpec",
                 "StationBase", "StationBuilder", "StationDefinition",
             };
@@ -188,6 +190,7 @@ namespace Swofty.Overcooked2.Tests
                 "Swofty.Overcooked2.Content.IngredientBuilder Ingredient(System.String)", "Swofty.Overcooked2.Content.StationBuilder Station(System.String)",
                 "Swofty.Overcooked2.Content.RecipeBuilder Recipe(System.String)", "Swofty.Overcooked2.Content.MovementBuilder Movement(System.String)",
                 "Swofty.Overcooked2.Content.AnimationBuilder Animation(System.String)",
+                "Swofty.Overcooked2.Content.InstructionsBuilder Instructions(System.String)",
             })
             {
                 Assert.Contains(m, content);
@@ -197,7 +200,25 @@ namespace Swofty.Overcooked2.Tests
             {
                 Assert.Contains(m, item);
             }
-            Assert.Equal(new[] { "Ingredient", "Station", "Recipe", "Movement", "Surface", "Pickup", "Animation", "Prop" }, Enum.GetNames(typeof(Swofty.Overcooked2.Content.ContentKind)));
+            Assert.Equal(new[] { "Ingredient", "Station", "Recipe", "Movement", "Surface", "Pickup", "Animation", "Prop", "Instructions" }, Enum.GetNames(typeof(Swofty.Overcooked2.Content.ContentKind)));
+        }
+
+        [Fact]
+        public void TheInstructionsApiHasTheContractFloor()
+        {
+            string[] builder = Members(typeof(InstructionsBuilder));
+            foreach (string m in new[]
+            {
+                "Swofty.Overcooked2.Content.InstructionsBuilder Title(System.String)",
+                "Swofty.Overcooked2.Content.InstructionsBuilder Label(System.String)",
+                "Swofty.Overcooked2.Content.InstructionsBuilder Page(System.String, System.String, System.String)",
+            })
+            {
+                Assert.Contains(m, builder);
+            }
+            Assert.Equal(new[] { "Label", "Pages", "Title" }, Members(typeof(InstructionsDefinition)).OrderBy(n => n, StringComparer.Ordinal));
+            Assert.Equal(new[] { "Image", "Text", "Title" }, Members(typeof(InstructionsPage)).OrderBy(n => n, StringComparer.Ordinal));
+            Assert.Equal(4, InstructionsDefinition.MaxPages);
         }
 
         private static string[] Members(Type t)
