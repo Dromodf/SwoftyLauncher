@@ -419,6 +419,10 @@ namespace Swofty.Overcooked2.Core
             R.Set(order, "m_uID", uid);
             ContentItem recipeItem = Content.Content.Find(spec.Id);
             Sprite head = recipeItem != null ? IconFor(recipeItem) : null;
+            if (head == null && icons.Count > 0)
+            {
+                head = icons[0];
+            }
             R.Set(order, "m_orderGuiDescription", Tiles(head ?? R.Get(plating, "m_iconSprite") as Sprite, icons, mods));
             ScriptableObject twin = ScriptableObject.CreateInstance(R.Need("CompositeOrderNode"));
             twin.name = order.name + " (any part)";
