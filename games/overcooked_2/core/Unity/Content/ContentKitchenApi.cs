@@ -277,20 +277,7 @@ namespace Swofty.Overcooked2.Core
 
         public bool ClearCell(Cell cell, Vector3 axis, float speed)
         {
-            Vector3 dir = new Vector3(axis.x, 0f, axis.z);
-            if (dir.sqrMagnitude < 1e-6f)
-            {
-                throw new ArgumentException("the axis must point somewhere along the floor");
-            }
-            dir.Normalize();
-            Vector3 centre = PosOf(cell, 0f);
-            Vector3 size = CellSize;
-            float step = Mathf.Abs(dir.x) > Mathf.Abs(dir.z) ? size.x : size.z;
-            Cell plus = CellOf(centre + dir * step);
-            Cell minus = CellOf(centre - dir * step);
-            bool sides = false;
-            bool plusFree = false;
-            bool minusFree = false;
+            Sides sides = new Sides(this, cell, axis);
             bool clear = true;
             foreach (Component c in ContentMovement.Chefs())
             {
@@ -299,37 +286,96 @@ namespace Swofty.Overcooked2.Core
                 {
                     continue;
                 }
-                if (!sides)
-                {
-                    sides = true;
-                    plusFree = Walkable(plus);
-                    minusFree = Walkable(minus);
-                }
                 clear = false;
-                Vector3 off = chef.transform.position - centre;
-                int side = Kitchen.PushSide(off.x * dir.x + off.z * dir.z, plusFree, minusFree);
-                Shove(chef, dir * side * speed, 0.2f);
+                Vector3 off = chef.transform.position - sides.Centre;
+                int side = Kitchen.PushSide(off.x * sides.Dir.x + off.z * sides.Dir.z, sides.PlusFree, sides.MinusFree);
+                Shove(chef, sides.Dir * side * speed, 0.2f);
             }
-            if (IsHost && SweepDue(cell))
+            SweepItems(cell, sides);
+            return clear;
+        }
+
+        public int ClearItems(Cell cell, Vector3 axis)
+        {
+            return SweepItems(cell, new Sides(this, cell, axis));
+        }
+
+        private int SweepItems(Cell cell, Sides sides)
+        {
+            if (!IsHost || !SweepDue(cell))
             {
-                foreach (GameObject item in LooseItemsIn(cell))
+                return 0;
+            }
+            int moved = 0;
+            foreach (GameObject item in LooseItemsIn(cell))
+            {
+                Vector3 off = item.transform.position - sides.Centre;
+                int side = Kitchen.PushSide(off.x * sides.Dir.x + off.z * sides.Dir.z, sides.PlusFree, sides.MinusFree);
+                Cell? to = side > 0 && sides.PlusFree ? sides.Plus : (side < 0 && sides.MinusFree ? sides.Minus : Kitchen.Nearest(cell, Walkable, 6));
+                if (to.HasValue)
                 {
-                    if (!sides)
-                    {
-                        sides = true;
-                        plusFree = Walkable(plus);
-                        minusFree = Walkable(minus);
-                    }
-                    Vector3 off = item.transform.position - centre;
-                    int side = Kitchen.PushSide(off.x * dir.x + off.z * dir.z, plusFree, minusFree);
-                    Cell? to = side > 0 && plusFree ? plus : (side < 0 && minusFree ? minus : Kitchen.Nearest(cell, Walkable, 6));
-                    if (to.HasValue)
-                    {
-                        Drop(item, to.Value);
-                    }
+                    Drop(item, to.Value);
+                    moved++;
                 }
             }
-            return clear;
+            return moved;
+        }
+
+        private sealed class Sides
+        {
+            internal readonly Vector3 Dir;
+            internal readonly Vector3 Centre;
+            internal readonly Cell Plus;
+            internal readonly Cell Minus;
+            private readonly ContentKitchenApi api;
+            private bool known;
+            private bool plusFree;
+            private bool minusFree;
+
+            internal Sides(ContentKitchenApi api, Cell cell, Vector3 axis)
+            {
+                Vector3 dir = new Vector3(axis.x, 0f, axis.z);
+                if (dir.sqrMagnitude < 1e-6f)
+                {
+                    throw new ArgumentException("the axis must point somewhere along the floor");
+                }
+                dir.Normalize();
+                this.api = api;
+                Dir = dir;
+                Centre = api.PosOf(cell, 0f);
+                Vector3 size = api.CellSize;
+                float step = Mathf.Abs(dir.x) > Mathf.Abs(dir.z) ? size.x : size.z;
+                Plus = api.CellOf(Centre + dir * step);
+                Minus = api.CellOf(Centre - dir * step);
+            }
+
+            internal bool PlusFree
+            {
+                get
+                {
+                    Learn();
+                    return plusFree;
+                }
+            }
+
+            internal bool MinusFree
+            {
+                get
+                {
+                    Learn();
+                    return minusFree;
+                }
+            }
+
+            private void Learn()
+            {
+                if (!known)
+                {
+                    known = true;
+                    plusFree = api.Walkable(Plus);
+                    minusFree = api.Walkable(Minus);
+                }
+            }
         }
 
         private const float SweepEvery = 0.2f;

@@ -86,6 +86,7 @@ public static class Kitchen
     public static bool IsLocal(GameObject chef);
     public static bool Shove(GameObject chef, Vector3 velocity, float seconds = 0.25f);
     public static bool ClearCell(Cell cell, Vector3 axis, float speed = 5f);
+    public static int ClearItems(Cell cell, Vector3 axis);
     public static bool Walkable(Cell cell);
     public static bool Pressed(GameObject chef, ChefButton button);
     public static bool PlaySound(string name);
@@ -115,7 +116,8 @@ public struct Cell
 - `IsLocal`: this machine moves the chef.
 - `Shove`: knocks one of this machine's chefs sideways for a moment, as a thrown item does, then its player has it back.
 - `ClearCell`: pushes this machine's chefs out of a cell along an axis to the side they can stand on. On the host, loose items in the cell move there too, or to the nearest cell a chef can reach. Call it every frame while a gate or a moving station takes the cell, and make the cell solid only once it returns true.
-- `Walkable`: a chef could stand in the cell.
+- `ClearItems`: moves only the loose items, without pushing chefs, for a cell something will take soon, such as the dock a cart is on its way to. Host only; returns how many it moved.
+- `Walkable`: a chef could stand in the cell: no station, wall, blocking prop or closed gate. Chefs and items in it don't count.
 - `Pressed`: the chef's player pressed the button this frame; only ever true for chefs this machine moves.
 - `PlaySound`: plays one of the game's own sounds on this machine. False when this kitchen has no recording for it; `Sounds` lists the ones it has.
 

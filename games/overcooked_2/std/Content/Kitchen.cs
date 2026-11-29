@@ -206,6 +206,16 @@ namespace Swofty.Overcooked2.Content
             return Need().ClearCell(cell, axis, speed);
         }
 
+        /// <summary>
+        /// Moves the loose items lying in a cell out along <paramref name="axis"/>, as <see cref="ClearCell"/> does, without
+        /// pushing chefs: for a cell something will take soon, such as the dock a cart is on its way to. Host only, and at
+        /// most five times a second for a cell. Returns the number of items it moved: 0 on a guest and between sweeps.
+        /// </summary>
+        public static int ClearItems(Cell cell, Vector3 axis)
+        {
+            return Need().ClearItems(cell, axis);
+        }
+
         /// <summary>The chef's player pressed this button this frame. Only ever true for chefs this machine moves.</summary>
         public static bool Pressed(GameObject chef, ChefButton button)
         {
@@ -315,6 +325,8 @@ namespace Swofty.Overcooked2.Content
         bool Shove(GameObject chef, Vector3 velocity, float seconds);
 
         bool ClearCell(Cell cell, Vector3 axis, float speed);
+
+        int ClearItems(Cell cell, Vector3 axis);
 
         bool Walkable(Cell cell);
 
