@@ -83,6 +83,11 @@ fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     z.finish().unwrap().into_inner()
 }
 
+#[cfg(unix)]
+fn exited_ok(started: &mut Started) -> bool {
+    matches!(started.wait().unwrap(), crate::games::Exit::Status(s) if s.success())
+}
+
 fn linux() -> Host {
     Host {
         os: Os::Linux,
@@ -462,7 +467,9 @@ fn the_linux_launch_preloads_doorstop_with_the_contract_environment() {
         plan.args,
         [
             "-logFile".to_owned(),
-            session.with_file_name("player.log").display().to_string()
+            session.with_file_name("player.log").display().to_string(),
+            "-swofty-session".to_owned(),
+            session.display().to_string(),
         ]
     );
     let env: std::collections::BTreeMap<&str, &str> =
@@ -543,6 +550,8 @@ fn the_windows_launch_places_only_winhttp_and_turns_doorstop_on_from_its_command
         [
             "-logFile".to_owned(),
             t.0.join("s").join("player.log").display().to_string(),
+            "-swofty-session".to_owned(),
+            session.display().to_string(),
             "--doorstop-enabled".to_owned(),
             "true".to_owned(),
             "--doorstop-target-assembly".to_owned(),
@@ -573,20 +582,20 @@ fn the_windows_launch_places_only_winhttp_and_turns_doorstop_on_from_its_command
     assert_eq!(plan.place().unwrap(), placed);
     let record = placed::Record::of(&plan).unwrap();
     record.write(&t.0.join("s")).unwrap();
-    let started = Started {
-        child: std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--list")
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .unwrap(),
+    let mut started = Started {
+        process: crate::games::Process::Spawned(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("--list")
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap(),
+        ),
         session: t.0.join("s"),
         exe: game.join("Overcooked2.exe"),
         placed,
         record: Some(placed::record_path(&t.0.join("s"))),
     };
-    let mut child = started.child;
-    child.wait().unwrap();
-    let started = Started { child, ..started };
+    started.wait().unwrap();
     started.finish();
     assert!(!game.join("winhttp.dll").exists());
     assert!(!placed::record_path(&t.0.join("s")).exists());
@@ -685,6 +694,8 @@ fn the_windows_build_on_linux_runs_under_proton_with_its_paths_through_wine_s_z_
             game.join("Overcooked2.exe").display().to_string(),
             "-logFile".to_owned(),
             wine(&session.with_file_name("player.log")),
+            "-swofty-session".to_owned(),
+            wine(&session),
             "--doorstop-enabled".to_owned(),
             "true".to_owned(),
             "--doorstop-target-assembly".to_owned(),
@@ -962,7 +973,7 @@ fn a_proton_play_records_doorstop_names_its_session_through_wine_and_takes_doors
     assert_eq!(record.exe, "Overcooked2.exe");
     assert_eq!(record.pid, Some(started.pid()));
     assert_eq!(record.files[0].path, game.join("winhttp.dll"));
-    assert!(started.child.wait().unwrap().success());
+    assert!(exited_ok(&mut started));
     started.finish();
     assert!(!game.join("winhttp.dll").exists());
     assert!(!placed::record_path(&started.session).exists());
@@ -1032,7 +1043,7 @@ fn play_writes_the_session_and_starts_the_game_with_its_environment() {
     let mut started = start(&data, &game, &linux(), "1.10.63", None).unwrap();
     unsafe { std::env::remove_var(core_dir::ENV) };
     assert_eq!(started.record, None);
-    assert!(started.child.wait().unwrap().success());
+    assert!(exited_ok(&mut started));
     started.finish();
     assert_eq!(started.game_pid(), started.pid());
     let out = std::fs::read_to_string(started.session.join("output.log")).unwrap();

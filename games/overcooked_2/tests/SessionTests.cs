@@ -25,6 +25,20 @@ namespace Swofty.Overcooked2.Tests
 }";
 
         [Fact]
+        public void TheSessionComesFromTheVariableElseTheArgumentSteamPassesOn()
+        {
+            string[] steam = { @"C:\Games\Overcooked2.exe", "-logFile", @"C:\s\player.log", "-swofty-session", @"C:\Users\A B\s\session.json", "--doorstop-enabled", "true" };
+
+            Assert.Equal("/env/session.json", CoreHost.SessionPath("/env/session.json", steam));
+            Assert.Equal(@"C:\Users\A B\s\session.json", CoreHost.SessionPath(null, steam));
+            Assert.Equal(@"C:\Users\A B\s\session.json", CoreHost.SessionPath("", steam));
+            Assert.Equal("/s/session.json", CoreHost.SessionPath(null, new[] { "game", "-Swofty-Session=/s/session.json" }));
+            Assert.Null(CoreHost.SessionPath(null, new[] { "game", "-swofty-session" }));
+            Assert.Null(CoreHost.SessionPath(null, new[] { "game", "-logFile", "x" }));
+            Assert.Null(CoreHost.SessionPath(null, null));
+        }
+
+        [Fact]
         public void ReadsTheContractExample()
         {
             Session s = Session.Parse(ContractExample);
