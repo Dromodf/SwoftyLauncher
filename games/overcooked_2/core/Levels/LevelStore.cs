@@ -129,6 +129,7 @@ namespace Swofty.Overcooked2.Core
         public string File;
         public string Cmd;
         public string Dir;
+        public List<string> Dirs;
     }
 
     internal sealed class LevelInbox
@@ -181,6 +182,7 @@ namespace Swofty.Overcooked2.Core
                         c.File = name;
                         c.Cmd = (string)cmd;
                         c.Dir = obj.TryGetValue("dir", out dir) ? dir as string : null;
+                        c.Dirs = Strings(obj, "dirs");
                         commands.Add(c);
                     }
                 }
@@ -198,6 +200,26 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             return commands;
+        }
+
+        private static List<string> Strings(Dictionary<string, object> obj, string key)
+        {
+            object value;
+            List<object> list = obj.TryGetValue(key, out value) ? value as List<object> : null;
+            if (list == null)
+            {
+                return null;
+            }
+            List<string> strings = new List<string>();
+            foreach (object o in list)
+            {
+                string s = o as string;
+                if (!string.IsNullOrEmpty(s))
+                {
+                    strings.Add(s);
+                }
+            }
+            return strings;
         }
 
         public string Send(string json)

@@ -12,6 +12,7 @@ namespace Swofty.Overcooked2.Core
         internal string Version;
         internal string Dir;
         internal List<string> Assemblies = new List<string>();
+        internal bool LevelContent;
         internal string Error;
     }
 

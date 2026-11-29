@@ -95,6 +95,19 @@ namespace Swofty.Overcooked2
             }
         }
 
+        /// <summary>Addons were loaded while the game runs (installed or enabled from the launcher). Lists only the new ones.</summary>
+        public static event Action<IList<AddonInfo>> AddonsLoaded;
+
+        internal static void RaiseAddonsLoaded(IList<AddonInfo> loaded)
+        {
+            Events.Raise(AddonsLoaded, new ReadOnlyCollection<AddonInfo>(new List<AddonInfo>(loaded)), "Runtime.AddonsLoaded");
+        }
+
+        internal static void RemoveHandlersOwnedBy(string owner)
+        {
+            AddonsLoaded = Events.Without(AddonsLoaded, owner);
+        }
+
         internal static void SetAddons(IEnumerable<AddonInfo> infos)
         {
             lock (addons)
