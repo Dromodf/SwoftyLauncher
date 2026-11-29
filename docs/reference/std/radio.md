@@ -216,7 +216,7 @@ The order for one line is always `radio.line`, then `radio.line.start` when it s
 
 `audio` is a path to a PCM `.wav` inside your own folder, `swofty/addons/<your id>/`, relative, with no `..`, drive or leading slash, at most 120 bytes. The core checks at `post` that the file exists and reads its length from the RIFF header, so a bad clip fails the call (`bad_audio`) rather than playing nothing later. The clip starts with `radio.line.start` and is stopped when the line ends for any reason but `finished`.
 
-No std or core call played an addon's own audio before this one (the game's sound is changed with [engine sounds](./sounds) and the speech events only observe). The core plays a clip with winmm's `PlaySound`, which mixes beside the game's own audio. It supports PCM `.wav` only and one clip at a time, which the channel already guarantees; convert an `.ogg` or an `.mp3` to PCM `.wav` first (mono 22 or 44 kHz keeps a clip small).
+No std or core call played an addon's own audio before this one (the game's sound is changed with [engine sounds](/std/systems/sounds) and the speech events only observe). The core plays a clip with winmm's `PlaySound`, which mixes beside the game's own audio. It supports PCM `.wav` only and one clip at a time, which the channel already guarantees; convert an `.ogg` or an `.mp3` to PCM `.wav` first (mono 22 or 44 kHz keeps a clip small).
 
 ## Test it on the host
 

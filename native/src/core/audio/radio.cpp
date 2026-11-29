@@ -42,10 +42,7 @@ std::mutex refused_lock;
 std::map<std::string, uint32_t> refused;
 rl::ClipTracker clip;
 
-double now()
-{
-    return double(GetTickCount64()) / 1000.0;
-}
+double now() { return double(GetTickCount64()) / 1000.0; }
 
 bool log_all()
 {
@@ -257,10 +254,10 @@ void emit(const rl::Moment &m)
     case rl::Moment::Kind::line: {
         uint32_t n = ++logged_lines;
         if (n <= LOGGED_LINES || log_all()) {
-            std::string who = p.vehicle == rd::NO_CAR ? "driver " + std::string(rd::driver(p)) : "vehicle " + std::to_string(p.vehicle);
+            std::string who =
+                p.vehicle == rd::NO_CAR ? "driver " + std::string(rd::driver(p)) : "vehicle " + std::to_string(p.vehicle);
             swofty::log("[radio] line %08x posted by %s: %s of %s, %s, %u ms, clip %s, \"%.40s\"", p.id, m.addon.c_str(),
-                        rd::name(p.role), who.c_str(), rd::name(p.category), p.duration_ms, p.has_audio ? "yes" : "no",
-                        p.text);
+                        rd::name(p.role), who.c_str(), rd::name(p.category), p.duration_ms, p.has_audio ? "yes" : "no", p.text);
         }
         re::Line out = p;
         swofty_core::hooks::events::radio_line(out);

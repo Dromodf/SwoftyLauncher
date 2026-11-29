@@ -27,7 +27,8 @@ static_assert(sizeof(SwoftyRadio) == 32 && offsetof(SwoftyRadio, pending) == 24)
 static_assert(sizeof(rd::events::Line) == 412);
 static_assert(sizeof(rd::events::Started) == sizeof(rd::events::Line) && sizeof(rd::events::Ended) == sizeof(rd::events::Line));
 static_assert(offsetof(rd::events::Line, id) == 8 && offsetof(rd::events::Line, text) == 156 &&
-              offsetof(rd::events::Line, addon) == 28 && offsetof(rd::events::Line, driver) == 92 && offsetof(rd::events::Line, reason) == 24);
+              offsetof(rd::events::Line, addon) == 28 && offsetof(rd::events::Line, driver) == 92 &&
+              offsetof(rd::events::Line, reason) == 24);
 
 struct Sink {
     std::vector<rl::Moment> got;
@@ -59,7 +60,8 @@ static rl::Request req(const char *text, uint8_t category = 0, uint8_t vehicle =
     return r;
 }
 
-static std::vector<uint8_t> wav(uint32_t rate, uint32_t data_bytes, uint16_t format = 1, bool list = false, size_t present = ~size_t(0))
+static std::vector<uint8_t> wav(uint32_t rate, uint32_t data_bytes, uint16_t format = 1, bool list = false,
+                                size_t present = ~size_t(0))
 {
     std::vector<uint8_t> b;
     auto put = [&](const void *p, size_t n) { b.insert(b.end(), (const uint8_t *)p, (const uint8_t *)p + n); };
@@ -97,11 +99,18 @@ static void text_checks()
 {
     size_t n = 0;
     expect(rl::check_text("Box, box.", 240, n) == SWOFTY_RADIO_OK && n == 9, "plain text is ok");
-    expect(rl::check_text("Fuites d'eau \xC3\xA9\xE2\x80\x99 \xF0\x9F\x8F\x81", 240, n) == SWOFTY_RADIO_OK, "multibyte UTF-8 is ok");
+    expect(rl::check_text("Fuites d'eau \xC3\xA9\xE2\x80\x99 \xF0\x9F\x8F\x81", 240, n) == SWOFTY_RADIO_OK,
+           "multibyte UTF-8 is ok");
     expect(rl::check_text("", 240, n) == SWOFTY_RADIO_BAD_TEXT, "empty text is refused");
     expect(rl::check_text(nullptr, 240, n) == SWOFTY_RADIO_BAD_TEXT, "no text is refused");
-    expect(rl::check_text("a\xFF" "b", 240, n) == SWOFTY_RADIO_BAD_TEXT, "0xFF is invalid UTF-8");
-    expect(rl::check_text("a\x80" "b", 240, n) == SWOFTY_RADIO_BAD_TEXT, "a lone continuation byte is invalid");
+    expect(rl::check_text("a\xFF"
+                          "b",
+                          240, n) == SWOFTY_RADIO_BAD_TEXT,
+           "0xFF is invalid UTF-8");
+    expect(rl::check_text("a\x80"
+                          "b",
+                          240, n) == SWOFTY_RADIO_BAD_TEXT,
+           "a lone continuation byte is invalid");
     expect(rl::check_text("\xC0\xAF", 240, n) == SWOFTY_RADIO_BAD_TEXT, "an overlong two byte form is invalid");
     expect(rl::check_text("\xE0\x80\xAF", 240, n) == SWOFTY_RADIO_BAD_TEXT, "an overlong three byte form is invalid");
     expect(rl::check_text("\xED\xA0\x80", 240, n) == SWOFTY_RADIO_BAD_TEXT, "a surrogate is invalid");
@@ -120,14 +129,16 @@ static void speaker_checks()
 {
     std::string d;
     expect(rl::check_speaker(3, nullptr, 0, 0, d) == SWOFTY_RADIO_OK, "a vehicle alone names the speaker");
-    expect(rl::check_speaker(255, "game/hamilton", 1, 2, d) == SWOFTY_RADIO_OK && d == "game/hamilton", "a driver alone names the speaker");
+    expect(rl::check_speaker(255, "game/hamilton", 1, 2, d) == SWOFTY_RADIO_OK && d == "game/hamilton",
+           "a driver alone names the speaker");
     expect(rl::check_speaker(255, nullptr, 0, 0, d) == SWOFTY_RADIO_BAD_SPEAKER, "no vehicle and no driver is refused");
     expect(rl::check_speaker(255, "", 0, 0, d) == SWOFTY_RADIO_BAD_SPEAKER, "an empty driver counts as none");
     expect(rl::check_speaker(22, nullptr, 0, 0, d) == SWOFTY_RADIO_BAD_SPEAKER, "vehicle 22 is refused");
     expect(rl::check_speaker(21, nullptr, 0, 0, d) == SWOFTY_RADIO_OK, "vehicle 21 is ok");
     expect(rl::check_speaker(3, nullptr, 2, 0, d) == SWOFTY_RADIO_BAD_SPEAKER, "role 2 is refused");
     expect(rl::check_speaker(3, nullptr, 0, 3, d) == SWOFTY_RADIO_BAD_SPEAKER, "category 3 is refused");
-    expect(rl::check_speaker(255, std::string(64, 'x').c_str(), 0, 0, d) == SWOFTY_RADIO_BAD_SPEAKER, "a 64 byte driver ref is refused");
+    expect(rl::check_speaker(255, std::string(64, 'x').c_str(), 0, 0, d) == SWOFTY_RADIO_BAD_SPEAKER,
+           "a 64 byte driver ref is refused");
     expect(rl::check_speaker(255, std::string(63, 'x').c_str(), 0, 0, d) == SWOFTY_RADIO_OK, "a 63 byte driver ref is ok");
     expect(rl::check_speaker(255, "bad\xFF", 0, 0, d) == SWOFTY_RADIO_BAD_SPEAKER, "an invalid UTF-8 driver ref is refused");
 }
@@ -138,14 +149,16 @@ static void audio_checks()
     expect(rl::check_audio_path(nullptr, rel) == SWOFTY_RADIO_OK && rel.empty(), "no clip is ok");
     expect(rl::check_audio_path("", rel) == SWOFTY_RADIO_OK && rel.empty(), "an empty clip is none");
     expect(rl::check_audio_path("radio/box.wav", rel) == SWOFTY_RADIO_OK && rel == "radio/box.wav", "a relative .wav is ok");
-    expect(rl::check_audio_path("radio\\BOX.WAV", rel) == SWOFTY_RADIO_OK && rel == "radio/BOX.WAV", "backslashes and case are normalised");
+    expect(rl::check_audio_path("radio\\BOX.WAV", rel) == SWOFTY_RADIO_OK && rel == "radio/BOX.WAV",
+           "backslashes and case are normalised");
     expect(rl::check_audio_path("../box.wav", rel) == SWOFTY_RADIO_BAD_AUDIO, ".. is refused");
     expect(rl::check_audio_path("a/../../box.wav", rel) == SWOFTY_RADIO_BAD_AUDIO, "a climbing path is refused");
     expect(rl::check_audio_path("/box.wav", rel) == SWOFTY_RADIO_BAD_AUDIO, "an absolute path is refused");
     expect(rl::check_audio_path("C:\\box.wav", rel) == SWOFTY_RADIO_BAD_AUDIO, "a drive path is refused");
     expect(rl::check_audio_path("box.ogg", rel) == SWOFTY_RADIO_BAD_AUDIO, "an .ogg is refused");
     expect(rl::check_audio_path("box.wav.exe", rel) == SWOFTY_RADIO_BAD_AUDIO, "a name that only contains .wav is refused");
-    expect(rl::check_audio_path((std::string(120, 'a') + ".wav").c_str(), rel) == SWOFTY_RADIO_BAD_AUDIO, "a long path is refused");
+    expect(rl::check_audio_path((std::string(120, 'a') + ".wav").c_str(), rel) == SWOFTY_RADIO_BAD_AUDIO,
+           "a long path is refused");
 }
 
 static void wav_checks()
@@ -214,7 +227,8 @@ static void order_checks()
     c.tick(2.0, 7, false, s);
     expect(s.order().empty(), "nothing else starts while one plays");
     c.tick(3.01, 7, false, s);
-    expect(s.order() == "E" && s.got[0].payload.reason == rd::End::finished && s.got[0].payload.id == d, "the first ends when its time is up");
+    expect(s.order() == "E" && s.got[0].payload.reason == rd::End::finished && s.got[0].payload.id == d,
+           "the first ends when its time is up");
     s.clear();
     c.tick(3.2, 7, false, s);
     expect(s.order().empty(), "a gap of 0.4 s follows a line");
@@ -240,12 +254,17 @@ static void fifo_and_event_checks()
     expect(s.order() == "LLS" && s.got[2].payload.id == a, "equal categories play in the order posted");
     const rl::Moment &line = s.got[0], &start = s.got[2];
     expect(line.payload.played_ms == 0 && line.payload.reason == rd::End::finished, "radio.line carries no play time");
-    expect(line.payload.vehicle == 1 && line.payload.role == rd::Role::engineer && line.payload.duration_ms == 1000, "the payload carries the speaker and length");
-    expect(std::string(line.payload.text) == "first" && std::string(line.payload.addon) == "x" && line.addon == "x" && line.payload.has_audio == 0, "text and the posting addon are carried");
-    expect(start.payload.size == sizeof(rd::events::Line) && start.payload.payload_version == 1, "payloads are sized and versioned");
+    expect(line.payload.vehicle == 1 && line.payload.role == rd::Role::engineer && line.payload.duration_ms == 1000,
+           "the payload carries the speaker and length");
+    expect(std::string(line.payload.text) == "first" && std::string(line.payload.addon) == "x" && line.addon == "x" &&
+               line.payload.has_audio == 0,
+           "text and the posting addon are carried");
+    expect(start.payload.size == sizeof(rd::events::Line) && start.payload.payload_version == 1,
+           "payloads are sized and versioned");
     s.clear();
     c.tick(1.7, 1, false, s);
-    expect(s.order() == "E" && s.got[0].payload.played_ms == 1200, "the end carries the time it played: " + std::to_string(s.got[0].payload.played_ms));
+    expect(s.order() == "E" && s.got[0].payload.played_ms == 1200,
+           "the end carries the time it played: " + std::to_string(s.got[0].payload.played_ms));
     uint32_t order_ok = 1;
     rl::Channel e;
     Sink t;
@@ -260,7 +279,8 @@ static void fifo_and_event_checks()
         open += m.kind == rl::Moment::Kind::start ? 1 : m.kind == rl::Moment::Kind::end ? -1 : 0;
         order_ok &= open >= 0 && open <= 1;
     }
-    expect(order_ok && open == 0 && t.count(rl::Moment::Kind::start) == 3, "at most one line is open at a time, and all three play");
+    expect(order_ok && open == 0 && t.count(rl::Moment::Kind::start) == 3,
+           "at most one line is open at a time, and all three play");
 }
 
 static void clip_checks()
@@ -273,7 +293,8 @@ static void clip_checks()
     r.clip_ms = 2400;
     c.add("x", r, 0.0, id);
     c.tick(0.1, 1, false, s);
-    expect(s.order() == "LS" && s.got[1].audio == "radio/box.wav" && s.got[1].payload.has_audio == 1 && s.got[1].payload.duration_ms == 2400,
+    expect(s.order() == "LS" && s.got[1].audio == "radio/box.wav" && s.got[1].payload.has_audio == 1 &&
+               s.got[1].payload.duration_ms == 2400,
            "a clip line starts at once with its clip and the clip's length");
     s.clear();
     c.tick(2.4, 1, false, s);
@@ -299,12 +320,14 @@ static void cancel_checks()
     expect(c.cancel("x", b) == SWOFTY_RADIO_UNKNOWN, "twice is unknown");
     expect(c.pending("x") == 1, "a cancelled line is not pending");
     c.tick(0.2, 1, false, s);
-    expect(s.order() == "E" && s.got[0].payload.id == b && s.got[0].payload.reason == rd::End::cancelled && s.got[0].payload.played_ms == 0,
+    expect(s.order() == "E" && s.got[0].payload.id == b && s.got[0].payload.reason == rd::End::cancelled &&
+               s.got[0].payload.played_ms == 0,
            "a queued line ends cancelled with no start");
     s.clear();
     expect(c.cancel("x", a) == SWOFTY_RADIO_OK, "the playing line can be cancelled");
     c.tick(0.3, 1, false, s);
-    expect(s.order() == "E" && s.got[0].payload.id == a && s.got[0].payload.reason == rd::End::cancelled && s.got[0].payload.played_ms > 0,
+    expect(s.order() == "E" && s.got[0].payload.id == a && s.got[0].payload.reason == rd::End::cancelled &&
+               s.got[0].payload.played_ms > 0,
            "it ends cancelled after it played");
     s.clear();
     c.tick(0.5, 1, false, s);
@@ -317,7 +340,8 @@ static void cancel_checks()
     f.add("x", req("early", 0, 1, 1000), 0.0, e);
     f.cancel("x", e);
     f.tick(0.1, 1, false, t);
-    expect(t.order() == "LE" && t.got[1].payload.reason == rd::End::cancelled, "cancelled before its first tick: posted then cancelled");
+    expect(t.order() == "LE" && t.got[1].payload.reason == rd::End::cancelled,
+           "cancelled before its first tick: posted then cancelled");
 }
 
 static void game_radio_checks()
@@ -378,7 +402,8 @@ static void clip_tracker_checks()
     c.cancel("x", b);
     s.clear();
     c.tick(0.2, 1, false, feed);
-    expect(s.order() == "E" && s.got[0].payload.id == b && !live.ends(b) && live.id() == a, "cancelling a queued clip line does not stop the playing clip");
+    expect(s.order() == "E" && s.got[0].payload.id == b && !live.ends(b) && live.id() == a,
+           "cancelling a queued clip line does not stop the playing clip");
     c.tick(5.2, 1, false, feed);
     expect(live.ends(a), "a clip line that finishes stops its own clip");
 }
@@ -389,7 +414,8 @@ static void room_checks()
     uint32_t id = 0;
     for (size_t i = 0; i < rl::QUEUE_LINES; i++)
         c.add("x", req("fill", 1), 0.0, id);
-    expect(c.room(1) == SWOFTY_RADIO_FULL && c.room(0) == SWOFTY_RADIO_FULL, "a full queue has no room for an equal or lower category");
+    expect(c.room(1) == SWOFTY_RADIO_FULL && c.room(0) == SWOFTY_RADIO_FULL,
+           "a full queue has no room for an equal or lower category");
     expect(c.room(2) == SWOFTY_RADIO_OK, "a higher category finds room");
     expect(c.add("x", req("same", 1), 0.0, id) == SWOFTY_RADIO_FULL, "add agrees with room");
 }
@@ -441,8 +467,8 @@ static void session_checks()
     c.tick(0.3, 4, false, s);
     s.clear();
     c.tick(0.4, 5, false, s);
-    expect(s.order() == "EE" && s.got[0].payload.id == a && s.got[1].payload.id == b && s.got[0].payload.reason == rd::End::lost &&
-               s.got[1].payload.reason == rd::End::lost,
+    expect(s.order() == "EE" && s.got[0].payload.id == a && s.got[1].payload.id == b &&
+               s.got[0].payload.reason == rd::End::lost && s.got[1].payload.reason == rd::End::lost,
            "a new session ends every line as lost: " + s.order());
     expect(c.pending("x") == 0 && !c.playing(), "and the channel is empty");
 }
@@ -460,18 +486,19 @@ static void sdk_checks()
     m.category = rd::Category::strategy;
     m.audio = "radio/box.wav";
     rd::Posted p = rd::post(m);
-    expect(p.ok() && (p.id & rd::ID_BIT) && fake.posted().size() == 1 && fake.posted()[0].audio == "radio/box.wav", "a post reaches the table");
+    expect(p.ok() && (p.id & rd::ID_BIT) && fake.posted().size() == 1 && fake.posted()[0].audio == "radio/box.wav",
+           "a post reaches the table");
     expect(fake.posted()[0].category == rd::Category::strategy && fake.posted()[0].vehicle == 4, "with its category and speaker");
     expect(rd::cancel(p.id) == rd::Result::ok && fake.cancelled().size() == 1, "cancel reaches the table");
     fake.set_result(rd::Result::rate_limited);
     rd::Posted limited = rd::post(m);
     expect(!limited.ok() && limited.id == 0 && limited.result == rd::Result::rate_limited, "a refusal gives no id");
-    expect(std::string(rd::name(rd::Result::bad_audio)) == "bad audio" && std::string(rd::name(rd::End::dropped)) == "dropped", "names");
+    expect(std::string(rd::name(rd::Result::bad_audio)) == "bad audio" && std::string(rd::name(rd::End::dropped)) == "dropped",
+           "names");
 
     std::vector<std::string> seen;
-    swofty::events::on<rd::events::Line>().after([&](const rd::events::Line &l, const swofty::events::Context &) {
-        seen.push_back("line " + std::string(rd::text(l)));
-    });
+    swofty::events::on<rd::events::Line>().after(
+        [&](const rd::events::Line &l, const swofty::events::Context &) { seen.push_back("line " + std::string(rd::text(l))); });
     swofty::events::on<rd::events::Started>().after([&](const rd::events::Started &l, const swofty::events::Context &) {
         seen.push_back("start " + std::string(rd::addon(l)));
     });
@@ -493,7 +520,8 @@ static void sdk_checks()
     expect(!rd::live(), "a core without the events is not live");
     fake.set_live(true);
     fake.set_table_present(false);
-    expect(!rd::available() && rd::post(m).result == rd::Result::off && rd::live(), "a core without the table: post is off, events still live");
+    expect(!rd::available() && rd::post(m).result == rd::Result::off && rd::live(),
+           "a core without the table: post is off, events still live");
 }
 
 int main()

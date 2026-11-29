@@ -126,7 +126,10 @@ inline int check_audio_path(const char *path, std::string &rel)
     return SWOFTY_RADIO_OK;
 }
 
-inline uint32_t le32(const uint8_t *p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
+inline uint32_t le32(const uint8_t *p)
+{
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+}
 inline uint16_t le16(const uint8_t *p) { return uint16_t(p[0] | p[1] << 8); }
 
 // The length in ms of a PCM RIFF/WAVE file from its first head_n bytes (at least up to the data chunk's header) and its
@@ -314,8 +317,9 @@ private:
     {
         Entry *v = nullptr;
         for (Entry &e : queue_)
-            if (!e.cancelled && !e.dropped && (!v || e.request.category < v->request.category ||
-                                 (e.request.category == v->request.category && e.order > v->order)))
+            if (!e.cancelled && !e.dropped &&
+                (!v || e.request.category < v->request.category ||
+                 (e.request.category == v->request.category && e.order > v->order)))
                 v = &e;
         return v && v->request.category < category ? v : nullptr;
     }
