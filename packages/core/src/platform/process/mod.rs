@@ -131,6 +131,19 @@ pub fn started_at(pid: u32) -> Option<SystemTime> {
     }
 }
 
+/// Starts `c` on its own, apart from this process: no console, input or output, and in a process group of its
+/// own, so it outlives this process and a stop sent to this one's group.
+pub fn detach(c: &mut Command) -> std::io::Result<std::process::Child> {
+    c.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(c, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(c, 0x0000_0008 | 0x0000_0200);
+    c.spawn()
+}
+
 pub fn game_running() -> bool {
     !game_processes().is_empty()
 }
