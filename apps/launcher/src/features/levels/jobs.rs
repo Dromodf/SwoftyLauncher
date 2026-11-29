@@ -186,7 +186,7 @@ impl Shell {
         let why = match side.state() {
             SideState::Ready if !swofty_core::platform::process::running_named(LINUX_EXE).is_empty() => {
                 Some(trf!(
-                    "{game} is running without Swofty Core. Close it, then press the button again.",
+                    "{game} is already running outside this launcher. Close it, then press the button again.",
                     game = name
                 ))
             }
