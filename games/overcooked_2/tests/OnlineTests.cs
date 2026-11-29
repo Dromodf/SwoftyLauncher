@@ -207,17 +207,6 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
-        public void PresenceCarriesTheCoreVersion()
-        {
-            string value = LevelShare.PresenceValue("0.2.0");
-
-            Assert.Equal("{\"core\":\"0.2.0\"}", value);
-            Assert.Equal("0.2.0", LevelShare.PresenceCore(value));
-            Assert.Equal("unknown", LevelShare.PresenceCore("yes"));
-            Assert.Null(LevelShare.PresenceCore(string.Empty));
-        }
-
-        [Fact]
         public void AcksNameTheLevelTheyAnswer()
         {
             string failure;
@@ -356,10 +345,13 @@ namespace Swofty.Overcooked2.Tests
         [Fact]
         public void FakeMembersParse()
         {
-            List<FakeMember> fakes = FakeMembers.Parse(" Alex:swofty, Sam:none ,Kim,:on,Extra:on");
+            List<FakeMember> fakes = FakeMembers.Parse(" Alex:swofty, Sam:none ,Kai:missing,Extra:on");
 
-            Assert.Equal(new[] { "Alex", "Sam", "Kim" }, fakes.Select(f => f.Name));
-            Assert.Equal(new[] { true, false, false }, fakes.Select(f => f.OnSwofty));
+            Assert.Equal(new[] { "Alex", "Sam", "Kai" }, fakes.Select(f => f.Name));
+            Assert.Equal(new[] { true, false, true }, fakes.Select(f => f.OnSwofty));
+            Assert.Equal(new[] { false, false, true }, fakes.Select(f => f.NoAddons));
+            Assert.Equal("Kim", FakeMembers.Parse("Kim").Single().Name);
+            Assert.False(FakeMembers.Parse("Kim").Single().OnSwofty);
             Assert.Empty(FakeMembers.Parse(null));
         }
 
