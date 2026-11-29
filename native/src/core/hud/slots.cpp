@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <string>
 
 namespace hud::slots {
@@ -108,17 +109,17 @@ void arm()
     });
 }
 
-uint32_t pick(const Reader<Mem> &r, uintptr_t d, uintptr_t ctrl, const std::string &k)
+void note_fallback(const std::string &slot_key, const Pick &p)
 {
-    uint32_t first_found = 0;
-    for (const char *l : kLayouts) {
-        uint32_t ek = djb2(std::string(l) + k);
-        if (ctrl && r.layout_has(d, ctrl, ek))
-            return ek;
-        if (!first_found && r.entry(d, ek).found)
-            first_found = ek;
+    static std::mutex mu;
+    static std::set<std::string> seen;
+    std::string id = slot_key + "/" + p.current;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        if (!seen.insert(id).second)
+            return;
     }
-    return first_found;
+    swofty::log("[hud] %s: no placement in layout %s, using layout %s's", slot_key.c_str(), p.current, p.layout);
 }
 
 }
@@ -148,9 +149,12 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     if (k.empty())
         return 1;
     uintptr_t ctrl = r.any_controller(d);
-    uint32_t ek = s::pick(r, d, ctrl, k);
+    s::Pick pk = s::pick(r, d, ctrl, k, !editor);
+    uint32_t ek = pk.key;
     if (!ek)
         return 1;
+    if (pk.fell_back)
+        s::note_fallback(k, pk);
     s::Entry e = r.entry(d, ek);
     if (!e.found)
         return 1;

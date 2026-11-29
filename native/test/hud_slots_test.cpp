@@ -114,6 +114,53 @@ void test_reader()
     CHECK(!r.entry(DATA, race).found);
 }
 
+void test_pick()
+{
+    Heap h;
+    std::string k = s::key("acme.radio", "card");
+    uint32_t race = s::djb2("race" + k), quali = s::djb2("qualifying" + k), prac = s::djb2("practice" + k);
+    const int cap = 8;
+    h.put(DATA + s::MAP + s::MAP_ENTRIES, ENTRIES);
+    uintptr_t info = ENTRIES + cap * s::ENTRY;
+    h.put(DATA + s::MAP + s::MAP_INFO, info);
+    h.put(DATA + s::LISTENERS, LISTEN);
+    h.put(DATA + s::LISTENERS_END, LISTEN + s::LISTENER);
+    h.put(LISTEN + 8, CTRL);
+    h.put(DATA + s::LAYOUT_LIST, LAYOUTS);
+    h.put(DATA + s::LAYOUT_LIST_END, LAYOUTS + 8);
+    h.put(LAYOUTS, LAYOUT);
+    h.put<int32_t>(CTRL + s::C_LAYOUT, 0);
+    h.put<uint32_t>(LAYOUT + s::L_COUNT, 1);
+    h.put(LAYOUT + s::L_KEYS, KEYS);
+    h.put<uint32_t>(KEYS, quali);
+    s::Reader<Heap> r{h};
+
+    s::Pick p = s::pick(r, DATA, CTRL, k, true);
+    CHECK(p.key == 0 && !p.fell_back);
+
+    entry(h, 1, race, 3.0f, 1.0f, true, 1);
+    h.put<uint8_t>(info + 1, 1);
+    p = s::pick(r, DATA, CTRL, k, true);
+    CHECK(p.key == race && p.fell_back && std::string(p.layout) == "race" && std::string(p.current) == "qualifying");
+    p = s::pick(r, DATA, CTRL, k, false);
+    CHECK(p.key == 0 && !p.fell_back);
+
+    entry(h, 2, prac, 5.0f, 1.0f, true, 1);
+    h.put<uint8_t>(info + 2, 1);
+    p = s::pick(r, DATA, CTRL, k, true);
+    CHECK(p.key == race && p.fell_back);
+
+    entry(h, 3, quali, -1.0f, 2.0f, true, 1);
+    h.put<uint8_t>(info + 3, 1);
+    p = s::pick(r, DATA, CTRL, k, true);
+    CHECK(p.key == quali && !p.fell_back && std::string(p.layout) == "qualifying");
+    p = s::pick(r, DATA, CTRL, k, false);
+    CHECK(p.key == quali);
+
+    p = s::pick(r, DATA, 0, k, true);
+    CHECK(p.key == race && !p.fell_back && p.current == nullptr);
+}
+
 void test_place()
 {
     hs::Slot slot{"card", "Card", 0.02f, 0.55f, 0.28f, 0.12f, hs::Anchor::left};
@@ -151,6 +198,7 @@ int main()
 {
     test_keys();
     test_reader();
+    test_pick();
     test_place();
     if (failures) {
         std::printf("hud_slots_test: %d failure(s)\n", failures);

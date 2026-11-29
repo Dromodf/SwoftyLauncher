@@ -186,4 +186,48 @@ template <class Mem> struct Reader {
     }
 };
 
+struct Pick {
+    uint32_t key = 0;
+    const char *layout = nullptr;
+    const char *current = nullptr;
+    bool fell_back = false;
+};
+
+template <class Mem> Pick pick(const Reader<Mem> &r, uintptr_t data, uintptr_t ctrl, const std::string &slot_key, bool allow_fallback)
+{
+    Pick p;
+    const char *current = nullptr;
+    uint32_t current_key = 0;
+    if (ctrl) {
+        for (const char *l : kLayouts) {
+            uint32_t ek = djb2(std::string(l) + slot_key);
+            if (r.layout_has(data, ctrl, ek)) {
+                current = l;
+                current_key = ek;
+                break;
+            }
+        }
+    }
+    p.current = current;
+    if (current) {
+        if (r.entry(data, current_key).found) {
+            p.key = current_key;
+            p.layout = current;
+            return p;
+        }
+        if (!allow_fallback)
+            return p;
+    }
+    for (const char *l : kLayouts) {
+        uint32_t ek = djb2(std::string(l) + slot_key);
+        if (r.entry(data, ek).found) {
+            p.key = ek;
+            p.layout = l;
+            p.fell_back = current != nullptr;
+            return p;
+        }
+    }
+    return p;
+}
+
 }
