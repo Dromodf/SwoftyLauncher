@@ -42,6 +42,7 @@ namespace Swofty.Overcooked2.Core
                     }
                 }
                 int n = 0;
+                List<GameObject> placed = new List<GameObject>();
                 foreach (LevelPlacement p in plan.Stations)
                 {
                     string cell = p.X + "," + p.Z;
@@ -55,6 +56,7 @@ namespace Swofty.Overcooked2.Core
                     {
                         taken.Add(cell);
                         stations[cell] = made;
+                        placed.Add(made);
                     }
                 }
                 foreach (LevelPlacement p in plan.Items)
@@ -70,6 +72,7 @@ namespace Swofty.Overcooked2.Core
                         UnityEngine.Object.DestroyImmediate(go);
                     }
                 }
+                Regrid(placed);
                 for (int i = 0; i < plan.Chefs.Count && i < scan.Chefs.Count; i++)
                 {
                     Transform chef = scan.Chefs[i].transform;
@@ -81,6 +84,23 @@ namespace Swofty.Overcooked2.Core
                 UnityEngine.Object.DestroyImmediate(holder);
             }
             return problems;
+        }
+
+        private static void Regrid(List<GameObject> placed)
+        {
+            Type location = R.T("StaticGridLocation");
+            if (location == null)
+            {
+                return;
+            }
+            foreach (GameObject go in placed)
+            {
+                Component c = go == null ? null : go.GetComponent(location);
+                if (c != null && !(bool)R.Call(c, "IsGridOccupant"))
+                {
+                    R.Call(c, "Initialise");
+                }
+            }
         }
 
         private static GameObject Place(LevelPlacement p, KitchenScan scan, GameObject holder, GameObject station, List<string> problems, int n)
