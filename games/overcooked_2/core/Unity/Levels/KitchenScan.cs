@@ -29,6 +29,7 @@ namespace Swofty.Overcooked2.Core
         internal readonly Dictionary<string, KitchenObject> Templates = new Dictionary<string, KitchenObject>();
         internal readonly SortedDictionary<string, GameObject> Ingredients = new SortedDictionary<string, GameObject>(StringComparer.Ordinal);
         internal readonly Dictionary<string, KitchenObject> Crates = new Dictionary<string, KitchenObject>();
+        internal readonly HashSet<string> Elsewhere = new HashSet<string>();
         internal readonly List<GameObject> Chefs = new List<GameObject>();
         internal float FloorY;
 
@@ -78,6 +79,7 @@ namespace Swofty.Overcooked2.Core
                 }
                 if (GridOf(go.transform) != scan.Grid)
                 {
+                    scan.Elsewhere.Add(kind.Name);
                     continue;
                 }
                 Claim(go.transform, claimed);

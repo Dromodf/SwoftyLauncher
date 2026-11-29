@@ -42,6 +42,7 @@ namespace Swofty.Overcooked2.Core
                     }
                 }
                 int n = 0;
+                List<GameObject> placed = new List<GameObject>();
                 foreach (LevelPlacement p in plan.Stations)
                 {
                     string cell = p.X + "," + p.Z;
@@ -55,6 +56,7 @@ namespace Swofty.Overcooked2.Core
                     {
                         taken.Add(cell);
                         stations[cell] = made;
+                        placed.Add(made);
                     }
                 }
                 foreach (LevelPlacement p in plan.Items)
@@ -70,6 +72,7 @@ namespace Swofty.Overcooked2.Core
                         UnityEngine.Object.DestroyImmediate(go);
                     }
                 }
+                Regrid(placed);
                 for (int i = 0; i < plan.Chefs.Count && i < scan.Chefs.Count; i++)
                 {
                     Transform chef = scan.Chefs[i].transform;
@@ -81,6 +84,23 @@ namespace Swofty.Overcooked2.Core
                 UnityEngine.Object.DestroyImmediate(holder);
             }
             return problems;
+        }
+
+        private static void Regrid(List<GameObject> placed)
+        {
+            Type location = R.T("StaticGridLocation");
+            if (location == null)
+            {
+                return;
+            }
+            foreach (GameObject go in placed)
+            {
+                Component c = go == null ? null : go.GetComponent(location);
+                if (c != null && !(bool)R.Call(c, "IsGridOccupant"))
+                {
+                    R.Call(c, "Initialise");
+                }
+            }
         }
 
         private static GameObject Place(LevelPlacement p, KitchenScan scan, GameObject holder, GameObject station, List<string> problems, int n)
@@ -95,8 +115,8 @@ namespace Swofty.Overcooked2.Core
                 problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Kind);
                 return null;
             }
-            GameObject ingredient = p.Kind == "crate" && p.Item != null && p.Item.IndexOf('/') >= 0 ? ContentKitchen.IngredientPrefab(p.Item) : null;
-            if (p.Kind == "crate" && ingredient == null && !scan.Ingredients.TryGetValue(p.Item, out ingredient))
+            GameObject ingredient = p.Kind == "crate" ? CrateItem(scan, p.Item) : null;
+            if (p.Kind == "crate" && ingredient == null)
             {
                 problems.Add("crate at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Item);
                 return null;
@@ -127,6 +147,20 @@ namespace Swofty.Overcooked2.Core
             clone.transform.SetParent(parent, false);
             clone.transform.SetAsLastSibling();
             return clone;
+        }
+
+        internal static GameObject CrateItem(KitchenScan scan, string item)
+        {
+            if (item == null)
+            {
+                return null;
+            }
+            if (item.IndexOf('/') >= 0)
+            {
+                return ContentKitchen.IngredientPrefab(item);
+            }
+            GameObject prefab;
+            return scan.Ingredients.TryGetValue(item, out prefab) ? prefab : null;
         }
 
         private static void Unbatch(GameObject template, GameObject clone)

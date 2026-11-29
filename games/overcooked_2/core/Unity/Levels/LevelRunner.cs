@@ -82,6 +82,7 @@ namespace Swofty.Overcooked2.Core
             Patch(harmony, AccessTools.Method(progress, "RecordLevelProgress"), "SkipProgressInCustomLevel", null);
             Patch(harmony, AccessTools.Method(progress, "SetLastLevelEntered"), "SkipInCustomLevel", null);
             Patch(harmony, AccessTools.Method(R.T("GameUtils"), "GetLevelID"), null, "LevelIdPostfix");
+            Patch(harmony, AccessTools.DeclaredMethod(R.T("CoopStarRatingUIController"), "SetScoreData", new[] { typeof(object) }), null, "ResultsTitlePostfix");
             Patch(harmony, AccessTools.Method(R.T("LogicalButtonBase"), "CanProcessInput"), null, "BlockInputPostfix");
             PatchPadValues(harmony);
             Patch(harmony, AccessTools.Method(R.T("LogicalKeycodeValue"), "GetValue"), "BlockValuePrefix", null);
@@ -664,6 +665,23 @@ namespace Swofty.Overcooked2.Core
             }
             catch (Exception)
             {
+            }
+        }
+
+        private static void ResultsTitlePostfix(object __instance)
+        {
+            LevelFile level = CustomLevels.Current ?? CustomLevels.Pending;
+            if (level == null || string.IsNullOrEmpty(level.Name))
+            {
+                return;
+            }
+            try
+            {
+                R.Call(R.Get(__instance, "m_levelTitleText"), "SetNonLocalizedText", level.Name);
+            }
+            catch (Exception e)
+            {
+                host.Log.Warn("custom level results title: " + Events.Describe(e));
             }
         }
 

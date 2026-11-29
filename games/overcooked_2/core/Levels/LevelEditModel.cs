@@ -95,6 +95,7 @@ namespace Swofty.Overcooked2.Core
     internal sealed class KitchenFacts
     {
         internal readonly HashSet<string> Kinds = new HashSet<string>();
+        internal readonly HashSet<string> Elsewhere = new HashSet<string>();
         internal readonly Dictionary<string, string> ItemIngredient = new Dictionary<string, string>();
         internal readonly Dictionary<string, List<string>> ItemMakes = new Dictionary<string, List<string>>();
         internal readonly Dictionary<string, List<string>> RecipeNeeds = new Dictionary<string, List<string>>();
@@ -1043,7 +1044,7 @@ namespace Swofty.Overcooked2.Core
                 count.TryGetValue(t.Kind.Name, out n);
                 count[t.Kind.Name] = n + 1;
             }
-            if (!count.ContainsKey("serving"))
+            if (!count.ContainsKey("serving") && !Facts.Elsewhere.Contains("serving"))
             {
                 problems.Add(new LevelProblem(true, "No serving hatch: orders can't be delivered."));
             }

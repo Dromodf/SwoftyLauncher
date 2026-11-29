@@ -465,6 +465,7 @@ namespace Swofty.Overcooked2.Core
             {
                 f.Kinds.Add(k);
             }
+            f.Elsewhere.UnionWith(scan.Elsewhere);
             ingredientIcons.Clear();
             Type props = R.T("IngredientPropertiesComponent");
             foreach (KeyValuePair<string, GameObject> kv in scan.Ingredients)
@@ -2027,6 +2028,10 @@ namespace Swofty.Overcooked2.Core
                 return marker;
             }
             GameObject g = Ghosts.Make(template.Go, name);
+            if (p.Kind == "crate" && p.Item != template.Item)
+            {
+                CrateLids.Paint(g, template.Go, LayoutApplier.CrateItem(scan, p.Item));
+            }
             Transform src = template.Go.transform;
             g.transform.position = GhostPosition(p, template, stations);
             g.transform.rotation = Quaternion.Euler(0f, p.Rot, 0f) * Quaternion.Inverse(Quaternion.Euler(0f, src.eulerAngles.y, 0f)) * src.rotation;

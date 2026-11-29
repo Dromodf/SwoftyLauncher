@@ -228,6 +228,23 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
+        public void AServingHatchOffTheEditableGridStillServes()
+        {
+            LevelEditModel m = Kitchen();
+            m.Facts.Elsewhere.Add("serving");
+            m.Place(P("crate", 1, 0, 0, "Rice"));
+
+            m.Remove(3, 0);
+            m.Remove(0, 0);
+            m.Remove(5, 0);
+            Assert.Equal(new[]
+            {
+                "! No plates: there is nothing to serve on.",
+                "- No bin: burnt food can't be thrown away.",
+            }, m.Check().Select(p => p.ToString()));
+        }
+
+        [Fact]
         public void ACrateCountsForWhatItsIngredientBecomes()
         {
             LevelEditModel m = Kitchen();

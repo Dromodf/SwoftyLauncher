@@ -56,6 +56,8 @@ fetch "doorstop_LICENSE_$doorstop_version" "$doorstop_license_sha256" "https://r
 dotnet build core/Swofty.Overcooked2.Core.csproj -c "$config" -nologo -v quiet
 dotnet build examples/hello-kitchen/HelloKitchen.csproj -c "$config" -nologo -v quiet
 dotnet build examples/taco-stand/TacoStand.csproj -c "$config" -nologo -v quiet
+dotnet build examples/haunted-larder/HauntedLarder.csproj -c "$config" -nologo -v quiet
+dotnet build examples/carousel-cafe/CarouselCafe.csproj -c "$config" -nologo -v quiet
 
 prop() {
   sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" Directory.Build.props | head -n1
@@ -78,12 +80,8 @@ rm -rf "$example/dist"
 mkdir -p "$example/dist"
 cp "$example/swofty.json" "$example/bin/$config/HelloKitchen.dll" "$example/dist/"
 
-sample=examples/taco-stand
-sample_version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$sample/swofty.json" | head -n1)
-rm -rf "$sample/dist"
-mkdir -p "$sample/dist/swofty.taco-stand"
-cp -r "$sample/swofty.json" "$sample/icon.png" "$sample/models" "$sample/textures" "$sample/icons" "$sample/bin/$config/TacoStand.dll" "$sample/dist/swofty.taco-stand/"
-python3 - "$sample/dist/swofty.taco-stand" "$sample/dist/swofty.taco-stand-$sample_version.zip" <<'PY'
+zip_addon() {
+  python3 - "$1" "$2" <<'PY'
 import os, sys, zipfile
 src, dest = sys.argv[1], sys.argv[2]
 files = sorted(os.path.relpath(os.path.join(d, f), src) for d, _, fs in os.walk(src) for f in fs)
@@ -95,6 +93,30 @@ with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
         with open(os.path.join(src, rel), "rb") as fh:
             z.writestr(info, fh.read())
 PY
+}
+
+sample=examples/taco-stand
+sample_version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$sample/swofty.json" | head -n1)
+rm -rf "$sample/dist"
+mkdir -p "$sample/dist/swofty.taco-stand"
+cp -r "$sample/swofty.json" "$sample/icon.png" "$sample/models" "$sample/textures" "$sample/icons" "$sample/bin/$config/TacoStand.dll" "$sample/dist/swofty.taco-stand/"
+zip_addon "$sample/dist/swofty.taco-stand" "$sample/dist/swofty.taco-stand-$sample_version.zip"
+
+for map in haunted-larder:HauntedLarder carousel-cafe:CarouselCafe; do
+  example=examples/${map%%:*}
+  id=swofty.${map%%:*}
+  version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$example/swofty.json" | head -n1)
+  out=$example/dist/$id
+  rm -rf "$example/dist"
+  mkdir -p "$out/art"
+  cp "$example/swofty.json" "$example/bin/$config/${map##*:}.dll" "$out/"
+  cp "$example/art/icon.png" "$out/icon.png"
+  cp "$example"/art/*.obj "$out/art/"
+  for png in "$example"/art/*.png; do
+    [ "$(basename "$png")" = icon.png ] || cp "$png" "$out/art/"
+  done
+  zip_addon "$out" "$example/dist/$id-$version.zip"
+done
 
 template=../../templates/overcooked-2-addon
 dotnet build "$template/MyKitchen.csproj" -c "$config" -nologo -v quiet -p:SwoftyCoreDir="$here/dist"
