@@ -1257,9 +1257,9 @@ pub fn compose_screens(
     Ok(out)
 }
 
-/// The scenes the composer writes only when several records share a stock part: a scene the
-/// `stock_nodes` of more than one entry hide one element of (the later entries wrap it,
-/// [`stock_edit::share`]), and the mask scenes of a screen more than one record is on (the later
+/// The scenes the composer writes only when several records share a stock part: a scene a
+/// `stock_nodes` entry hides elements of (a later entry, or another addon's node on the element, makes
+/// it wrap them, [`stock_edit::share`], and the wrapped scene is built on another addon's copy), and the mask scenes of a screen more than one record is on (the later
 /// records mask the board through wrappers).
 pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>> {
     let mut out = BTreeSet::new();
@@ -1279,7 +1279,7 @@ pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>>
         .filter(|i| i.record.screen.is_some())
         .flat_map(|i| &i.record.stock_nodes)
         .collect();
-    if entries.len() < 2 {
+    if entries.is_empty() {
         return Ok(out.into_iter().collect());
     }
     let read =
@@ -1302,6 +1302,9 @@ pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>>
             if !seen.insert((scene.clone(), h.clone())) {
                 out.insert(scene.clone());
             }
+        }
+        if !s.hide.is_empty() {
+            out.insert(scene);
         }
     }
     Ok(out.into_iter().collect())
