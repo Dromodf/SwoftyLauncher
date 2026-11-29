@@ -117,7 +117,7 @@ namespace Swofty.Overcooked2.Tests
 
             IList<AddonInfo> addons = Runtime.Addons;
 
-            Assert.Equal("0.2.0", Runtime.StdVersion);
+            Assert.Equal("0.3.0", Runtime.StdVersion);
             Assert.Equal("1.10.63", Runtime.LauncherVersion);
             Assert.Equal(new[] { "a 1.0.0 (loaded)", "b 2.0.0 (failed: nope)" }, addons.Select(x => x.ToString()));
             Assert.True(addons.IsReadOnly);
@@ -149,7 +149,7 @@ namespace Swofty.Overcooked2.Tests
                 ["MenuButton"] = new[] { "Id", "Label", "Visible" },
                 ["Dialogs"] = new[] { "Void Message(System.String, System.String)" },
                 ["Game"] = new[] { "SceneLoaded", "Version" },
-                ["Runtime"] = new[] { "Addons", "CoreVersion", "LauncherVersion", "StdVersion" },
+                ["Runtime"] = new[] { "Addons", "AddonsLoaded", "CoreVersion", "LauncherVersion", "StdVersion" },
                 ["AddonInfo"] = new[] { "Error", "Id", "Loaded", "Name", "Version" },
                 ["Levels"] = new[] { "Current", "LevelEnded", "LevelStarted" },
                 ["LevelInfo"] = new[] { "Author", "BaseScene", "BaseTitle", "Description", "Id", "Name", "Version" },
@@ -158,14 +158,46 @@ namespace Swofty.Overcooked2.Tests
                 ["LobbyMember"] = new[] { "CoreVersion", "IsHost", "IsLocal", "Name", "OnSwofty", "SteamId" },
             };
 
-            Type[] exported = typeof(IAddon).Assembly.GetExportedTypes();
+            Type[] exported = typeof(IAddon).Assembly.GetExportedTypes().Where(t => t.Namespace == "Swofty.Overcooked2").ToArray();
 
             Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal), exported.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
             foreach (Type t in exported)
             {
-                Assert.Equal("Swofty.Overcooked2", t.Namespace);
                 Assert.Equal(expected[t.Name], Members(t));
             }
+            Assert.All(typeof(IAddon).Assembly.GetExportedTypes(), t => Assert.StartsWith("Swofty.Overcooked2", t.Namespace));
+        }
+
+        [Fact]
+        public void TheContentApiHasTheContractFloor()
+        {
+            string[] types =
+            {
+                "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Content", "ContentBuilder`1",
+                "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "IngredientBuilder", "IngredientDefinition", "KitchenStock",
+                "ModelRef", "MovementBuilder", "MovementDefinition", "MovementUse", "RecipeBuilder", "RecipeCheck", "RecipePart", "RecipeSpec",
+                "StationBase", "StationBuilder", "StationDefinition",
+            };
+            Type[] exported = typeof(IAddon).Assembly.GetExportedTypes().Where(t => t.Namespace == "Swofty.Overcooked2.Content").ToArray();
+            Assert.Equal(types, exported.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
+
+            string[] content = Members(typeof(Swofty.Overcooked2.Content.Content));
+            foreach (string m in new[]
+            {
+                "All", "Registered", "Swofty.Overcooked2.Content.ContentItem Find(System.String)",
+                "Swofty.Overcooked2.Content.IngredientBuilder Ingredient(System.String)", "Swofty.Overcooked2.Content.StationBuilder Station(System.String)",
+                "Swofty.Overcooked2.Content.RecipeBuilder Recipe(System.String)", "Swofty.Overcooked2.Content.MovementBuilder Movement(System.String)",
+                "Swofty.Overcooked2.Content.AnimationBuilder Animation(System.String)",
+            })
+            {
+                Assert.Contains(m, content);
+            }
+            string[] item = Members(typeof(Swofty.Overcooked2.Content.ContentItem));
+            foreach (string m in new[] { "Id", "Addon", "AddonVersion", "Name", "Category", "Kind", "Placeable", "Icon" })
+            {
+                Assert.Contains(m, item);
+            }
+            Assert.Equal(new[] { "Ingredient", "Station", "Recipe", "Movement", "Surface", "Pickup", "Animation" }, Enum.GetNames(typeof(Swofty.Overcooked2.Content.ContentKind)));
         }
 
         private static string[] Members(Type t)

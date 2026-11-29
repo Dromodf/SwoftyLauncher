@@ -36,12 +36,20 @@ namespace Swofty.Overcooked2.Tests
             }
         }
 
+        public static object Kept { get; private set; }
+
+        public static void Keep(object o)
+        {
+            Kept = o;
+        }
+
         internal static void Reset()
         {
             lock (calls)
             {
                 calls.Clear();
             }
+            Kept = null;
         }
     }
 
@@ -100,6 +108,7 @@ namespace Swofty.Overcooked2.Tests
             Game.ResetForTests();
             Levels.ResetForTests();
             CustomLevels.ResetForTests();
+            Swofty.Overcooked2.Content.Content.ResetForTests();
             Dialogs.Backend = null;
             Runtime.SetAddons(new AddonInfo[0]);
             Runtime.LauncherVersion = null;
