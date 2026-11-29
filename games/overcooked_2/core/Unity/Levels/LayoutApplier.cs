@@ -85,7 +85,7 @@ namespace Swofty.Overcooked2.Core
 
         private static GameObject Place(LevelPlacement p, KitchenScan scan, GameObject holder, GameObject station, List<string> problems, int n)
         {
-            if (p.Kind.IndexOf('/') >= 0)
+            if (LevelKinds.IsContent(p.Kind))
             {
                 return ContentPlacer.Place(p, scan, holder, station, problems, n);
             }

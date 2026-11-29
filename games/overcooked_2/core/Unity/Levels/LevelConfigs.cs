@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -35,9 +36,20 @@ namespace Swofty.Overcooked2.Core
             List<UnityEngine.Object> kitchenNodes = KitchenNodes(config);
             foreach (LevelRecipe recipe in level.Layout.Recipes)
             {
-                if (recipe.Order.IndexOf('/') >= 0)
+                if (recipe.Recipe != null)
                 {
-                    object made = ContentRecipes.Entry(recipe.Order, recipe.Weight, recipe.Score, kitchenNodes, log, level.Id);
+                    object made = null;
+                    try
+                    {
+                        RecipeSpec spec = level.Layout.FindCustom(recipe.Recipe);
+                        made = spec != null
+                            ? ContentRecipes.FromLevelSpec(spec, level.Layout.CustomRecipes.IndexOf(spec), recipe.Weight, recipe.Score, kitchenNodes, log, level.Id)
+                            : ContentRecipes.Entry(recipe.Recipe, recipe.Weight, recipe.Score, kitchenNodes, log, level.Id);
+                    }
+                    catch (Exception e)
+                    {
+                        log.Warn("custom level " + level.Id + ": recipe " + recipe.Recipe + " could not be built: " + Events.Describe(e) + "; left out");
+                    }
                     if (made != null)
                     {
                         entries.Add(made);

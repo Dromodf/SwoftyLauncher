@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -49,6 +50,8 @@ namespace Swofty.Overcooked2.Core
             new LevelKind("extinguisher", KindLayer.Item, "Fire extinguisher", false),
         };
 
+        private static readonly Dictionary<string, LevelKind> contentKinds = new Dictionary<string, LevelKind>();
+
         public static LevelKind Find(string name)
         {
             foreach (LevelKind k in All)
@@ -58,7 +61,32 @@ namespace Swofty.Overcooked2.Core
                     return k;
                 }
             }
-            return FindContent(name);
+            if (LevelFile.AddonOf(name) == null)
+            {
+                return null;
+            }
+            LevelKind found;
+            if (contentKinds.TryGetValue(name, out found))
+            {
+                return found;
+            }
+            found = FindContent(name);
+            if (found != null)
+            {
+                contentKinds[name] = found;
+                return found;
+            }
+            return new LevelKind(name, KindLayer.Station, KitchenFacts.Pretty(name.Substring(name.IndexOf('/') + 1)), false);
+        }
+
+        public static bool IsContent(string name)
+        {
+            return LevelFile.AddonOf(name) != null;
+        }
+
+        internal static void ResetContent()
+        {
+            contentKinds.Clear();
         }
 
         private static LevelKind FindContent(string name)
@@ -132,6 +160,8 @@ namespace Swofty.Overcooked2.Core
                 {
                     throw new FormatException(where + " has an unknown kind \"" + p.Kind + "\"");
                 }
+                NeedListed(level, p.Kind, where);
+                NeedListed(level, p.Item, where);
                 if (p.X == int.MinValue || p.Z == int.MinValue)
                 {
                     throw new FormatException(where + " needs whole numbers x and z");
@@ -163,9 +193,121 @@ namespace Swofty.Overcooked2.Core
             {
                 throw new FormatException("the layout has " + layout.Recipes.Count + " recipes; the most is " + MaxRecipes);
             }
+            ValidateAddons(level);
+            ValidateSpecs(level);
+            for (int i = 0; i < layout.Recipes.Count; i++)
+            {
+                LevelRecipe r = layout.Recipes[i];
+                if (r.Recipe == null)
+                {
+                    continue;
+                }
+                if (LevelFile.AddonOf(r.Recipe) != null)
+                {
+                    NeedListed(level, r.Recipe, "recipes[" + i + "]");
+                }
+                else if (layout.FindCustom(r.Recipe) == null)
+                {
+                    throw new FormatException("recipes[" + i + "] uses the custom recipe \"" + r.Recipe + "\", which the level doesn't define");
+                }
+            }
+            if (!string.IsNullOrEmpty(layout.Movement))
+            {
+                if (LevelFile.AddonOf(layout.Movement) == null)
+                {
+                    throw new FormatException("movement must be an addon's movement id (<addon id>/<id>)");
+                }
+                NeedListed(level, layout.Movement, "movement");
+            }
             if (layout.Chefs.Count > MaxChefs)
             {
                 throw new FormatException("the layout has " + layout.Chefs.Count + " chef starts; the most is " + MaxChefs);
+            }
+        }
+
+        private static void ValidateAddons(LevelFile level)
+        {
+            if (level.Addons.Count > LevelFile.MaxAddons)
+            {
+                throw new FormatException("the level lists " + level.Addons.Count + " addons; the most is " + LevelFile.MaxAddons);
+            }
+            HashSet<string> ids = new HashSet<string>();
+            for (int i = 0; i < level.Addons.Count; i++)
+            {
+                LevelAddon a = level.Addons[i];
+                if (string.IsNullOrEmpty(a.Id) || a.Id.IndexOf('/') >= 0)
+                {
+                    throw new FormatException("addons[" + i + "] needs an addon id");
+                }
+                if (string.IsNullOrEmpty(a.Version))
+                {
+                    throw new FormatException("addons[" + i + "] (" + a.Id + ") needs a version");
+                }
+                if (!ids.Add(a.Id))
+                {
+                    throw new FormatException("addons lists " + a.Id + " twice");
+                }
+            }
+        }
+
+        private static void ValidateSpecs(LevelFile level)
+        {
+            List<RecipeSpec> specs = level.Layout.CustomRecipes;
+            if (specs.Count > MaxRecipes)
+            {
+                throw new FormatException("the layout has " + specs.Count + " custom recipes; the most is " + MaxRecipes);
+            }
+            HashSet<string> ids = new HashSet<string>();
+            for (int i = 0; i < specs.Count; i++)
+            {
+                RecipeSpec r = specs[i];
+                string where = "custom_recipes[" + i + "]";
+                if (string.IsNullOrEmpty(r.Id) || r.Id.IndexOf('/') >= 0)
+                {
+                    throw new FormatException(where + " needs an id without a slash");
+                }
+                if (!ids.Add(r.Id))
+                {
+                    throw new FormatException(where + " repeats the id " + r.Id);
+                }
+                if (string.IsNullOrEmpty(r.Name) || r.Name.Trim().Length == 0)
+                {
+                    throw new FormatException(where + " (" + r.Id + ") has no name");
+                }
+                if (string.IsNullOrEmpty(r.Container))
+                {
+                    throw new FormatException(where + " (" + r.Id + ") has no container");
+                }
+                if (r.Parts.Count == 0 || r.Parts.Count > RecipeSpec.MaxParts)
+                {
+                    throw new FormatException(where + " (" + r.Id + ") needs 1 to " + RecipeSpec.MaxParts + " parts");
+                }
+                for (int j = 0; j < r.Parts.Count; j++)
+                {
+                    if (string.IsNullOrEmpty(r.Parts[j].Ingredient))
+                    {
+                        throw new FormatException(where + ".parts[" + j + "] has no ingredient");
+                    }
+                    NeedListed(level, r.Parts[j].Ingredient, where + ".parts[" + j + "]");
+                    NeedListed(level, r.Parts[j].Prep, where + ".parts[" + j + "]");
+                }
+                if (r.Score < RecipeSpec.MinScore || r.Score > RecipeSpec.MaxScore)
+                {
+                    throw new FormatException(where + " (" + r.Id + ") needs a score from " + RecipeSpec.MinScore + " to " + RecipeSpec.MaxScore);
+                }
+                if (r.Time < RecipeSpec.MinTime || r.Time > RecipeSpec.MaxTime)
+                {
+                    throw new FormatException(where + " (" + r.Id + ") needs a time from " + RecipeSpec.MinTime + " to " + RecipeSpec.MaxTime + " seconds");
+                }
+            }
+        }
+
+        private static void NeedListed(LevelFile level, string contentId, string where)
+        {
+            string addon = LevelFile.AddonOf(contentId);
+            if (addon != null && level.FindAddon(addon) == null)
+            {
+                throw new FormatException(where + " uses " + contentId + ", but the level doesn't list the addon " + addon);
             }
         }
 
