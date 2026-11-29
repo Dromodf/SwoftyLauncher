@@ -24,8 +24,8 @@ The first haunt is at 0:25. Which crates swap is the same for every player in an
 | Pumpkin | from a crate; chop it, then brew it |
 | Eyeball | from a crate; brew it whole |
 | Cauldron | a hob that brews, 12 s |
-| Pumpkin Soup | brewed pumpkin, in a mug |
-| Witch's Stew | brewed pumpkin and a brewed eyeball, in a mug |
+| Pumpkin Soup | brewed pumpkin, on a plate |
+| Witch's Stew | brewed pumpkin and a brewed eyeball, on a plate |
 
 ## The addon
 

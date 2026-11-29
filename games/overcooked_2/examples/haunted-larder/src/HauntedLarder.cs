@@ -41,7 +41,7 @@ namespace HauntedLarder
             ContentApi.Recipe("pumpkin-soup")
                 .Name("Pumpkin Soup")
                 .Icon("art/pumpkin-soup.png")
-                .Container("mug")
+                .Container("plate")
                 .Part("pumpkin", "brewed")
                 .Score(30)
                 .Time(75);
@@ -49,7 +49,7 @@ namespace HauntedLarder
             ContentApi.Recipe("witchs-stew")
                 .Name("Witch's Stew")
                 .Icon("art/witchs-stew.png")
-                .Container("mug")
+                .Container("plate")
                 .Part("pumpkin", "brewed")
                 .Part("eyeball", "brewed")
                 .Score(50)
