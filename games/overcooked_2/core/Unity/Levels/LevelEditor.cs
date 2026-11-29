@@ -465,6 +465,7 @@ namespace Swofty.Overcooked2.Core
             {
                 f.Kinds.Add(k);
             }
+            f.Elsewhere.UnionWith(scan.Elsewhere);
             ingredientIcons.Clear();
             Type props = R.T("IngredientPropertiesComponent");
             foreach (KeyValuePair<string, GameObject> kv in scan.Ingredients)
