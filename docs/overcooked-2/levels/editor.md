@@ -48,13 +48,16 @@ Every action has a key. **F1** shows them all in the editor:
 |  | `Q` | Previous object in the category |
 |  | `E` | Next object in the category |
 |  | `V` | Select tool: drop the brush |
+|  | `F` | Filter the palette by name |
 | **Edit** | `Ctrl+Z` | Undo |
 |  | `Ctrl+Y`, `Ctrl+Shift+Z` | Redo |
 | **Level** | `Ctrl+S` | Save |
 |  | `F5`, `T` | Test-play; the end of the round comes back here |
-|  | `L` | Open the level panel: name, players, time, recipes |
-|  | `I` | Open the inspector |
-| **View** | `F1`, `?` | Show these keys |
+|  | `L` | Jump to the level settings: name, players, time, movement, addons, recipes |
+|  | `N` | Make a custom recipe |
+|  | `U` | Choose the level's addons |
+| **View** | `I` | Show or hide the card next to the selection |
+|  | `F1`, `?` | Show these keys |
 |  | `G` | Show or hide the grid |
 |  | `H` | Collapse or expand the panels |
 |  | `Esc` | Back out: close, drop, deselect, drop the brush, then leave |

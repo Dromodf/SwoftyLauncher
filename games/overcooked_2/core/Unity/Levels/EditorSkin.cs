@@ -51,6 +51,12 @@ namespace Swofty.Overcooked2.Core
         internal GUIStyle Card;
         internal GUIStyle CardOn;
         internal GUIStyle Big;
+        internal GUIStyle CardTitle;
+        internal GUIStyle TileText;
+        internal GUIStyle FieldLine;
+        internal GUIStyle Tip;
+        internal GUIStyle Placeholder;
+        internal GUIStyle Danger;
         internal Texture2D White;
         internal Texture2D Shade;
 
@@ -130,6 +136,21 @@ namespace Swofty.Overcooked2.Core
             s.Good.wordWrap = true;
             s.Card = Btn(Rounded(Cream, PaperEdge, 12, 2), Rounded(new Color32(255, 239, 205, 255), Orange, 12, 3), Ink, s.Font, 16);
             s.CardOn = Btn(Rounded(new Color32(255, 229, 190, 255), Orange, 12, 5), Rounded(new Color32(255, 229, 190, 255), Orange, 12, 5), Ink, s.Font, 16);
+            s.Danger = Btn(Rounded(Red, new Color32(140, 34, 24, 255), 10, 3), Rounded(new Color32(222, 80, 62, 255), new Color32(140, 34, 24, 255), 10, 3), Color.white, s.Font, 18);
+            s.CardTitle = Text(22, Ink, FontStyle.Bold, s.Header);
+            s.TileText = Text(15, Ink, FontStyle.Bold, s.Font);
+            s.TileText.alignment = TextAnchor.MiddleCenter;
+            s.FieldLine = new GUIStyle(s.Field);
+            s.FieldLine.wordWrap = false;
+            s.FieldLine.alignment = TextAnchor.MiddleLeft;
+            s.FieldLine.padding = new RectOffset(12, 12, 6, 6);
+            s.Placeholder = Text(17, InkSoft, FontStyle.Italic, s.Font);
+            s.Placeholder.alignment = TextAnchor.MiddleLeft;
+            s.Tip = Text(16, Cream, FontStyle.Normal, s.Font);
+            s.Tip.normal.background = Rounded(new Color32(32, 26, 22, 245), new Color32(12, 10, 8, 255), 8, 1);
+            s.Tip.border = new RectOffset(8, 8, 8, 8);
+            s.Tip.padding = new RectOffset(12, 12, 8, 8);
+            s.Tip.wordWrap = true;
             return s;
         }
 
@@ -225,6 +246,22 @@ namespace Swofty.Overcooked2.Core
             return t;
         }
 
+        private static Texture2D Pressed(Texture2D t)
+        {
+            Texture2D d = new Texture2D(t.width, t.height, TextureFormat.RGBA32, false);
+            d.hideFlags = HideFlags.HideAndDontSave;
+            d.wrapMode = t.wrapMode;
+            d.filterMode = t.filterMode;
+            Color[] px = t.GetPixels();
+            for (int i = 0; i < px.Length; i++)
+            {
+                px[i] = new Color(px[i].r * 0.84f, px[i].g * 0.84f, px[i].b * 0.84f, px[i].a);
+            }
+            d.SetPixels(px);
+            d.Apply();
+            return d;
+        }
+
         private static GUIStyle Box(Texture2D background, int border, int pad)
         {
             GUIStyle s = new GUIStyle();
@@ -257,7 +294,7 @@ namespace Swofty.Overcooked2.Core
             s.normal.textColor = text;
             s.hover.background = hover;
             s.hover.textColor = text;
-            s.active.background = hover;
+            s.active.background = Pressed(hover);
             s.active.textColor = text;
             int b = normal.width / 2 - 1;
             s.border = new RectOffset(b, b, b, b);

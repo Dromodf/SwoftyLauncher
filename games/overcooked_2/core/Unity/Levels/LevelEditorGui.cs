@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Swofty.Overcooked2.Content;
 using UnityEngine;
 
 namespace Swofty.Overcooked2.Core
 {
     internal sealed partial class LevelEditor
     {
-        private const float PaletteWidth = 304f;
-        private const float RightWidth = 352f;
+        private const float PaletteWidth = 340f;
+        private const float RightWidth = 396f;
         private const float TopY = 84f;
         private const int Columns = 4;
 
@@ -19,6 +20,7 @@ namespace Swofty.Overcooked2.Core
             internal EditorIcon Image;
             internal string Title;
             internal string Sub;
+            internal string Needs;
         }
 
         private readonly List<Card> cards = new List<Card>();
@@ -26,21 +28,69 @@ namespace Swofty.Overcooked2.Core
         private Vector2 pickScroll;
         private Vector2 paletteScroll;
         private Vector2 rightScroll;
-        private bool addingRecipe;
+        private Vector2 keysScroll;
+        private string tip;
+        private string tipKey;
+        private Rect tipClip;
+        private Vector2 mouseGui;
+        private Rect palRect;
+        private Rect levelRect;
+        private float paletteContentH = 800f;
+        private float levelContentH = 1200f;
+        private float keysContentH = 700f;
+        private float cardH = 300f;
+        private float checksY;
+        private bool scrollToChecks;
+        private bool followBrush;
+        private float brushTileY;
+        private string brushTileKey;
+        private readonly Dictionary<int, float> sectionY = new Dictionary<int, float>();
+        private readonly Dictionary<GUIStyle, Dictionary<TextAnchor, GUIStyle>> alignedStyles = new Dictionary<GUIStyle, Dictionary<TextAnchor, GUIStyle>>();
+        private readonly Dictionary<GUIStyle, GUIStyle> fitStyles = new Dictionary<GUIStyle, GUIStyle>();
+        private readonly Dictionary<GUIStyle, GUIStyle> captionStyles = new Dictionary<GUIStyle, GUIStyle>();
+        private readonly Dictionary<GUIStyle, GUIStyle> plainStyles = new Dictionary<GUIStyle, GUIStyle>();
+        private static Vector2 viewSize = ViewSize();
+
+        private static Vector2 ViewSize()
+        {
+            string v = Environment.GetEnvironmentVariable("SWOFTY_OC2_EDITOR_VIEW");
+            if (string.IsNullOrEmpty(v))
+            {
+                return Vector2.zero;
+            }
+            string[] parts = v.Split('x');
+            int w;
+            int h;
+            if (parts.Length == 2 && int.TryParse(parts[0], out w) && int.TryParse(parts[1], out h) && w > 0 && h > 0)
+            {
+                return new Vector2(w, h);
+            }
+            return Vector2.zero;
+        }
+
+        private static float ScreenW
+        {
+            get { return viewSize.x > 0f ? viewSize.x : Screen.width; }
+        }
+
+        private static float ScreenH
+        {
+            get { return viewSize.y > 0f ? viewSize.y : Screen.height; }
+        }
 
         private float Scale
         {
-            get { return Math.Max(0.5f, Screen.height / 1080f); }
+            get { return Math.Max(0.8f, ScreenH / 1080f); }
         }
 
         private float W
         {
-            get { return Screen.width / Scale; }
+            get { return ScreenW / Scale; }
         }
 
         private float H
         {
-            get { return Screen.height / Scale; }
+            get { return ScreenH / Scale; }
         }
 
         private int MineCount
@@ -90,6 +140,16 @@ namespace Swofty.Overcooked2.Core
                         c.Mine = LevelStore.Load(d);
                         c.Title = c.Mine.Name;
                         c.Sub = c.Mine.Base.Title + " · v" + c.Mine.Version;
+                        List<MissingAddon> missing = LevelAddons.Missing(c.Mine, Runtime.Addons);
+                        if (missing.Count > 0)
+                        {
+                            List<string> names = new List<string>();
+                            foreach (MissingAddon m in missing)
+                            {
+                                names.Add(string.IsNullOrEmpty(m.Wanted.Name) ? m.Wanted.Id : m.Wanted.Name);
+                            }
+                            c.Needs = "Needs " + string.Join(", ", names.ToArray()) + " from Discover";
+                        }
                         string thumb = Path.Combine(d, "thumbnail.png");
                         if (File.Exists(thumb))
                         {
@@ -242,14 +302,18 @@ namespace Swofty.Overcooked2.Core
 
         private void PickerGui()
         {
+            tip = null;
+            tipKey = null;
+            mouseGui = Event.current.mousePosition;
+            tipClip = new Rect(0f, 0f, W, H);
             GUI.DrawTexture(new Rect(0, 0, W, H), skin.Shade);
             float width = Math.Min(W - 80f, 1320f);
             Rect r = new Rect((W - width) / 2f, 60f, width, H - 120f);
             GUI.Box(r, GUIContent.none, skin.Modal);
             Rect inner = new Rect(r.x + 32f, r.y + 26f, r.width - 64f, r.height - 52f);
-            GUI.Label(new Rect(inner.x, inner.y, 600f, 44f), "LEVEL EDITOR", skin.Big);
-            GUI.Label(new Rect(inner.x, inner.y + 48f, inner.width - 260f, 26f), "Build on one of the game's kitchens, or open one of your levels.", skin.Small);
-            if (GUI.Button(new Rect(inner.xMax - 150f, inner.y + 4f, 150f, 44f), "CLOSE  Esc", skin.Soft))
+            GUI.Label(new Rect(inner.x, inner.y, inner.width - 200f, 48f), "LEVEL EDITOR", Aligned(skin.Big, TextAnchor.MiddleLeft));
+            FitLabel(new Rect(inner.x, inner.y + 50f, inner.width - 200f, 28f), "Build on one of the game's kitchens, or open one of your levels.", Aligned(skin.Small, TextAnchor.MiddleLeft));
+            if (KeyButton(new Rect(inner.xMax - 170f, inner.y + 4f, 170f, 44f), "CLOSE", "Esc", "Close the level editor", skin.Soft))
             {
                 ClosePicker();
                 GUIUtility.ExitGUI();
@@ -257,7 +321,7 @@ namespace Swofty.Overcooked2.Core
             }
             Rect list = new Rect(inner.x, inner.y + 92f, inner.width, inner.height - 136f);
             float cardW = (list.width - 24f - (Columns - 1) * 18f) / Columns;
-            float cardH = cardW * 9f / 16f + 62f;
+            float cardH = cardW * 9f / 16f + 66f;
             int mine = MineCount;
             int mineRows = (mine + Columns - 1) / Columns;
             int kitchenRows = (cards.Count - mine + Columns - 1) / Columns;
@@ -275,10 +339,11 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             pickScroll = GUI.BeginScrollView(list, pickScroll, new Rect(0, 0, list.width - 24f, contentH));
+            tipClip = list;
             float y = 0f;
             if (mine > 0)
             {
-                GUI.Label(new Rect(0, y, 600f, 34f), "YOUR LEVELS", skin.Heading);
+                GUI.Label(new Rect(0, y, 600f, 34f), "YOUR LEVELS", Aligned(skin.Heading, TextAnchor.MiddleLeft));
                 y += 40f;
                 for (int i = 0; i < mine; i++)
                 {
@@ -286,7 +351,7 @@ namespace Swofty.Overcooked2.Core
                 }
                 y += mineRows * (cardH + 18f) + 12f;
             }
-            GUI.Label(new Rect(0, y, 800f, 34f), "NEW LEVEL: PICK A BASE KITCHEN", skin.Heading);
+            GUI.Label(new Rect(0, y, 800f, 34f), "NEW LEVEL: PICK A BASE KITCHEN", Aligned(skin.Heading, TextAnchor.MiddleLeft));
             y += 40f;
             for (int i = mine; i < cards.Count; i++)
             {
@@ -294,12 +359,14 @@ namespace Swofty.Overcooked2.Core
                 DrawCard(i, new Rect((j % Columns) * (cardW + 18f), y + (j / Columns) * (cardH + 18f), cardW, cardH));
             }
             GUI.EndScrollView();
-            Rect legend = new Rect(inner.x, inner.yMax - 34f, inner.width, 34f);
-            KeyRow(legend, new[] { "Arrows", "move" }, new[] { "Enter", cards.Count > 0 && cards[pick].Mine != null ? "edit" : "build on this kitchen" }, new[] { "P", "play your level" }, new[] { "Esc", "close" });
+            tipClip = new Rect(0f, 0f, W, H);
+            Rect legend = new Rect(inner.x, inner.yMax - 36f, inner.width, 36f);
+            KeyRow(legend, skin.KeyCap, skin.Small, new[] { "Arrows", "move" }, new[] { "Enter", cards.Count > 0 && cards[pick].Mine != null ? "edit" : "build on this kitchen" }, new[] { "P", "play your level" }, new[] { "Esc", "close" });
             if (cards.Count == 0)
             {
                 GUI.Label(new Rect(inner.x, inner.y + 140f, inner.width, 40f), "No kitchens found yet: open the editor from the main menu.", skin.Label);
             }
+            TooltipGui();
         }
 
         private float CardY(int index, int mine, float cardH)
@@ -323,6 +390,7 @@ namespace Swofty.Overcooked2.Core
                 GUIUtility.ExitGUI();
                 return;
             }
+            Tip(r, c.Mine != null ? "Edit " + c.Title : "Build a new level on " + c.Title, "Enter");
             Rect img = new Rect(r.x + 8f, r.y + 8f, r.width - 16f, (r.width - 16f) * 9f / 16f);
             GUI.DrawTexture(img, skin.Shade);
             if (c.Image != null)
@@ -333,11 +401,11 @@ namespace Swofty.Overcooked2.Core
             {
                 GUI.Label(img, c.Title, skin.SmallCenter);
             }
-            GUI.Label(new Rect(r.x + 10f, img.yMax + 6f, r.width - 20f, 24f), c.Title, skin.LabelBold);
-            GUI.Label(new Rect(r.x + 10f, img.yMax + 30f, r.width - 20f, 22f), c.Sub, skin.Small);
-            if (c.Mine != null && on)
+            FitLabel(new Rect(r.x + 10f, img.yMax + 6f, r.width - 20f, 28f), c.Title, Aligned(skin.LabelBold, TextAnchor.MiddleLeft));
+            FitLabel(new Rect(r.x + 10f, img.yMax + 34f, r.width - 20f, 24f), c.Needs ?? c.Sub, Aligned(c.Needs != null ? skin.Problem : skin.Small, TextAnchor.MiddleLeft));
+            if (c.Mine != null && on && c.Needs == null)
             {
-                if (GUI.Button(new Rect(r.xMax - 88f, img.yMax - 40f, 80f, 34f), "PLAY", skin.Button))
+                if (KeyButton(new Rect(r.xMax - 118f, img.yMax - 50f, 108f, 42f), "PLAY", "P", "Play this level", skin.Button))
                 {
                     OpenCard(c, true);
                     GUIUtility.ExitGUI();
@@ -345,49 +413,59 @@ namespace Swofty.Overcooked2.Core
             }
         }
 
-        private void KeyRow(Rect r, params string[][] pairs)
+        private float KeyRow(Rect r, GUIStyle cap, GUIStyle text, params string[][] pairs)
         {
             float x = r.x;
             foreach (string[] p in pairs)
             {
-                Vector2 k = skin.KeyCap.CalcSize(new GUIContent(p[0]));
-                GUI.Label(new Rect(x, r.y + (r.height - k.y) / 2f, k.x, k.y), p[0], skin.KeyCap);
-                x += k.x + 6f;
-                Vector2 t = skin.Small.CalcSize(new GUIContent(p[1]));
-                GUI.Label(new Rect(x, r.y + (r.height - t.y) / 2f, t.x, t.y), p[1], skin.Small);
+                Vector2 k = cap.CalcSize(new GUIContent(p[0]));
+                Vector2 t = text.CalcSize(new GUIContent(p[1]));
+                if (x + k.x + 8f + t.x > r.xMax)
+                {
+                    break;
+                }
+                GUI.Label(new Rect(x, r.y + (r.height - k.y) / 2f, k.x, k.y), p[0], cap);
+                x += k.x + 8f;
+                GUI.Label(new Rect(x, r.y, t.x + 2f, r.height), p[1], Aligned(text, TextAnchor.MiddleLeft));
                 x += t.x + 22f;
             }
+            return x;
+        }
+
+        private Rect Screenful
+        {
+            get { return new Rect(0f, 0f, W, H); }
         }
 
         private void KitchenGui()
         {
+            tip = null;
+            tipKey = null;
+            mouseGui = Event.current.mousePosition;
+            tipClip = Screenful;
+            bool live = modal == Modal.None;
+            GUI.enabled = live;
             float e = Ease(panelT);
+            float bottom = H - StatusHeight - 24f;
+            palRect = new Rect(12f - (PaletteWidth + 30f) * (1f - e), TopY, PaletteWidth, bottom - TopY);
+            levelRect = new Rect(W - 12f - RightWidth + (RightWidth + 30f) * (1f - e), TopY, RightWidth, bottom - TopY);
+            WorldLabels();
             TopBar();
-            Rect pal = new Rect(12f - (PaletteWidth + 30f) * (1f - e), TopY, PaletteWidth, H - TopY - 74f);
-            Rect right = new Rect(W - 12f - RightWidth + (RightWidth + 30f) * (1f - e), TopY, RightWidth, H - TopY - 74f);
             if (e > 0.01f)
             {
-                PaletteGui(pal);
-                RightGui(right);
+                PaletteGui(palRect);
+                LevelPanel(levelRect);
             }
-            if (e < 0.99f)
-            {
-                Rect handle = new Rect(12f, TopY, 150f, 40f);
-                Block(handle);
-                if (GUI.Button(handle, "PANELS  H", skin.Soft))
-                {
-                    panelsOpen = true;
-                    GUIUtility.ExitGUI();
-                }
-            }
+            InspectorCard();
             StatusBar();
-            WorldLabels();
-            ToastGui();
+            GUI.enabled = true;
             if (modal != Modal.None || modalT > 0.01f)
             {
                 GUI.color = new Color(1f, 1f, 1f, Ease(modalT));
-                GUI.DrawTexture(new Rect(0, 0, W, H), skin.Shade);
-                Block(new Rect(0, 0, W, H));
+                GUI.DrawTexture(Screenful, skin.Shade);
+                Block(Screenful);
+                tip = null;
+                tipKey = null;
                 if (modal == Modal.Keys)
                 {
                     KeysGui();
@@ -396,8 +474,22 @@ namespace Swofty.Overcooked2.Core
                 {
                     ConfirmGui();
                 }
+                else if (modal == Modal.Recipe)
+                {
+                    RecipeGui();
+                }
+                else if (modal == Modal.Addons)
+                {
+                    AddonsGui();
+                }
+                else if (modal == Modal.RecipeList)
+                {
+                    RecipeListGui();
+                }
                 GUI.color = Color.white;
             }
+            ToastGui();
+            TooltipGui();
             if (Event.current.type == EventType.Repaint)
             {
                 string focused = GUI.GetNameOfFocusedControl();
@@ -405,173 +497,416 @@ namespace Swofty.Overcooked2.Core
             }
         }
 
+        private const float StatusHeight = 52f;
+
         private void TopBar()
         {
             Rect r = new Rect(12f, 12f, W - 24f, 60f);
             Block(r);
             GUI.Box(r, GUIContent.none, skin.Panel);
-            GUI.Label(new Rect(r.x + 18f, r.y + 10f, 260f, 40f), "LEVEL EDITOR", skin.Title);
-            string name = model.Level.Name + (model.Dirty ? "  •" : string.Empty);
-            GUI.Label(new Rect(r.x + 280f, r.y + 8f, 600f, 26f), name, skin.LabelBold);
-            GUI.Label(new Rect(r.x + 280f, r.y + 32f, 600f, 22f), "on " + model.Level.Base.Title + (model.Dirty ? ", unsaved changes" : string.IsNullOrEmpty(model.Level.Id) ? ", not saved yet" : ", saved as version " + model.Level.Version), skin.Small);
-            float x = r.xMax - 12f;
-            x = BarButton(ref x, r, "EXIT", "Esc", skin.Soft, Exit);
-            x = BarButton(ref x, r, "SAVE", "Ctrl+S", skin.Button, () => Save(false));
-            x = BarButton(ref x, r, "TEST", "F5", skin.Button, () => Test(false));
-            x = BarButton(ref x, r, "KEYS", "F1", skin.Soft, () => modal = Modal.Keys);
+            float x = r.xMax - 9f;
+            x = BarButton(x, r, "EXIT", "Esc", "Leave the editor; asks first if there are unsaved changes", skin.Soft, Exit);
+            x = BarButton(x, r, "SAVE", "Ctrl+S", "Save the level and its thumbnail", skin.Button, () => Save(false));
+            x = BarButton(x, r, "TEST", "F5", "Play the level now; the end of the round comes back here", skin.Button, () => Test(false));
+            x = BarButton(x, r, "KEYS", "F1", "Every key the editor uses", skin.Soft, () => modal = Modal.Keys);
+            x = BarButton(x, r, panelsOpen ? "HIDE PANELS" : "SHOW PANELS", "H", "Collapse or expand the palette and the level settings", panelsOpen ? skin.Soft : skin.Selected, () => panelsOpen = !panelsOpen);
+            GUIStyle title = Aligned(skin.Title, TextAnchor.MiddleLeft);
+            float tw = title.CalcSize(new GUIContent("LEVEL EDITOR")).x;
+            GUI.Label(new Rect(r.x + 18f, r.y, tw + 4f, r.height), "LEVEL EDITOR", title);
+            float nx = r.x + 18f + tw + 26f;
+            float nw = x - nx - 8f;
+            if (nw > 60f)
+            {
+                string name = (string.IsNullOrEmpty(model.Level.Name) ? "Untitled level" : model.Level.Name) + (model.Dirty ? "  *" : string.Empty);
+                string state = "on " + model.Level.Base.Title + (model.Dirty ? ", unsaved changes" : string.IsNullOrEmpty(model.Level.Id) ? ", not saved yet" : ", saved as version " + model.Level.Version);
+                FitLabel(new Rect(nx, r.y + 7f, nw, 26f), name, Aligned(skin.LabelBold, TextAnchor.MiddleLeft));
+                FitLabel(new Rect(nx, r.y + 32f, nw, 22f), state, Aligned(skin.Small, TextAnchor.MiddleLeft));
+            }
         }
 
-        private float BarButton(ref float right, Rect bar, string label, string key, GUIStyle style, Action click)
+        private float BarButton(float right, Rect bar, string label, string key, string tooltip, GUIStyle style, Action click)
         {
-            Vector2 k = skin.KeyCapLight.CalcSize(new GUIContent(key));
-            float w = style.CalcSize(new GUIContent(label)).x + 2f * (k.x + 12f);
+            float w = ButtonWidth(label, key, style);
             Rect b = new Rect(right - w, bar.y + 9f, w, 42f);
-            if (GUI.Button(b, label, style))
+            if (KeyButton(b, label, key, tooltip, style))
             {
                 click();
                 GUIUtility.ExitGUI();
             }
-            GUI.Label(new Rect(b.xMax - k.x - 6f, b.y + (b.height - k.y) / 2f, k.x, k.y), key, skin.KeyCapLight);
-            right = b.x - 8f;
-            return right;
+            return b.x - 8f;
+        }
+
+        private float ButtonWidth(string label, string key, GUIStyle style)
+        {
+            float k = string.IsNullOrEmpty(key) ? 0f : KeyStyle(style).CalcSize(new GUIContent(key)).x + 10f;
+            return Caption(style).CalcSize(new GUIContent(label)).x + k + 32f;
+        }
+
+        private GUIStyle Aligned(GUIStyle style, TextAnchor anchor)
+        {
+            Dictionary<TextAnchor, GUIStyle> byAnchor;
+            if (!alignedStyles.TryGetValue(style, out byAnchor))
+            {
+                byAnchor = new Dictionary<TextAnchor, GUIStyle>();
+                alignedStyles[style] = byAnchor;
+            }
+            GUIStyle s;
+            if (!byAnchor.TryGetValue(anchor, out s))
+            {
+                s = new GUIStyle(style);
+                s.alignment = anchor;
+                s.margin = new RectOffset(0, 0, 0, 0);
+                byAnchor[anchor] = s;
+            }
+            return s;
+        }
+
+        private GUIStyle Fit(GUIStyle style, string text, float width)
+        {
+            GUIStyle f;
+            if (!fitStyles.TryGetValue(style, out f))
+            {
+                f = new GUIStyle(style);
+                f.wordWrap = false;
+                f.clipping = TextClipping.Clip;
+                fitStyles[style] = f;
+            }
+            f.fontSize = style.fontSize;
+            GUIContent c = new GUIContent(text);
+            while (f.fontSize > 12 && f.CalcSize(c).x > width)
+            {
+                f.fontSize--;
+            }
+            return f;
+        }
+
+        private void FitLabel(Rect r, string text, GUIStyle style)
+        {
+            GUIStyle f = Fit(style, text, r.width);
+            GUI.Label(r, Shorten(text, f, r.width), f);
+        }
+
+        private static string Shorten(string text, GUIStyle style, float width)
+        {
+            if (string.IsNullOrEmpty(text) || style.CalcSize(new GUIContent(text)).x <= width)
+            {
+                return text;
+            }
+            string s = text;
+            while (s.Length > 1 && style.CalcSize(new GUIContent(s + "...")).x > width)
+            {
+                s = s.Substring(0, s.Length - 1);
+            }
+            return s.TrimEnd() + "...";
+        }
+
+        private GUIStyle Caption(GUIStyle button)
+        {
+            GUIStyle c;
+            if (!captionStyles.TryGetValue(button, out c))
+            {
+                c = new GUIStyle();
+                c.font = button.font;
+                c.fontSize = button.fontSize;
+                c.fontStyle = button.fontStyle;
+                c.normal.textColor = button.normal.textColor;
+                c.alignment = TextAnchor.MiddleLeft;
+                c.wordWrap = false;
+                c.clipping = TextClipping.Overflow;
+                captionStyles[button] = c;
+            }
+            return c;
+        }
+
+        private GUIStyle KeyStyle(GUIStyle button)
+        {
+            return button == skin.Button || button == skin.Selected || button == skin.ChipOn || button == skin.Danger ? skin.KeyCapLight : skin.KeyCap;
+        }
+
+        private bool KeyButton(Rect r, string label, string key, string tooltip, GUIStyle style, string tipKeyOverride = null)
+        {
+            bool clicked = GUI.Button(r, GUIContent.none, style);
+            Tip(r, tooltip, tipKeyOverride ?? key);
+            GUIStyle cap = KeyStyle(style);
+            Vector2 k = string.IsNullOrEmpty(key) ? Vector2.zero : cap.CalcSize(new GUIContent(key));
+            float gap = k.x > 0f ? 10f : 0f;
+            float room = Math.Max(10f, r.width - 20f - k.x - gap);
+            GUIStyle text = Fit(Caption(style), label, room);
+            string shown = Shorten(label, text, room);
+            float lw = text.CalcSize(new GUIContent(shown)).x;
+            float x = r.x + (r.width - lw - gap - k.x) / 2f;
+            GUI.Label(new Rect(x, r.y, lw + 2f, r.height), shown, text);
+            if (k.x > 0f)
+            {
+                GUI.Label(new Rect(x + lw + gap, r.y + Mathf.Round((r.height - k.y) / 2f), k.x, k.y), key, cap);
+            }
+            return clicked;
+        }
+
+        private void Tip(Rect r, string text, string key)
+        {
+            if (!GUI.enabled || (string.IsNullOrEmpty(text) && string.IsNullOrEmpty(key)))
+            {
+                return;
+            }
+            if (r.Contains(Event.current.mousePosition) && tipClip.Contains(mouseGui))
+            {
+                tip = text;
+                tipKey = key;
+            }
+        }
+
+        private void TooltipGui()
+        {
+            if (Event.current.type != EventType.Repaint || (tip == null && tipKey == null))
+            {
+                return;
+            }
+            string text = tip ?? string.Empty;
+            GUIStyle cap = skin.KeyCapLight;
+            Vector2 k = string.IsNullOrEmpty(tipKey) ? Vector2.zero : cap.CalcSize(new GUIContent(tipKey));
+            float keyRoom = k.x > 0f ? k.x + (text.Length > 0 ? 12f : 0f) : 0f;
+            float textW = text.Length == 0 ? 0f : Math.Min(420f, skin.Tip.CalcSize(new GUIContent(text)).x - skin.Tip.padding.horizontal + 2f);
+            float textH = text.Length == 0 ? k.y : skin.Tip.CalcHeight(new GUIContent(text), textW + skin.Tip.padding.horizontal) - skin.Tip.padding.vertical;
+            float w = textW + keyRoom + skin.Tip.padding.horizontal;
+            float h = Math.Max(textH, k.y) + skin.Tip.padding.vertical;
+            float x = Mathf.Clamp(mouseGui.x + 16f, 8f, W - w - 8f);
+            float y = mouseGui.y + 24f;
+            if (y + h > H - 8f)
+            {
+                y = mouseGui.y - h - 12f;
+            }
+            Rect box = new Rect(x, y, w, h);
+            GUI.Label(box, GUIContent.none, skin.Tip);
+            if (text.Length > 0)
+            {
+                GUIStyle body = Aligned(skin.Tip, TextAnchor.MiddleLeft);
+                GUIStyle plain = Plain(body);
+                GUI.Label(new Rect(x + skin.Tip.padding.left, y + skin.Tip.padding.top, textW, h - skin.Tip.padding.vertical), text, plain);
+            }
+            if (k.x > 0f)
+            {
+                GUI.Label(new Rect(box.xMax - skin.Tip.padding.right - k.x, y + (h - k.y) / 2f, k.x, k.y), tipKey, cap);
+            }
+        }
+
+        private GUIStyle Plain(GUIStyle style)
+        {
+            GUIStyle p;
+            if (!plainStyles.TryGetValue(style, out p))
+            {
+                p = new GUIStyle(style);
+                p.normal.background = null;
+                p.padding = new RectOffset(0, 0, 0, 0);
+                p.border = new RectOffset(0, 0, 0, 0);
+                plainStyles[style] = p;
+            }
+            return p;
+        }
+
+        private void Heading(Rect r, string text)
+        {
+            FitLabel(r, text, Aligned(skin.Heading, TextAnchor.MiddleLeft));
         }
 
         private void PaletteGui(Rect r)
         {
             Block(r);
             GUI.Box(r, GUIContent.none, skin.Panel);
-            GUILayout.BeginArea(new Rect(r.x + 14f, r.y + 12f, r.width - 28f, r.height - 24f));
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("PALETTE", skin.Title);
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("<", skin.Soft, GUILayout.Width(40f), GUILayout.Height(34f)))
+            float x = r.x + 14f;
+            float w = r.width - 28f;
+            float y = r.y + 12f;
+            GUI.Label(new Rect(x, y, w, 36f), "PALETTE", Aligned(skin.Title, TextAnchor.MiddleLeft));
+            y += 42f;
+            Rect field = new Rect(x, y, w, 40f);
+            GUI.SetNextControlName("swofty.filter");
+            string f = GUI.TextField(field, filter ?? string.Empty, 40, skin.FieldLine);
+            if (f != filter)
             {
-                panelsOpen = false;
+                filter = f;
+            }
+            Tip(field, "Show only the objects whose name has this in it", "F");
+            if (focusFilter)
+            {
+                GUI.FocusControl("swofty.filter");
+                focusFilter = false;
+            }
+            bool focused = GUI.GetNameOfFocusedControl() == "swofty.filter";
+            if (string.IsNullOrEmpty(filter))
+            {
+                if (!focused)
+                {
+                    GUI.Label(new Rect(field.x + 12f, field.y, field.width - 60f, field.height), "Filter objects", skin.Placeholder);
+                    Vector2 k = skin.KeyCap.CalcSize(new GUIContent("F"));
+                    GUI.Label(new Rect(field.xMax - k.x - 9f, field.y + (field.height - k.y) / 2f, k.x, k.y), "F", skin.KeyCap);
+                }
+            }
+            else if (KeyButton(new Rect(field.xMax - 38f, field.y + 2f, 36f, 36f), "X", null, "Clear the filter", skin.Soft))
+            {
+                filter = string.Empty;
+                GUIUtility.keyboardControl = 0;
                 GUIUtility.ExitGUI();
             }
-            GUILayout.EndHorizontal();
-            float x = 0f;
-            float y = 0f;
-            Rect chips = GUILayoutUtility.GetRect(r.width - 28f, 76f);
-            for (int i = 0; i < palette.Count; i++)
-            {
-                Vector2 size = skin.Chip.CalcSize(new GUIContent(palette[i].Name));
-                if (x + size.x > chips.width)
-                {
-                    x = 0f;
-                    y += size.y + 6f;
-                }
-                if (GUI.Button(new Rect(chips.x + x, chips.y + y, size.x, size.y), palette[i].Name, i == cat ? skin.ChipOn : skin.Chip))
-                {
-                    PickSlot(i, 0);
-                    GUIUtility.ExitGUI();
-                }
-                x += size.x + 6f;
-            }
-            GUILayout.BeginHorizontal();
-            KeyHint("Tab", "category");
-            KeyHint("Q E", "object");
-            KeyHint("1-9", "slot");
-            GUILayout.EndHorizontal();
-            GUILayout.Space(6f);
-            paletteScroll = GUILayout.BeginScrollView(paletteScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.ExpandHeight(true));
-            if (palette.Count > 0)
-            {
-                List<Slot> slots = palette[cat].Slots;
-                const float tile = 86f;
-                int perRow = 3;
-                for (int i = 0; i < slots.Count; i += perRow)
-                {
-                    GUILayout.BeginHorizontal();
-                    for (int j = i; j < i + perRow && j < slots.Count; j++)
-                    {
-                        Rect t = GUILayoutUtility.GetRect(tile, tile + 24f, GUILayout.Width(tile), GUILayout.Height(tile + 24f));
-                        SlotTile(t, slots[j], j);
-                    }
-                    GUILayout.EndHorizontal();
-                }
-            }
-            GUILayout.EndScrollView();
-            GUILayout.Space(6f);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("SELECT TOOL", brush == null && carried == null ? skin.Selected : skin.Soft, GUILayout.Height(40f)))
+            y += 48f;
+            KeyRow(new Rect(x, y, w, 30f), skin.KeyCap, skin.Small, new[] { "Tab", "section" }, new[] { "Q E", "object" }, new[] { "1-9", "slot" });
+            y += 36f;
+            const float footer = 98f;
+            Rect list = new Rect(r.x + 8f, y, r.width - 16f, r.yMax - 12f - footer - y);
+            PaletteList(list);
+            float by = r.yMax - 12f - footer + 8f;
+            bool selectOn = brush == null && carried == null;
+            if (KeyButton(new Rect(x, by, w, 44f), "SELECT TOOL", "V", "Drop the brush: click an object to select it, drag to move it", selectOn ? skin.Selected : skin.Soft))
             {
                 DropBrush();
                 GUIUtility.ExitGUI();
             }
-            GUILayout.EndHorizontal();
-            string brushText = carried != null ? "Carrying: " + LevelEditModel.Label(carried.Kind, carried.Item, model.Facts) + ", facing " + carried.Rot
+            string brushText = carried != null ? "Carrying " + LevelEditModel.Label(carried.Kind, carried.Item, model.Facts) + ", facing " + carried.Rot
                 : brush != null ? "Brush: " + LevelEditModel.Label(brush.Kind, brush.Item, model.Facts) + ", facing " + brush.Rot
                 : "No brush: click to select, drag to move";
-            GUILayout.Label(brushText, skin.Small);
-            GUILayout.EndArea();
+            FitLabel(new Rect(x, by + 50f, w, 30f), brushText, Aligned(skin.Small, TextAnchor.MiddleLeft));
         }
 
-        private void KeyHint(string key, string what)
+        private bool Matches(Category c, Slot s)
         {
-            GUILayout.Label(key, skin.KeyCap, GUILayout.ExpandWidth(false));
-            GUILayout.Label(what, skin.Small, GUILayout.ExpandWidth(false));
-            GUILayout.Space(6f);
-        }
-
-        private void SlotTile(Rect t, Slot s, int index)
-        {
-            bool on = brush != null && carried == null && index == slot;
-            if (GUI.Button(t, GUIContent.none, on ? skin.TileOn : skin.Tile))
+            if (string.IsNullOrEmpty(filter))
             {
-                PickSlot(cat, index);
+                return true;
+            }
+            string f = filter.Trim();
+            return f.Length == 0
+                || s.Label.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0
+                || c.Name.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0
+                || (c.Addon != null && c.Addon.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private void PaletteList(Rect list)
+        {
+            float cw = list.width - 18f;
+            const float gap = 8f;
+            float tileW = (cw - 6f - gap) / 2f;
+            const float tileH = 100f;
+            if (Event.current.type == EventType.Layout)
+            {
+                if (scrollToCat >= 0 && sectionY.ContainsKey(scrollToCat))
+                {
+                    paletteScroll.y = sectionY[scrollToCat];
+                    scrollToCat = -1;
+                }
+                if (followBrush && brushTileKey == cat + ":" + slot)
+                {
+                    if (brushTileY - 34f < paletteScroll.y)
+                    {
+                        paletteScroll.y = Math.Max(0f, brushTileY - 34f);
+                    }
+                    else if (brushTileY + tileH > paletteScroll.y + list.height)
+                    {
+                        paletteScroll.y = brushTileY + tileH - list.height + 8f;
+                    }
+                    followBrush = false;
+                }
+            }
+            paletteScroll = GUI.BeginScrollView(list, paletteScroll, new Rect(0, 0, cw, Math.Max(list.height, paletteContentH)), false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            tipClip = list;
+            float y = 0f;
+            int shown = 0;
+            for (int c = 0; c < palette.Count; c++)
+            {
+                Category category = palette[c];
+                List<int> slots = new List<int>();
+                for (int i = 0; i < category.Slots.Count; i++)
+                {
+                    if (Matches(category, category.Slots[i]))
+                    {
+                        slots.Add(i);
+                    }
+                }
+                if (slots.Count == 0)
+                {
+                    continue;
+                }
+                shown++;
+                if (Event.current.type == EventType.Repaint)
+                {
+                    sectionY[c] = y;
+                }
+                SectionHeader(new Rect(6f, y, cw - 12f, 30f), category, c == cat);
+                y += 36f;
+                for (int n = 0; n < slots.Count; n++)
+                {
+                    Rect t = new Rect(3f + (n % 2) * (tileW + gap), y + (n / 2) * (tileH + gap), tileW, tileH);
+                    SlotTile(t, category.Slots[slots[n]], c, slots[n]);
+                }
+                y += ((slots.Count + 1) / 2) * (tileH + gap) + 10f;
+            }
+            if (shown == 0)
+            {
+                GUI.Label(new Rect(6f, 8f, cw - 12f, 60f), "Nothing matches \"" + filter.Trim() + "\".", skin.Small);
+                y = 60f;
+            }
+            GUI.EndScrollView();
+            tipClip = Screenful;
+            if (Event.current.type == EventType.Repaint)
+            {
+                paletteContentH = y;
+            }
+        }
+
+        private void SectionHeader(Rect r, Category c, bool current)
+        {
+            float x = r.x;
+            if (c.Addon != null)
+            {
+                GUIStyle tag = Aligned(skin.Tag, TextAnchor.MiddleCenter);
+                Vector2 size = tag.CalcSize(new GUIContent("ADDON"));
+                Color old = GUI.backgroundColor;
+                GUI.backgroundColor = new Color(1f, 0.62f, 0.32f);
+                GUI.Label(new Rect(x, r.y + (r.height - size.y) / 2f, size.x, size.y), "ADDON", tag);
+                GUI.backgroundColor = old;
+                x += size.x + 8f;
+            }
+            string title = c.Addon == null ? c.Name.ToUpperInvariant() : (c.Addon + " · " + c.Name).ToUpperInvariant();
+            float keyW = 0f;
+            if (current)
+            {
+                keyW = skin.KeyCap.CalcSize(new GUIContent("1-9")).x;
+                GUI.Label(new Rect(r.xMax - keyW, r.y + (r.height - 24f) / 2f, keyW, 24f), "1-9", skin.KeyCap);
+            }
+            GUIStyle head = Aligned(current ? skin.Heading : skin.LabelBold, TextAnchor.MiddleLeft);
+            FitLabel(new Rect(x, r.y, r.xMax - x - keyW - 8f, r.height), title, head);
+        }
+
+        private void SlotTile(Rect t, Slot s, int category, int index)
+        {
+            bool on = brush != null && carried == null && category == cat && index == slot;
+            bool clicked = GUI.Button(t, GUIContent.none, on ? skin.TileOn : skin.Tile);
+            string key = category == cat && index < 9 ? (index + 1).ToString() : null;
+            Tip(t, "Paint " + s.Label + (palette[category].Addon != null ? ", from " + palette[category].Addon : string.Empty), key);
+            if (on && Event.current.type == EventType.Repaint)
+            {
+                brushTileY = t.y;
+                brushTileKey = category + ":" + index;
+            }
+            if (clicked)
+            {
+                PickSlot(category, index);
                 GUIUtility.ExitGUI();
             }
-            Rect icon = new Rect(t.x + 12f, t.y + 8f, t.width - 24f, t.width - 24f);
+            float iconSize = t.height - 44f;
+            Rect icon = new Rect(t.x + (t.width - iconSize) / 2f, t.y + 8f, iconSize, iconSize);
             if (s.Icon != null)
             {
                 s.Icon.Draw(icon);
             }
             else
             {
-                GUI.Label(icon, s.Label.Substring(0, 1), skin.Big);
+                GUI.Label(icon, string.IsNullOrEmpty(s.Label) ? "?" : s.Label.Substring(0, 1), Aligned(skin.Big, TextAnchor.MiddleCenter));
             }
-            GUI.Label(new Rect(t.x + 2f, t.y + t.width - 12f, t.width - 4f, 36f), s.Label, skin.SmallCenter);
-            if (index < 9)
+            FitLabel(new Rect(t.x + 6f, t.yMax - 34f, t.width - 12f, 28f), s.Label, skin.TileText);
+            if (key != null)
             {
-                GUI.Label(new Rect(t.x + 4f, t.y + 4f, 22f, 22f), (index + 1).ToString(), skin.KeyCap);
+                Vector2 k = skin.KeyCap.CalcSize(new GUIContent(key));
+                GUI.Label(new Rect(t.x + 6f, t.y + 6f, k.x, k.y), key, skin.KeyCap);
             }
-        }
-
-        private void RightGui(Rect r)
-        {
-            Block(r);
-            GUI.Box(r, GUIContent.none, skin.Panel);
-            GUILayout.BeginArea(new Rect(r.x + 14f, r.y + 12f, r.width - 28f, r.height - 24f));
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("INSPECTOR  I", rightTab == "inspector" ? skin.ChipOn : skin.Chip, GUILayout.Height(38f)))
-            {
-                rightTab = "inspector";
-                GUIUtility.ExitGUI();
-            }
-            if (GUILayout.Button("LEVEL  L", rightTab == "level" ? skin.ChipOn : skin.Chip, GUILayout.Height(38f)))
-            {
-                rightTab = "level";
-                GUIUtility.ExitGUI();
-            }
-            if (GUILayout.Button(">", skin.Soft, GUILayout.Width(40f), GUILayout.Height(38f)))
-            {
-                panelsOpen = false;
-                GUIUtility.ExitGUI();
-            }
-            GUILayout.EndHorizontal();
-            GUILayout.Space(4f);
-            rightScroll = GUILayout.BeginScrollView(rightScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
-            if (rightTab == "level")
-            {
-                LevelGui();
-            }
-            else
-            {
-                InspectorGui();
-            }
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
         }
 
         private EditorIcon IconFor(string kind, string item)
@@ -586,255 +921,118 @@ namespace Swofty.Overcooked2.Core
                     }
                 }
             }
-            return null;
+            EditorIcon icon;
+            return kind != null && ingredientIcons.TryGetValue(kind, out icon) ? icon : null;
         }
 
-        private void InspectorGui()
+        private void LevelPanel(Rect r)
         {
-            if (carried != null)
+            Block(r);
+            GUI.Box(r, GUIContent.none, skin.Panel);
+            float x = r.x + 14f;
+            float w = r.width - 28f;
+            float y = r.y + 12f;
+            GUIStyle title = Aligned(skin.Title, TextAnchor.MiddleLeft);
+            float tw = title.CalcSize(new GUIContent("LEVEL SETTINGS")).x;
+            GUI.Label(new Rect(x, y, tw + 4f, 36f), "LEVEL SETTINGS", title);
+            Vector2 k = skin.KeyCap.CalcSize(new GUIContent("L"));
+            GUI.Label(new Rect(x + tw + 12f, y + (36f - k.y) / 2f, k.x, k.y), "L", skin.KeyCap);
+            y += 44f;
+            Rect list = new Rect(r.x + 8f, y, r.width - 16f, r.yMax - 12f - y);
+            float cw = list.width - 18f;
+            if (focusName)
             {
-                Header(carried.Kind, carried.Item, "CARRYING");
-                GUILayout.Label("Facing " + carried.Rot, skin.Label);
-                GUILayout.Label("Enter or click puts it down. R turns it. Esc puts it back.", skin.Small);
-                return;
+                rightScroll.y = 0f;
             }
-            Thing t = Target();
-            string where = cursorOnGrid ? "Cell " + cx + ", " + cz : "Off the grid";
-            if (t == null)
+            if (scrollToChecks && Event.current.type == EventType.Layout)
             {
-                GUILayout.Label("EMPTY FLOOR", skin.Heading);
-                GUILayout.Label(where, skin.LabelBold);
-                bool chef = model.Level.Layout.Chefs.FindIndex(c => c.X == cx && c.Z == cz) >= 0;
-                GUILayout.Label(chef ? "A chef starts here. C clears it." : "C makes this a chef start.", skin.Small);
-                BrushFit();
-                return;
+                rightScroll.y = checksY;
+                scrollToChecks = false;
             }
-            Header(t.Kind.Name, t.Item, t.Placed ? "PLACED BY YOU" : "FROM THE BASE KITCHEN");
-            GUILayout.Space(4f);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Cell " + t.X + ", " + t.Z, skin.LabelBold, GUILayout.Width(120f));
-            if (GUILayout.Button("<", skin.Soft, GUILayout.Width(34f), GUILayout.Height(32f)))
+            rightScroll = GUI.BeginScrollView(list, rightScroll, new Rect(0, 0, cw, Math.Max(list.height, levelContentH)), false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            tipClip = list;
+            float px = 6f;
+            float pw = cw - 12f;
+            float cy = 0f;
+            cy = BasicsGui(px, pw, cy);
+            cy = MovementGui(px, pw, cy);
+            cy = AddonListGui(px, pw, cy);
+            cy = RecipesGui(px, pw, cy);
+            if (Event.current.type == EventType.Repaint)
             {
-                Nudge(t, -rightDx, -rightDz);
-                GUIUtility.ExitGUI();
+                checksY = cy;
             }
-            if (GUILayout.Button("^", skin.Soft, GUILayout.Width(34f), GUILayout.Height(32f)))
+            cy = ChecksGui(px, pw, cy);
+            GUI.EndScrollView();
+            tipClip = Screenful;
+            if (Event.current.type == EventType.Repaint)
             {
-                Nudge(t, upDx, upDz);
-                GUIUtility.ExitGUI();
-            }
-            if (GUILayout.Button("v", skin.Soft, GUILayout.Width(34f), GUILayout.Height(32f)))
-            {
-                Nudge(t, -upDx, -upDz);
-                GUIUtility.ExitGUI();
-            }
-            if (GUILayout.Button(">", skin.Soft, GUILayout.Width(34f), GUILayout.Height(32f)))
-            {
-                Nudge(t, rightDx, rightDz);
-                GUIUtility.ExitGUI();
-            }
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Facing " + t.Rot, skin.LabelBold, GUILayout.Width(120f));
-            if (GUILayout.Button("TURN LEFT", skin.Soft, GUILayout.Height(32f)))
-            {
-                model.Rotate(t.X, t.Z, t.Kind.Layer, -90);
-                GUIUtility.ExitGUI();
-            }
-            if (GUILayout.Button("TURN RIGHT", skin.Soft, GUILayout.Height(32f)))
-            {
-                model.Rotate(t.X, t.Z, t.Kind.Layer, 90);
-                GUIUtility.ExitGUI();
-            }
-            GUILayout.EndHorizontal();
-            if (t.Kind.Name == "crate")
-            {
-                GUILayout.Label("INGREDIENT", skin.Heading);
-                GUILayout.BeginHorizontal();
-                List<string> items = new List<string>(scan.Ingredients.Keys);
-                int at = Math.Max(0, items.IndexOf(t.Item));
-                if (GUILayout.Button("<", skin.Soft, GUILayout.Width(40f), GUILayout.Height(40f)))
-                {
-                    string next = items[(at - 1 + items.Count) % items.Count];
-                    model.Edit(t.X, t.Z, t.Kind.Layer, p => p.Item = next);
-                    GUIUtility.ExitGUI();
-                }
-                Rect ic = GUILayoutUtility.GetRect(40f, 40f, GUILayout.Width(40f), GUILayout.Height(40f));
-                EditorIcon icon = IconFor("crate", t.Item);
-                if (icon != null)
-                {
-                    icon.Draw(ic);
-                }
-                GUILayout.Label(model.Facts.Title(t.Item), skin.LabelBold, GUILayout.Height(40f));
-                if (GUILayout.Button(">", skin.Soft, GUILayout.Width(40f), GUILayout.Height(40f)))
-                {
-                    string next = items[(at + 1) % items.Count];
-                    model.Edit(t.X, t.Z, t.Kind.Layer, p => p.Item = next);
-                    GUIUtility.ExitGUI();
-                }
-                GUILayout.EndHorizontal();
-            }
-            if (t.Kind.Layer == KindLayer.Station)
-            {
-                Thing on = model.At(t.X, t.Z, KindLayer.Item);
-                if (on != null)
-                {
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label("Holding a " + model.Label(on).ToLowerInvariant(), skin.Label);
-                    if (GUILayout.Button("SELECT", skin.Soft, GUILayout.Width(90f), GUILayout.Height(32f)))
-                    {
-                        Select(on.X, on.Z, KindLayer.Item);
-                        GUIUtility.ExitGUI();
-                    }
-                    GUILayout.EndHorizontal();
-                }
-            }
-            else
-            {
-                Thing under = model.At(t.X, t.Z, KindLayer.Station);
-                if (under != null && GUILayout.Button("SELECT THE " + model.Label(under).ToUpperInvariant() + " UNDER IT", skin.Soft, GUILayout.Height(32f)))
-                {
-                    Select(under.X, under.Z, KindLayer.Station);
-                }
-            }
-            GUILayout.Space(8f);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("MOVE  M", skin.Soft, GUILayout.Height(40f)))
-            {
-                cx = t.X;
-                cz = t.Z;
-                PickUp(t.X, t.Z);
-                GUIUtility.ExitGUI();
-            }
-            if (GUILayout.Button("COPY  Ctrl+C", skin.Soft, GUILayout.Height(40f)))
-            {
-                cx = t.X;
-                cz = t.Z;
-                Copy();
-                GUIUtility.ExitGUI();
-            }
-            GUILayout.EndHorizontal();
-            if (GUILayout.Button("REMOVE  Del", skin.Button, GUILayout.Height(40f)))
-            {
-                if (model.Remove(t.X, t.Z) != null)
-                {
-                    hasSel = false;
-                }
-                GUIUtility.ExitGUI();
-            }
-            BrushFit();
-        }
-
-        private void Header(string kind, string item, string caption)
-        {
-            GUILayout.Label(caption, skin.Heading);
-            GUILayout.BeginHorizontal();
-            Rect ic = GUILayoutUtility.GetRect(72f, 72f, GUILayout.Width(72f), GUILayout.Height(72f));
-            EditorIcon icon = IconFor(kind, item);
-            GUI.Box(ic, GUIContent.none, skin.Tile);
-            if (icon != null)
-            {
-                icon.Draw(new Rect(ic.x + 6f, ic.y + 6f, ic.width - 12f, ic.height - 12f));
-            }
-            GUILayout.BeginVertical();
-            GUILayout.Label(LevelEditModel.Label(kind, item, model.Facts), skin.Title);
-            GUILayout.EndVertical();
-            GUILayout.EndHorizontal();
-        }
-
-        private void Nudge(Thing t, int dx, int dz)
-        {
-            int tx = t.X + dx;
-            int tz = t.Z + dz;
-            LevelPlacement p = t.ToPlacement();
-            p.X = tx;
-            p.Z = tz;
-            Fit fit = model.CanPlace(p);
-            if (!fit.Ok)
-            {
-                Toast("Can't move there: " + fit.Reason, true);
-                return;
-            }
-            if (model.Move(t.X, t.Z, t.Kind.Layer, tx, tz))
-            {
-                Select(tx, tz, t.Kind.Layer);
-                cx = tx;
-                cz = tz;
+                levelContentH = cy + 12f;
             }
         }
 
-        private void BrushFit()
-        {
-            Fit fit;
-            LevelPlacement p = PreviewPlacement(out fit);
-            if (p == null)
-            {
-                return;
-            }
-            GUILayout.Space(10f);
-            string what = LevelEditModel.Label(p.Kind, p.Item, model.Facts);
-            if (fit.Kind == FitKind.Blocked)
-            {
-                GUILayout.Label(what + " can't go here: " + fit.Reason + ".", skin.Problem);
-            }
-            else if (fit.Kind == FitKind.Replaces)
-            {
-                GUILayout.Label(what + " " + fit.Reason + ".", skin.Warning);
-            }
-            else
-            {
-                GUILayout.Label(what + " fits here.", skin.Good);
-            }
-        }
-
-        private void LevelGui()
+        private float BasicsGui(float x, float w, float y)
         {
             LevelFile l = model.Level;
-            GUILayout.Label("NAME", skin.Heading);
+            Heading(new Rect(x, y, w, 26f), "NAME");
+            y += 28f;
             GUI.SetNextControlName("swofty.name");
-            string name = GUILayout.TextField(l.Name ?? string.Empty, 60, skin.Field);
+            Rect nameRect = new Rect(x, y, w, 40f);
+            string name = GUI.TextField(nameRect, l.Name ?? string.Empty, 60, skin.FieldLine);
+            Tip(nameRect, "The name players see in the Levels tab", "L");
+            if (focusName)
+            {
+                GUI.FocusControl("swofty.name");
+                focusName = false;
+            }
             if (name != l.Name)
             {
                 model.Change("name", () => { model.Level.Name = name; return true; });
             }
-            GUILayout.Label("DESCRIPTION", skin.Heading);
+            y += 48f;
+            Heading(new Rect(x, y, w, 26f), "DESCRIPTION");
+            y += 28f;
             GUI.SetNextControlName("swofty.description");
-            string description = GUILayout.TextArea(l.Description ?? string.Empty, 280, skin.Field, GUILayout.Height(84f));
+            string description = GUI.TextArea(new Rect(x, y, w, 84f), l.Description ?? string.Empty, 280, skin.Field);
             if (description != l.Description)
             {
                 model.Change("description", () => { model.Level.Description = description; return true; });
             }
-            GUILayout.Label("BASE KITCHEN", skin.Heading);
-            GUILayout.Label(l.Base.Title + "  (" + l.Base.Scene + ")", skin.Label);
-            GUILayout.Label("PLAYERS", skin.Heading);
-            GUILayout.BeginHorizontal();
+            y += 92f;
+            Heading(new Rect(x, y, w, 26f), "BASE KITCHEN");
+            y += 28f;
+            FitLabel(new Rect(x, y, w, 26f), l.Base.Title + "  (" + l.Base.Scene + ")", Aligned(skin.Label, TextAnchor.MiddleLeft));
+            y += 32f;
+            Heading(new Rect(x, y, w, 26f), "PLAYERS");
+            y += 28f;
             for (int n = 1; n <= 4; n++)
             {
                 bool inRange = n >= l.Players.Min && n <= l.Players.Max;
                 int pick = n;
-                if (GUILayout.Button(n.ToString(), inRange ? skin.Selected : skin.Soft, GUILayout.Width(56f), GUILayout.Height(36f)))
+                if (KeyButton(new Rect(x + (n - 1) * 52f, y, 46f, 40f), n.ToString(), null, inRange ? "Take " + n + (n == 1 ? " player" : " players") + " off the range" : "Let " + n + (n == 1 ? " player" : " players") + " play it", inRange ? skin.Selected : skin.Soft))
                 {
                     model.Change(() => Players(model.Level.Players, pick));
                     GUIUtility.ExitGUI();
                 }
             }
-            GUILayout.EndHorizontal();
-            GUILayout.Label("TIME LIMIT", skin.Heading);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("-30s", skin.Soft, GUILayout.Width(70f), GUILayout.Height(40f)))
+            string range = l.Players.Min == l.Players.Max ? l.Players.Min + " only" : l.Players.Min + " to " + l.Players.Max;
+            FitLabel(new Rect(x + 4f * 52f + 6f, y, w - 4f * 52f - 6f, 40f), range, Aligned(skin.Small, TextAnchor.MiddleLeft));
+            y += 48f;
+            Heading(new Rect(x, y, w, 26f), "TIME LIMIT");
+            y += 28f;
+            if (KeyButton(new Rect(x, y, 70f, 40f), "-30s", null, "30 seconds less", skin.Soft))
             {
                 model.Change("time", () => { model.Level.TimeLimit = Math.Max(LevelFile.MinTimeLimit, model.Level.TimeLimit - 30); return true; });
                 GUIUtility.ExitGUI();
             }
-            GUILayout.Label((l.TimeLimit / 60) + ":" + (l.TimeLimit % 60).ToString("00"), skin.Title, GUILayout.Width(100f));
-            if (GUILayout.Button("+30s", skin.Soft, GUILayout.Width(70f), GUILayout.Height(40f)))
+            GUI.Label(new Rect(x + 76f, y, 92f, 40f), (l.TimeLimit / 60) + ":" + (l.TimeLimit % 60).ToString("00"), Aligned(skin.CardTitle, TextAnchor.MiddleCenter));
+            if (KeyButton(new Rect(x + 174f, y, 70f, 40f), "+30s", null, "30 seconds more", skin.Soft))
             {
                 model.Change("time", () => { model.Level.TimeLimit = Math.Min(LevelFile.MaxTimeLimit, model.Level.TimeLimit + 30); return true; });
                 GUIUtility.ExitGUI();
             }
-            GUILayout.EndHorizontal();
-            RecipesGui();
-            ChecksGui();
+            y += 48f;
+            return y;
         }
 
         private static bool Players(LevelPlayers p, int n)
@@ -862,6 +1060,93 @@ namespace Swofty.Overcooked2.Core
             return true;
         }
 
+        private List<ContentEntry> Movements()
+        {
+            return content.FindAll(e => e.Kind == ContentKind.Movement);
+        }
+
+        private float MovementGui(float x, float w, float y)
+        {
+            Heading(new Rect(x, y, w, 26f), "MOVEMENT");
+            y += 28f;
+            List<ContentEntry> moves = Movements();
+            string current = model.Level.Layout.Movement;
+            ContentEntry on = ContentOf(current);
+            string name = current == null ? "Normal" : on != null ? on.Name : KitchenFacts.Pretty(current.Substring(current.IndexOf('/') + 1));
+            string sub = current == null ? "The game's own handling" : on != null ? "From " + on.AddonName : "Its addon isn't loaded";
+            if (moves.Count == 0 && current == null)
+            {
+                FitLabel(new Rect(x, y, w, 26f), "Normal", Aligned(skin.LabelBold, TextAnchor.MiddleLeft));
+                y += 26f;
+                Rect note = new Rect(x, y, w, skin.Small.CalcHeight(new GUIContent(MovementNote), w));
+                GUI.Label(note, MovementNote, skin.Small);
+                return y + note.height + 10f;
+            }
+            if (KeyButton(new Rect(x, y, 40f, 44f), "<", null, "Previous movement type", skin.Soft))
+            {
+                StepMovement(-1);
+                GUIUtility.ExitGUI();
+            }
+            Rect mid = new Rect(x + 48f, y, w - 96f, 44f);
+            GUI.Box(mid, GUIContent.none, skin.Field);
+            FitLabel(new Rect(mid.x + 10f, mid.y + 2f, mid.width - 20f, 22f), name, Aligned(skin.LabelBold, TextAnchor.MiddleCenter));
+            FitLabel(new Rect(mid.x + 10f, mid.y + 22f, mid.width - 20f, 20f), sub, Aligned(on == null && current != null ? skin.Problem : skin.Small, TextAnchor.MiddleCenter));
+            if (KeyButton(new Rect(x + w - 40f, y, 40f, 44f), ">", null, "Next movement type", skin.Soft))
+            {
+                StepMovement(1);
+                GUIUtility.ExitGUI();
+            }
+            return y + 54f;
+        }
+
+        private const string MovementNote = "Addons with movement types (ice, speed boosts) add more here.";
+
+        private void StepMovement(int by)
+        {
+            List<string> ids = new List<string> { null };
+            foreach (ContentEntry e in Movements())
+            {
+                ids.Add(e.Id);
+            }
+            int at = Math.Max(0, ids.IndexOf(model.Level.Layout.Movement));
+            string next = ids[((at + by) % ids.Count + ids.Count) % ids.Count];
+            model.Change(() =>
+            {
+                model.Level.Layout.Movement = next;
+                model.NeedAddon(next);
+                return true;
+            });
+        }
+
+        private float AddonListGui(float x, float w, float y)
+        {
+            Heading(new Rect(x, y + 7f, w - 150f, 26f), "ADDONS");
+            if (KeyButton(new Rect(x + w - 144f, y, 144f, 40f), "CHOOSE", "U", "Pick the addons this level uses", skin.Soft))
+            {
+                OpenAddons();
+                GUIUtility.ExitGUI();
+            }
+            y += 46f;
+            List<MissingAddon> missing = LevelAddons.Missing(model.Level, Runtime.Addons);
+            if (model.Level.Addons.Count == 0)
+            {
+                string none = "None. Choose one to place its foods and stations.";
+                float h = skin.Small.CalcHeight(new GUIContent(none), w);
+                GUI.Label(new Rect(x, y, w, h), none, skin.Small);
+                return y + h + 10f;
+            }
+            foreach (LevelAddon a in model.Level.Addons)
+            {
+                bool gone = missing.Exists(m => m.Wanted.Id == a.Id);
+                int uses = model.AddonUses(a.Id);
+                FitLabel(new Rect(x, y, w, 24f), (string.IsNullOrEmpty(a.Name) ? a.Id : a.Name) + "  " + a.Version, Aligned(skin.LabelBold, TextAnchor.MiddleLeft));
+                string line = gone ? "Missing: get it from Discover in Swofty Launcher" : uses == 0 ? "On, not used yet" : "On, used " + uses + (uses == 1 ? " time" : " times");
+                FitLabel(new Rect(x, y + 24f, w, 20f), line, Aligned(gone ? skin.Problem : skin.Small, TextAnchor.MiddleLeft));
+                y += 50f;
+            }
+            return y + 4f;
+        }
+
         private Recipe FindRecipe(string order)
         {
             foreach (Recipe r in recipes)
@@ -874,105 +1159,106 @@ namespace Swofty.Overcooked2.Core
             return null;
         }
 
-        private void RecipesGui()
+        private string MenuTitle(string key)
+        {
+            RecipeSpec spec = model.Level.Layout.FindCustom(key);
+            if (spec != null)
+            {
+                return string.IsNullOrEmpty(spec.Name) ? spec.Id : spec.Name;
+            }
+            Recipe info = FindRecipe(key);
+            return info != null ? info.Title : model.Facts.Title(key);
+        }
+
+        private float RecipesGui(float x, float w, float y)
         {
             LevelFile l = model.Level;
-            GUILayout.Label("RECIPES", skin.Heading);
+            Heading(new Rect(x, y + 7f, w - 170f, 26f), "RECIPES");
+            if (KeyButton(new Rect(x + w - 164f, y, 164f, 40f), "+ CUSTOM", "N", "Make a recipe of your own from the kitchen's ingredients", skin.Soft))
+            {
+                OpenRecipe(null);
+                GUIUtility.ExitGUI();
+            }
+            y += 46f;
             if (l.Layout.Recipes.Count == 0)
             {
-                GUILayout.Label("The base level's orders:", skin.Small);
+                GUI.Label(new Rect(x, y, w, 22f), "The base level's orders:", Aligned(skin.Small, TextAnchor.MiddleLeft));
+                y += 24f;
                 foreach (string order in model.Facts.BaseRecipes)
                 {
-                    RecipeRow(order, null);
-                }
-                if (GUILayout.Button("CHANGE THE ORDERS", skin.Soft, GUILayout.Height(36f)))
-                {
-                    model.Change(() =>
-                    {
-                        foreach (string order in model.Facts.BaseRecipes)
-                        {
-                            LevelRecipe r = new LevelRecipe();
-                            r.Order = order;
-                            model.Level.Layout.Recipes.Add(r);
-                        }
-                        return true;
-                    });
-                    GUIUtility.ExitGUI();
+                    y = RecipeRow(x, w, y, order, null);
                 }
             }
             else
             {
                 foreach (LevelRecipe r in new List<LevelRecipe>(l.Layout.Recipes))
                 {
-                    RecipeRow(r.Order, r);
-                }
-                if (GUILayout.Button(addingRecipe ? "DONE ADDING" : "+ ADD A RECIPE", addingRecipe ? skin.Selected : skin.Soft, GUILayout.Height(36f)))
-                {
-                    addingRecipe = !addingRecipe;
-                    GUIUtility.ExitGUI();
-                }
-                if (addingRecipe)
-                {
-                    foreach (Recipe r in recipes)
-                    {
-                        if (l.Layout.Recipes.Exists(x => x.Order == r.Order))
-                        {
-                            continue;
-                        }
-                        GUILayout.BeginHorizontal();
-                        Icons(r.Order);
-                        GUILayout.Label(r.Title, skin.Label);
-                        string order = r.Order;
-                        if (GUILayout.Button("ADD", skin.Button, GUILayout.Width(64f), GUILayout.Height(30f)) && model.Level.Layout.Recipes.Count < LevelPlan.MaxRecipes)
-                        {
-                            model.Change(() =>
-                            {
-                                LevelRecipe add = new LevelRecipe();
-                                add.Order = order;
-                                model.Level.Layout.Recipes.Add(add);
-                                return true;
-                            });
-                            GUIUtility.ExitGUI();
-                        }
-                        GUILayout.EndHorizontal();
-                    }
+                    y = RecipeRow(x, w, y, r.Key, r);
                 }
             }
+            if (KeyButton(new Rect(x, y + 2f, w, 42f), "+ ADD A RECIPE", null, "Add one of the game's recipes, an addon's, or one of yours", skin.Soft))
+            {
+                OpenRecipeList();
+                GUIUtility.ExitGUI();
+            }
+            return y + 54f;
         }
 
-        private void RecipeRow(string order, LevelRecipe recipe)
+        private float RecipeRow(float x, float w, float y, string key, LevelRecipe recipe)
         {
-            Recipe info = FindRecipe(order);
-            List<string> missing = model.Missing(order);
-            GUILayout.BeginHorizontal();
-            Icons(order);
-            GUILayout.Label(info == null ? model.Facts.Title(order) : info.Title, missing.Count > 0 ? skin.Problem : skin.Label);
+            List<string> missing = model.Missing(key);
+            RecipeSpec spec = model.Level.Layout.FindCustom(key);
+            float ix = Icons(x, y + 3f, key, 3);
+            GUIStyle nameStyle = Aligned(missing.Count > 0 ? skin.Problem : skin.LabelBold, TextAnchor.MiddleLeft);
+            string tag = spec != null ? "  (yours)" : LevelFile.AddonOf(key) != null ? "  (addon)" : string.Empty;
+            FitLabel(new Rect(ix + 4f, y, x + w - ix - 4f, 30f), MenuTitle(key) + tag, nameStyle);
+            y += 32f;
+            if (missing.Count > 0)
+            {
+                string text = "Needs: " + string.Join(", ", missing.ToArray());
+                float h = skin.Warning.CalcHeight(new GUIContent(text), w);
+                GUI.Label(new Rect(x, y, w, h), text, skin.Warning);
+                y += h + 2f;
+            }
             if (recipe != null)
             {
-                string o = order;
-                if (GUILayout.Button("-", skin.Soft, GUILayout.Width(30f), GUILayout.Height(30f)))
+                string k = key;
+                GUI.Label(new Rect(x, y, 70f, 40f), "How often", Aligned(skin.Small, TextAnchor.MiddleLeft));
+                if (KeyButton(new Rect(x + 74f, y, 40f, 40f), "-", null, "Order it less often", skin.Soft))
                 {
-                    model.Change(() => Weight(o, -0.5f));
+                    model.Change(() => Weight(k, -0.5f));
                     GUIUtility.ExitGUI();
                 }
-                GUILayout.Label("x" + recipe.Weight.ToString("0.#"), skin.Small, GUILayout.Width(34f));
-                if (GUILayout.Button("+", skin.Soft, GUILayout.Width(30f), GUILayout.Height(30f)))
+                GUI.Label(new Rect(x + 116f, y, 48f, 40f), "x" + recipe.Weight.ToString("0.#"), Aligned(skin.LabelBold, TextAnchor.MiddleCenter));
+                if (KeyButton(new Rect(x + 166f, y, 40f, 40f), "+", null, "Order it more often", skin.Soft))
                 {
-                    model.Change(() => Weight(o, 0.5f));
+                    model.Change(() => Weight(k, 0.5f));
                     GUIUtility.ExitGUI();
                 }
-                if (GUILayout.Button("X", skin.Soft, GUILayout.Width(30f), GUILayout.Height(30f)))
+                float bx = x + w;
+                bx -= 44f;
+                if (KeyButton(new Rect(bx, y, 44f, 40f), "X", null, "Take it off the menu", skin.Soft))
                 {
-                    model.Change(() => model.Level.Layout.Recipes.RemoveAll(x => x.Order == o) > 0);
+                    model.Change(() => model.Level.Layout.Recipes.RemoveAll(r => r.Key == k) > 0);
                     GUIUtility.ExitGUI();
                 }
+                if (spec != null)
+                {
+                    bx -= 76f;
+                    if (KeyButton(new Rect(bx, y, 70f, 40f), "EDIT", null, "Change this recipe", skin.Soft))
+                    {
+                        OpenRecipe(k);
+                        GUIUtility.ExitGUI();
+                    }
+                }
+                y += 46f;
             }
-            GUILayout.EndHorizontal();
+            return y + 6f;
         }
 
-        private bool Weight(string order, float by)
+        private bool Weight(string key, float by)
         {
-            LevelRecipe r = model.Level.Layout.Recipes.Find(x => x.Order == order);
+            LevelRecipe r = model.Level.Layout.Recipes.Find(x => x.Key == key);
             if (r == null)
             {
                 return false;
@@ -981,123 +1267,385 @@ namespace Swofty.Overcooked2.Core
             return true;
         }
 
-        private void Icons(string order)
+        private List<string> NeedsOf(string key)
         {
-            Recipe r = FindRecipe(order);
-            if (r == null)
+            RecipeSpec spec = model.Level.Layout.FindCustom(key);
+            if (spec == null && LevelFile.AddonOf(key) != null)
             {
-                return;
+                ContentItem item = Swofty.Overcooked2.Content.Content.Find(key);
+                spec = item == null ? null : item.Definition as RecipeSpec;
             }
-            List<string> missing = model.Missing(order);
-            int shown = 0;
-            foreach (string n in r.Needs)
+            if (spec != null)
             {
-                if (shown++ >= 4)
+                List<string> needs = new List<string>();
+                foreach (RecipePart p in spec.Parts)
+                {
+                    string node;
+                    needs.Add(p.Ingredient != null && model.Facts.ItemIngredient.TryGetValue(p.Ingredient, out node) ? node : p.Ingredient);
+                }
+                return needs;
+            }
+            Recipe r = FindRecipe(key);
+            return r == null ? new List<string>() : r.Needs;
+        }
+
+        private float Icons(float x, float y, string key, int most)
+        {
+            int shown = 0;
+            foreach (string n in NeedsOf(key))
+            {
+                if (shown++ >= most)
                 {
                     break;
                 }
-                Rect ic = GUILayoutUtility.GetRect(26f, 26f, GUILayout.Width(26f), GUILayout.Height(26f));
+                Rect ic = new Rect(x, y, 24f, 24f);
                 EditorIcon icon;
-                if (missing.Contains(n))
-                {
-                    GUI.DrawTexture(ic, skin.Shade);
-                }
-                if (ingredientIcons.TryGetValue(n, out icon))
+                if (n != null && ingredientIcons.TryGetValue(n, out icon))
                 {
                     icon.Draw(ic);
                 }
+                else
+                {
+                    GUI.Box(ic, GUIContent.none, skin.Tile);
+                }
+                x += 26f;
             }
+            return x;
         }
 
-        private void ChecksGui()
+        private float ChecksGui(float x, float w, float y)
         {
-            GUILayout.Label("CHECKS", skin.Heading);
+            Heading(new Rect(x, y, w, 26f), "CHECKS");
+            y += 30f;
             if (problems.Count == 0)
             {
-                GUILayout.Label("Ready to play: serving hatch, plates and every ingredient are here.", skin.Good);
-                return;
+                string ok = "Ready to play: serving hatch, plates and every ingredient are here.";
+                float h = skin.Good.CalcHeight(new GUIContent(ok), w);
+                GUI.Label(new Rect(x, y, w, h), ok, skin.Good);
+                return y + h + 6f;
             }
             foreach (LevelProblem p in problems)
             {
-                GUILayout.Label((p.Serious ? "! " : "- ") + p.Text, p.Serious ? skin.Problem : skin.Warning);
+                GUIStyle s = p.Serious ? skin.Problem : skin.Warning;
+                string text = (p.Serious ? "! " : "- ") + p.Text;
+                float h = s.CalcHeight(new GUIContent(text), w);
+                GUI.Label(new Rect(x, y, w, h), text, s);
+                y += h + 4f;
+            }
+            return y + 4f;
+        }
+
+        private void InspectorCard()
+        {
+            if (!showCard || model == null || scan == null)
+            {
+                return;
+            }
+            Thing t = carried != null ? null : Selected();
+            if (carried == null && t == null)
+            {
+                return;
+            }
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return;
+            }
+            int gx = carried != null ? cx : t.X;
+            int gz = carried != null ? cz : t.Z;
+            Vector3 sp = cam.WorldToScreenPoint(scan.PosOf(gx, gz, scan.FloorY + 0.6f) - pan);
+            if (sp.z <= 0f)
+            {
+                return;
+            }
+            float scale = Scale;
+            Vector2 at = new Vector2(sp.x / scale, (Screen.height - sp.y) / scale);
+            const float width = 320f;
+            bool panels = panelT > 0.5f;
+            float minX = (panels ? palRect.xMax : 0f) + 12f;
+            float maxX = (panels ? levelRect.x : W) - 12f;
+            float x = at.x + 64f;
+            if (x + width > maxX)
+            {
+                x = at.x - 64f - width;
+            }
+            x = Mathf.Clamp(x, minX, Math.Max(minX, maxX - width));
+            float y = Mathf.Clamp(at.y - cardH / 2f, TopY, Math.Max(TopY, H - StatusHeight - 24f - cardH));
+            Rect r = new Rect(x, y, width, cardH);
+            Block(r);
+            GUI.Box(r, GUIContent.none, skin.Panel);
+            float h = carried != null ? CarryCard(r) : ThingCard(r, t);
+            if (Event.current.type == EventType.Repaint)
+            {
+                cardH = h;
+            }
+        }
+
+        private float CardHeader(Rect r, float y, string caption, string kind, string item, string line, bool close)
+        {
+            float x = r.x + 14f;
+            float w = r.width - 28f;
+            Heading(new Rect(x, y, w - (close ? 48f : 0f), 26f), caption);
+            if (close && KeyButton(new Rect(r.xMax - 14f - 40f, y - 6f, 40f, 40f), "X", null, "Deselect", skin.Soft, "Esc"))
+            {
+                hasSel = false;
+                GUIUtility.ExitGUI();
+            }
+            y += 36f;
+            Rect ic = new Rect(x, y, 56f, 56f);
+            GUI.Box(ic, GUIContent.none, skin.Tile);
+            EditorIcon icon = IconFor(kind, item);
+            if (icon != null)
+            {
+                icon.Draw(new Rect(ic.x + 5f, ic.y + 5f, ic.width - 10f, ic.height - 10f));
+            }
+            FitLabel(new Rect(x + 66f, y, w - 66f, 32f), LevelEditModel.Label(kind, item, model.Facts), Aligned(skin.CardTitle, TextAnchor.MiddleLeft));
+            FitLabel(new Rect(x + 66f, y + 32f, w - 66f, 22f), line, Aligned(skin.Small, TextAnchor.MiddleLeft));
+            return y + 66f;
+        }
+
+        private float CarryCard(Rect r)
+        {
+            float y = CardHeader(r, r.y + 14f, "CARRYING", carried.Kind, carried.Item, "Facing " + carried.Rot, false);
+            KeyRow(new Rect(r.x + 14f, y, r.width - 28f, 30f), skin.KeyCap, skin.Small, new[] { "Enter", "put down" }, new[] { "R", "turn" }, new[] { "Esc", "put back" });
+            return y + 44f - r.y;
+        }
+
+        private float ThingCard(Rect r, Thing t)
+        {
+            float x = r.x + 14f;
+            float w = r.width - 28f;
+            float y = CardHeader(r, r.y + 14f, t.Placed ? "PLACED BY YOU" : "FROM THE BASE KITCHEN", t.Kind.Name, t.Item, "Cell " + t.X + ", " + t.Z + ", facing " + t.Rot, true);
+            GUI.Label(new Rect(x, y, 70f, 40f), "MOVE", Aligned(skin.Small, TextAnchor.MiddleLeft));
+            string[] glyphs = { "<", "^", "v", ">" };
+            string[] tips = { "One cell left", "One cell up", "One cell down", "One cell right" };
+            int[][] steps = { new[] { -rightDx, -rightDz }, new[] { upDx, upDz }, new[] { -upDx, -upDz }, new[] { rightDx, rightDz } };
+            for (int i = 0; i < 4; i++)
+            {
+                if (KeyButton(new Rect(x + 70f + i * 48f, y, 44f, 40f), glyphs[i], null, tips[i], skin.Soft))
+                {
+                    Nudge(t, steps[i][0], steps[i][1]);
+                    GUIUtility.ExitGUI();
+                }
+            }
+            y += 46f;
+            GUI.Label(new Rect(x, y, 70f, 40f), "TURN", Aligned(skin.Small, TextAnchor.MiddleLeft));
+            float half = (w - 70f - 6f) / 2f;
+            if (KeyButton(new Rect(x + 70f, y, half, 40f), "LEFT", null, "Turn it anticlockwise", skin.Soft, "Shift+R"))
+            {
+                model.Rotate(t.X, t.Z, t.Kind.Layer, -90);
+                GUIUtility.ExitGUI();
+            }
+            if (KeyButton(new Rect(x + 76f + half, y, half, 40f), "RIGHT", null, "Turn it clockwise", skin.Soft, "R"))
+            {
+                model.Rotate(t.X, t.Z, t.Kind.Layer, 90);
+                GUIUtility.ExitGUI();
+            }
+            y += 46f;
+            if (t.Kind.Name == "crate" && scan.Ingredients.Count > 0)
+            {
+                GUI.Label(new Rect(x, y, 70f, 40f), "FOOD", Aligned(skin.Small, TextAnchor.MiddleLeft));
+                List<string> items = new List<string>(scan.Ingredients.Keys);
+                int at = Math.Max(0, items.IndexOf(t.Item));
+                if (KeyButton(new Rect(x + 70f, y, 40f, 40f), "<", null, "Previous ingredient", skin.Soft))
+                {
+                    string next = items[(at - 1 + items.Count) % items.Count];
+                    model.Edit(t.X, t.Z, t.Kind.Layer, p => p.Item = next);
+                    GUIUtility.ExitGUI();
+                }
+                Rect ic = new Rect(x + 116f, y + 4f, 32f, 32f);
+                EditorIcon icon = IconFor("crate", t.Item);
+                if (icon != null)
+                {
+                    icon.Draw(ic);
+                }
+                FitLabel(new Rect(x + 152f, y, w - 152f - 46f, 40f), model.Facts.Title(t.Item), Aligned(skin.LabelBold, TextAnchor.MiddleLeft));
+                if (KeyButton(new Rect(x + w - 40f, y, 40f, 40f), ">", null, "Next ingredient", skin.Soft))
+                {
+                    string next = items[(at + 1) % items.Count];
+                    model.Edit(t.X, t.Z, t.Kind.Layer, p => p.Item = next);
+                    GUIUtility.ExitGUI();
+                }
+                y += 46f;
+            }
+            if (t.Kind.Layer == KindLayer.Station)
+            {
+                Thing on = model.At(t.X, t.Z, KindLayer.Item);
+                if (on != null)
+                {
+                    FitLabel(new Rect(x, y, w - 100f, 40f), "Holds a " + model.Label(on).ToLowerInvariant(), Aligned(skin.Label, TextAnchor.MiddleLeft));
+                    if (KeyButton(new Rect(x + w - 94f, y, 94f, 40f), "SELECT", null, "Select the " + model.Label(on).ToLowerInvariant(), skin.Soft))
+                    {
+                        Select(on.X, on.Z, KindLayer.Item);
+                        GUIUtility.ExitGUI();
+                    }
+                    y += 46f;
+                }
+            }
+            else
+            {
+                Thing under = model.At(t.X, t.Z, KindLayer.Station);
+                if (under != null)
+                {
+                    FitLabel(new Rect(x, y, w - 100f, 40f), "On a " + model.Label(under).ToLowerInvariant(), Aligned(skin.Label, TextAnchor.MiddleLeft));
+                    if (KeyButton(new Rect(x + w - 94f, y, 94f, 40f), "SELECT", null, "Select the " + model.Label(under).ToLowerInvariant() + " under it", skin.Soft))
+                    {
+                        Select(under.X, under.Z, KindLayer.Station);
+                        GUIUtility.ExitGUI();
+                    }
+                    y += 46f;
+                }
+            }
+            y += 4f;
+            float bw = (w - 8f) / 2f;
+            if (KeyButton(new Rect(x, y, bw, 42f), "PICK UP", "M", "Carry it to another cell", skin.Soft))
+            {
+                cx = t.X;
+                cz = t.Z;
+                PickUp(t.X, t.Z);
+                GUIUtility.ExitGUI();
+            }
+            if (KeyButton(new Rect(x + bw + 8f, y, bw, 42f), "COPY", "Ctrl+C", "Copy it into the brush", skin.Soft))
+            {
+                cx = t.X;
+                cz = t.Z;
+                Copy();
+                GUIUtility.ExitGUI();
+            }
+            y += 48f;
+            if (KeyButton(new Rect(x, y, w, 42f), "REMOVE", "Del", "Take it out of the kitchen", skin.Danger))
+            {
+                if (model.Remove(t.X, t.Z) != null)
+                {
+                    hasSel = false;
+                }
+                GUIUtility.ExitGUI();
+            }
+            y += 50f;
+            return y - r.y + 4f;
+        }
+
+        private void Nudge(Thing t, int dx, int dz)
+        {
+            int tx = t.X + dx;
+            int tz = t.Z + dz;
+            LevelPlacement p = t.ToPlacement();
+            p.X = tx;
+            p.Z = tz;
+            Fit fit = model.CanPlace(p);
+            if (!fit.Ok)
+            {
+                Toast("Can't move there: " + fit.Reason, true);
+                return;
+            }
+            if (model.Move(t.X, t.Z, t.Kind.Layer, tx, tz))
+            {
+                Select(tx, tz, t.Kind.Layer);
+                cx = tx;
+                cz = tz;
             }
         }
 
         private void StatusBar()
         {
-            Rect r = new Rect(12f, H - 58f, W - 24f, 46f);
+            Rect r = new Rect(12f, H - StatusHeight - 12f, W - 24f, StatusHeight);
             Block(r);
             GUI.Box(r, GUIContent.none, skin.Bar);
             float x = r.x + 16f;
-            x = Segment(x, r, "CELL", cursorOnGrid ? cx + ", " + cz : "-", 130f);
-            string tool = carried != null ? "CARRYING " + LevelEditModel.Label(carried.Kind, carried.Item, model.Facts)
+            x = Segment(x, r, "CELL", cursorOnGrid ? cx + ", " + cz : "-", 128f);
+            string tool = carried != null ? "CARRY " + LevelEditModel.Label(carried.Kind, carried.Item, model.Facts)
                 : dragging ? "MOVING"
-                : brush != null ? "PLACE " + LevelEditModel.Label(brush.Kind, brush.Item, model.Facts) + " " + brush.Rot
+                : brush != null ? "PAINT " + LevelEditModel.Label(brush.Kind, brush.Item, model.Facts)
                 : "SELECT";
-            x = Segment(x, r, "TOOL", tool, 330f);
+            x = Segment(x, r, "TOOL", tool, Math.Min(330f, Math.Max(200f, W * 0.2f)));
             string state = model.Dirty ? "UNSAVED" : string.IsNullOrEmpty(model.Level.Id) ? "NEW" : "SAVED v" + model.Level.Version;
             Color old = GUI.contentColor;
             GUI.contentColor = model.Dirty ? new Color(1f, 0.72f, 0.4f) : new Color(0.65f, 0.95f, 0.6f);
-            x = Segment(x, r, "LEVEL", state, 170f);
+            x = Segment(x, r, "LEVEL", state, 176f);
             GUI.contentColor = old;
             int serious = Serious().Count;
             if (problems.Count > 0)
             {
+                string label = (serious > 0 ? "! " : string.Empty) + problems.Count + (problems.Count == 1 ? " CHECK" : " CHECKS");
+                Rect chip = new Rect(x, r.y + 6f, 140f, 40f);
                 GUI.contentColor = serious > 0 ? new Color(1f, 0.5f, 0.42f) : new Color(1f, 0.82f, 0.45f);
-                Rect chip = new Rect(x, r.y + 7f, 170f, 32f);
-                if (GUI.Button(chip, (serious > 0 ? "! " : "") + problems.Count + (problems.Count == 1 ? " CHECK" : " CHECKS"), skin.BarStrong))
+                if (GUI.Button(chip, GUIContent.none, GUIStyle.none))
                 {
-                    rightTab = "level";
                     panelsOpen = true;
+                    scrollToChecks = true;
                     GUIUtility.ExitGUI();
                 }
+                Tip(chip, "Show the checks in the level settings", null);
+                GUIStyle bold = Aligned(skin.BarStrong, TextAnchor.MiddleLeft);
+                GUI.Label(chip, label, bold);
                 GUI.contentColor = old;
-                x += 180f;
+                x += 150f;
             }
-            GUI.Label(new Rect(x, r.y, r.xMax - x - 12f, r.height), Hint(), skin.BarText);
+            HintRow(new Rect(x, r.y, r.xMax - x - 12f, r.height), Hints());
         }
 
         private float Segment(float x, Rect bar, string label, string value, float width)
         {
-            GUI.Label(new Rect(x, bar.y, 60f, bar.height), label, skin.BarText);
-            GUI.Label(new Rect(x + 56f, bar.y, width - 60f, bar.height), value, skin.BarStrong);
+            GUIStyle text = Aligned(skin.BarText, TextAnchor.MiddleLeft);
+            float lw = text.CalcSize(new GUIContent(label)).x + 8f;
+            GUI.Label(new Rect(x, bar.y, lw, bar.height), label, text);
+            FitLabel(new Rect(x + lw, bar.y, width - lw - 12f, bar.height), value, Aligned(skin.BarStrong, TextAnchor.MiddleLeft));
             return x + width;
         }
 
-        private string Hint()
+        private void HintRow(Rect r, List<string[]> hints)
         {
-            List<string> hints = new List<string>();
+            GUIStyle text = Aligned(skin.BarText, TextAnchor.MiddleLeft);
+            float x = r.x;
+            foreach (string[] h in hints)
+            {
+                Vector2 k = skin.KeyCapLight.CalcSize(new GUIContent(h[0]));
+                float tw = text.CalcSize(new GUIContent(h[1])).x;
+                if (x + k.x + 8f + tw > r.xMax)
+                {
+                    break;
+                }
+                GUI.Label(new Rect(x, r.y + (r.height - k.y) / 2f, k.x, k.y), h[0], skin.KeyCapLight);
+                x += k.x + 8f;
+                GUI.Label(new Rect(x, r.y, tw + 2f, r.height), h[1], text);
+                x += tw + 22f;
+            }
+        }
+
+        private List<string[]> Hints()
+        {
+            List<string[]> hints = new List<string[]>();
             if (carried != null)
             {
-                hints.Add("Enter put down");
-                hints.Add("R turn");
-                hints.Add("Esc put back");
+                hints.Add(new[] { "Enter", "put down" });
+                hints.Add(new[] { "R", "turn" });
+                hints.Add(new[] { "Esc", "put back" });
             }
             else if (brush != null)
             {
-                hints.Add("Enter or click place");
-                hints.Add("R turn");
-                hints.Add("Q/E next object");
-                hints.Add("V select tool");
+                hints.Add(new[] { "Enter", "place" });
+                hints.Add(new[] { "R", "turn" });
+                hints.Add(new[] { "Q E", "next object" });
+                hints.Add(new[] { "V", "select tool" });
             }
             else if (cursorOnGrid && model.Top(cx, cz) != null)
             {
-                hints.Add("Enter pick up");
-                hints.Add("Del remove");
-                hints.Add("R turn");
-                hints.Add("Ctrl+C copy");
+                hints.Add(new[] { "Enter", "pick up" });
+                hints.Add(new[] { "Del", "remove" });
+                hints.Add(new[] { "R", "turn" });
+                hints.Add(new[] { "Ctrl+C", "copy" });
             }
             else
             {
-                hints.Add("1-9 pick an object");
-                hints.Add("C chef start");
+                hints.Add(new[] { "1-9", "pick an object" });
+                hints.Add(new[] { "C", "chef start" });
             }
             if (model.Dirty)
             {
-                hints.Add("Ctrl+S save");
+                hints.Add(new[] { "Ctrl+S", "save" });
             }
-            hints.Add("F1 all keys");
-            return string.Join("   ·   ", hints.ToArray());
+            hints.Add(new[] { "F1", "all keys" });
+            return hints;
         }
 
         private void WorldLabels()
@@ -1117,6 +1665,25 @@ namespace Swofty.Overcooked2.Core
                     GUI.Label(new Rect(p.x / scale - 22f, (Screen.height - p.y) / scale - 14f, 44f, 28f), "P" + (i + 1), skin.Tag);
                 }
             }
+            foreach (LevelPlacement placed in model.Level.Layout.Place)
+            {
+                if (!LevelKinds.IsContent(placed.Kind))
+                {
+                    continue;
+                }
+                Vector3 p = cam.WorldToScreenPoint(scan.PosOf(placed.X, placed.Z, scan.FloorY + 1.2f) - pan);
+                if (p.z <= 0f)
+                {
+                    continue;
+                }
+                EditorIcon icon = IconFor(placed.Kind, null);
+                Rect tag = new Rect(p.x / scale - 17f, (Screen.height - p.y) / scale - 17f, 34f, 34f);
+                GUI.Label(tag, GUIContent.none, skin.Tag);
+                if (icon != null)
+                {
+                    icon.Draw(new Rect(tag.x + 4f, tag.y + 4f, 26f, 26f));
+                }
+            }
             if (!cursorOnGrid || modal != Modal.None)
             {
                 return;
@@ -1132,7 +1699,7 @@ namespace Swofty.Overcooked2.Core
             {
                 return;
             }
-            string text = fit.Kind == FitKind.Blocked ? "Can't: " + fit.Reason : "Replaces: " + fit.Reason.Replace("replaces the ", string.Empty);
+            string text = fit.Kind == FitKind.Blocked ? "Can't: " + fit.Reason : "Replaces " + fit.Reason.Replace("replaces the ", string.Empty);
             Vector2 size = skin.Tag.CalcSize(new GUIContent(text));
             Color old = GUI.backgroundColor;
             GUI.backgroundColor = fit.Kind == FitKind.Blocked ? new Color(1f, 0.45f, 0.4f) : new Color(1f, 0.85f, 0.5f);
@@ -1151,91 +1718,132 @@ namespace Swofty.Overcooked2.Core
             Color old = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, alpha * old.a);
             GUIStyle style = toastBad ? skin.ToastBad : skin.Toast;
-            float width = Math.Min(760f, style.CalcSize(new GUIContent(toast)).x + 40f);
+            float width = Math.Min(Math.Min(760f, W - 120f), style.CalcSize(new GUIContent(toast)).x + 4f);
             float height = style.CalcHeight(new GUIContent(toast), width);
             GUI.Label(new Rect((W - width) / 2f, TopY + 8f - (1f - Math.Min(1f, age * 6f)) * 12f, width, height), toast, style);
             GUI.color = old;
         }
 
+        private Rect ModalRect(float width, float height)
+        {
+            width = Math.Min(W - 80f, width);
+            height = Math.Min(H - 60f, height);
+            return new Rect((W - width) / 2f, (H - height) / 2f + (1f - Ease(modalT)) * 30f, width, height);
+        }
+
+        private bool ModalClose(Rect r, string label, string tooltip)
+        {
+            float w = ButtonWidth(label, "Esc", skin.Soft);
+            return KeyButton(new Rect(r.xMax - 32f - w, r.y + 24f, w, 44f), label, "Esc", tooltip, skin.Soft);
+        }
+
         private void KeysGui()
         {
-            float width = Math.Min(W - 80f, 1240f);
-            float height = Math.Min(H - 80f, 860f);
-            Rect r = new Rect((W - width) / 2f, (H - height) / 2f + (1f - Ease(modalT)) * 30f, width, height);
+            Rect r = ModalRect(1240f, 900f);
             GUI.Box(r, GUIContent.none, skin.Modal);
-            GUI.Label(new Rect(r.x + 32f, r.y + 22f, 500f, 48f), "KEYS", skin.Big);
-            GUI.Label(new Rect(r.x + 32f, r.y + 70f, r.width - 64f, 24f), "Every action works with the keyboard alone. F1, ? or Esc closes this.", skin.Small);
-            if (GUI.Button(new Rect(r.xMax - 172f, r.y + 24f, 140f, 44f), "CLOSE  F1", skin.Soft))
+            GUI.Label(new Rect(r.x + 32f, r.y + 22f, 400f, 48f), "KEYS", Aligned(skin.Big, TextAnchor.MiddleLeft));
+            FitLabel(new Rect(r.x + 32f, r.y + 70f, r.width - 64f, 26f), "Every action works with the keyboard alone. F1, ? or Esc closes this.", Aligned(skin.Small, TextAnchor.MiddleLeft));
+            if (ModalClose(r, "CLOSE", "Close the keys"))
             {
                 modal = Modal.None;
                 GUIUtility.ExitGUI();
             }
+            Rect list = new Rect(r.x + 24f, r.y + 106f, r.width - 48f, r.height - 126f);
+            float colW = (list.width - 18f - 32f) / 2f;
+            const float keysW = 250f;
             List<string> groups = EditorKeymap.Groups();
-            float colW = (r.width - 64f - 32f) / 2f;
-            float[] colY = { r.y + 108f, r.y + 108f };
-            int col = 0;
+            Dictionary<string, float> heights = new Dictionary<string, float>();
+            float total = 0f;
             foreach (string g in groups)
             {
-                int rows = 0;
+                float h = 38f;
                 foreach (EditorKey k in EditorKeymap.All)
                 {
                     if (k.Group == g)
                     {
-                        rows++;
+                        h += KeyLine(0f, 0f, colW, keysW, k, false) + 6f;
                     }
                 }
-                float blockH = 34f + rows * 31f + 10f;
-                col = colY[0] + blockH <= r.yMax - 20f && colY[0] <= colY[1] ? 0 : 1;
-                float x = r.x + 32f + col * (colW + 32f);
+                heights[g] = h + 12f;
+                total += h + 12f;
+            }
+            float[] colY = { 0f, 0f };
+            float contentH = 0f;
+            keysScroll = GUI.BeginScrollView(list, keysScroll, new Rect(0, 0, list.width - 18f, Math.Max(list.height, keysContentH)), false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            float acc = 0f;
+            foreach (string g in groups)
+            {
+                int col = acc + heights[g] / 2f <= total / 2f ? 0 : 1;
+                acc += heights[g];
+                float x = 8f + col * (colW + 32f);
                 float y = colY[col];
-                GUI.Label(new Rect(x, y, colW, 30f), g.ToUpperInvariant(), skin.Heading);
-                y += 34f;
+                Heading(new Rect(x, y, colW, 30f), g.ToUpperInvariant());
+                y += 38f;
                 foreach (EditorKey k in EditorKeymap.All)
                 {
-                    if (k.Group != g)
+                    if (k.Group == g)
                     {
-                        continue;
+                        y += KeyLine(x, y, colW, keysW, k, true) + 6f;
                     }
-                    float kx = x;
-                    int shown = 0;
-                    foreach (string key in k.Keys)
-                    {
-                        if (shown++ >= 3)
-                        {
-                            break;
-                        }
-                        GUIStyle style = EditorKeymap.IsKeyboard(key) ? skin.KeyCap : skin.Chip;
-                        Vector2 size = style.CalcSize(new GUIContent(key));
-                        GUI.Label(new Rect(kx, y + 2f, size.x, 25f), key, style);
-                        kx += size.x + 5f;
-                    }
-                    float dx = Math.Max(kx + 8f, x + 300f);
-                    float dw = colW - (dx - x);
-                    float dh = Math.Max(28f, skin.Label.CalcHeight(new GUIContent(k.Does), dw));
-                    GUI.Label(new Rect(dx, y + 2f, dw, dh), k.Does, skin.Label);
-                    y += dh + 4f;
                 }
-                colY[col] = y + 10f;
+                colY[col] = y + 12f;
+                contentH = Math.Max(contentH, colY[col]);
             }
+            GUI.EndScrollView();
+            if (Event.current.type == EventType.Repaint)
+            {
+                keysContentH = contentH;
+            }
+        }
+
+        private float KeyLine(float x, float y, float width, float keysW, EditorKey k, bool draw)
+        {
+            float kx = 0f;
+            float ky = 0f;
+            float lineH = 28f;
+            foreach (string key in k.Keys)
+            {
+                GUIStyle style = EditorKeymap.IsKeyboard(key) ? skin.KeyCap : skin.Chip;
+                Vector2 size = style.CalcSize(new GUIContent(key));
+                size.y = 26f;
+                if (kx > 0f && kx + size.x > keysW)
+                {
+                    kx = 0f;
+                    ky += lineH;
+                }
+                if (draw)
+                {
+                    GUI.Label(new Rect(x + kx, y + ky + 1f, size.x, size.y), key, Aligned(style, TextAnchor.MiddleCenter));
+                }
+                kx += size.x + 6f;
+            }
+            float keysH = ky + lineH;
+            float dw = width - keysW - 14f;
+            float dh = Math.Max(28f, skin.Label.CalcHeight(new GUIContent(k.Does), dw));
+            if (draw)
+            {
+                GUI.Label(new Rect(x + keysW + 14f, y, dw, dh), k.Does, skin.Label);
+            }
+            return Math.Max(keysH, dh);
         }
 
         private void ConfirmGui()
         {
-            float width = 720f;
+            float width = Math.Min(W - 80f, 760f);
             float lineH = 0f;
             foreach (string l in confirmLines)
             {
                 lineH += skin.Problem.CalcHeight(new GUIContent("! " + l), width - 64f) + 6f;
             }
             float height = 150f + lineH + 60f;
-            Rect r = new Rect((W - width) / 2f, (H - height) / 2f + (1f - Ease(modalT)) * 30f, width, height);
+            Rect r = ModalRect(width, height);
             GUI.Box(r, GUIContent.none, skin.Modal);
-            GUI.Label(new Rect(r.x + 32f, r.y + 24f, width - 64f, 44f), confirmTitle, skin.Title);
+            FitLabel(new Rect(r.x + 32f, r.y + 24f, r.width - 64f, 44f), confirmTitle, Aligned(skin.Title, TextAnchor.MiddleLeft));
             float y = r.y + 80f;
             foreach (string l in confirmLines)
             {
-                float h = skin.Problem.CalcHeight(new GUIContent("! " + l), width - 64f);
-                GUI.Label(new Rect(r.x + 32f, y, width - 64f, h), "! " + l, skin.Problem);
+                float h = skin.Problem.CalcHeight(new GUIContent("! " + l), r.width - 64f);
+                GUI.Label(new Rect(r.x + 32f, y, r.width - 64f, h), "! " + l, skin.Problem);
                 y += h + 6f;
             }
             float bx = r.x + 32f;
@@ -1243,21 +1851,17 @@ namespace Swofty.Overcooked2.Core
             {
                 string label = confirmButtons[i].Key;
                 string key = i == 0 ? "Enter" : (i + 1).ToString();
-                Vector2 k = skin.KeyCapLight.CalcSize(new GUIContent(key));
-                float bw = Math.Max(150f, skin.Button.CalcSize(new GUIContent(label)).x + 2f * (k.x + 14f));
-                Rect b = new Rect(bx, r.yMax - 76f, bw, 48f);
-                if (GUI.Button(b, label, i == 0 ? skin.Button : skin.Soft))
+                GUIStyle style = i == 0 ? skin.Button : skin.Soft;
+                float bw = Math.Max(150f, ButtonWidth(label, key, style));
+                if (KeyButton(new Rect(bx, r.yMax - 76f, bw, 48f), label, key, null, style))
                 {
                     RunConfirm(i);
                     GUIUtility.ExitGUI();
                     return;
                 }
-                GUI.Label(new Rect(b.xMax - k.x - 6f, b.y + (b.height - k.y) / 2f, k.x, k.y), key, skin.KeyCapLight);
                 bx += bw + 12f;
             }
-            Vector2 esc = skin.KeyCap.CalcSize(new GUIContent("Esc"));
-            GUI.Label(new Rect(r.xMax - 32f - esc.x - 70f, r.yMax - 64f, esc.x, esc.y), "Esc", skin.KeyCap);
-            GUI.Label(new Rect(r.xMax - 32f - 64f, r.yMax - 64f, 64f, 24f), "back", skin.Small);
+            KeyRow(new Rect(r.xMax - 150f, r.yMax - 76f, 130f, 48f), skin.KeyCap, skin.Small, new[] { "Esc", "back" });
         }
     }
 }
