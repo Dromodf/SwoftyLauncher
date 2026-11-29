@@ -128,6 +128,12 @@ impl Shell {
         }
     }
 
+    /// Discover on the page of the addon `id`.
+    pub(crate) fn discover_addon(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.go(Page::Browser, cx);
+        self.browse(View::Addon(id.to_owned()), cx);
+    }
+
     pub(crate) fn browse_from_addons(&mut self, id: &str, to: View, cx: &mut Context<Self>) {
         let landing = self.browser.trail.open_from_addons(id, to);
         self.land(landing, cx);

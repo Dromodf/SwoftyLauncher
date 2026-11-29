@@ -78,18 +78,20 @@ impl Shell {
                         false => e.description.clone(),
                     }),
             );
+        let chips = self.level_chips(e);
         let main = v_flex()
             .w(px(width))
             .flex_shrink_0()
             .gap(px(16.))
             .child(picture)
             .child(about)
+            .children(self.level_addons_panel(&chips, p, cx))
             .child(self.level_facts(&entry, p));
         let side = v_flex()
             .w(px(SIDE_W))
             .flex_shrink_0()
             .gap(px(16.))
-            .child(self.level_actions(&entry, p, cx));
+            .child(self.level_actions(&entry, &chips, p, cx));
         let body = v_flex()
             .id("level-detail")
             .px(px(GUTTER))
@@ -144,15 +146,27 @@ impl Shell {
         facts.child(fact(tr("Level id"), e.id.clone(), p))
     }
 
-    fn level_actions(&self, entry: &Entry, p: Palette, cx: &mut Context<Self>) -> Div {
+    fn level_actions(
+        &self,
+        entry: &Entry,
+        chips: &[super::addons::Chip],
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let id = entry.id().to_owned();
         let work = self.levels.working.get(&id).copied();
         let signed_in = self.account.session.is_some();
         let admin = self.account.session.as_ref().is_some_and(|s| s.admin);
         let running = self.games.side().is_some_and(|s| s.run.is_some());
-        let play_note = match running {
-            true => tr("The game is running: the level starts there from the main menu."),
-            false => tr("Starts the game with Swofty Core and goes straight into the level."),
+        let play_note = match (chips.iter().all(|c| c.ready()), running) {
+            (false, _) => trf!(
+                "Install and turn on its addons first: {addons}.",
+                addons = super::addons::missing_line(chips)
+            ),
+            (true, true) => tr("The game is running: the level starts there from the main menu.").to_owned(),
+            (true, false) => {
+                tr("Starts the game with Swofty Core and goes straight into the level.").to_owned()
+            }
         };
         let mut col = v_flex()
             .p(px(16.))
@@ -169,6 +183,27 @@ impl Shell {
                     .text_color(p.text_placeholder)
                     .child(play_note),
             );
+        if let Some(level) = entry
+            .online
+            .filter(|_| entry.mine.is_none() && entry.playable().is_none())
+        {
+            let level = level.clone();
+            col = col.child(
+                Button::new("level-get")
+                    .outline()
+                    .w_full()
+                    .icon(IconName::Download)
+                    .label(match entry.downloaded {
+                        Some(_) => tr("Get the update"),
+                        None => tr("Get level"),
+                    })
+                    .loading(work == Some(Work::Downloading))
+                    .disabled(work.is_some())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.download_level(level.clone(), false, window, cx)
+                    })),
+            );
+        }
         if let Some(mine) = entry.mine {
             let dir = mine.dir.clone();
             col = col.child(

@@ -1,9 +1,12 @@
 //! The Levels tab of a game with custom levels: the levels players uploaded, the ones made in the editor here and
 //! the downloaded ones, to search, sort and read about, play in the game, open in the editor, upload and delete.
 
+mod addons;
 mod detail;
 mod jobs;
 mod page;
+
+pub(crate) use addons::{level_content_tag, used_text};
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -328,6 +331,7 @@ mod tests {
             players: Players { min: 1, max: 4 },
             time_limit: Some(180),
             core: None,
+            addons: Vec::new(),
         }
     }
 

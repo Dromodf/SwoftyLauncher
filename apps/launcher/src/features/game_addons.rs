@@ -167,6 +167,7 @@ impl Shell {
             None => badge(IconName::Puzzle, 34., p).into_any_element(),
         };
         let author = (!m.author.is_empty()).then(|| trf!("by {author}", author = m.author));
+        let used = crate::features::levels::used_text(self.levels_using(&m.id));
         let toggle = {
             let id = id.clone();
             Toggle::new(format!("side-toggle-{id}"), a.enabled).on_change(
@@ -191,7 +192,7 @@ impl Shell {
                             .icon(IconName::Trash)
                             .on_click(move |_, window, cx| {
                                 shell
-                                    .update(cx, |s, cx| s.uninstall_side_addon(&id, window, cx))
+                                    .update(cx, |s, cx| s.confirm_uninstall_side_addon(&id, window, cx))
                                     .ok();
                             }),
                     )
@@ -229,7 +230,13 @@ impl Shell {
                                     )
                                     .children(author.map(|a| {
                                         div().text_size(px(12.)).text_color(p.text_placeholder).child(a)
-                                    })),
+                                    }))
+                                    .when(a.level_content, |d| {
+                                        d.child(crate::features::levels::level_content_tag(p))
+                                    }),
+                            )
+                            .children(
+                                used.map(|u| div().text_size(px(12.)).text_color(p.tab_levels).child(u)),
                             )
                             .children(m.description.clone().map(|d| {
                                 div()

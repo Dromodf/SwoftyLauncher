@@ -524,11 +524,15 @@ impl Shell {
 
     pub(crate) fn reload_side(&mut self, cx: &mut Context<Self>) {
         let root = self.store.root.clone();
+        let before = self.games.side().map(|s| s.listing.addons.clone());
         if let Some(side) = self.games.side_mut() {
             side.reload(&root);
         }
         if let Some(side) = self.games.side() {
             self.browser.sync_updates(&side.library);
+        }
+        if let Some(before) = before {
+            self.load_new_level_addons(&before, cx);
         }
         cx.notify();
     }

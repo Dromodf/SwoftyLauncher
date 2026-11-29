@@ -226,6 +226,9 @@ impl Shell {
                 })
                 .children(platforms.into_iter().map(|w| platform_tag(w, p)))
                 .children(kinds.into_iter().map(|k| tag(k, p)))
+                .when(self.level_content(a), |d| {
+                    d.child(crate::features::levels::level_content_tag(p))
+                })
                 .when(native, |d| d.child(native_badge(id, p))),
         )
     }

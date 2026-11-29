@@ -188,7 +188,20 @@ impl Browser {
             })
     }
 
-    pub(super) fn stale(&self) -> bool {
+    /// Whether an install of `id` is queued or running.
+    pub(crate) fn installing(&self, id: &str) -> bool {
+        self.working.contains_key(id)
+            || self.queue.jobs().iter().any(|j| {
+                j.id == id
+                    && matches!(
+                        j.state,
+                        crate::services::download_queue::State::Queued
+                            | crate::services::download_queue::State::Active
+                    )
+            })
+    }
+
+    pub(crate) fn stale(&self) -> bool {
         !self.feed.fetching && self.feed.checked.is_none_or(|t| t.elapsed() >= STALE)
     }
 

@@ -67,6 +67,7 @@ impl Shell {
         if self.levels.stale() {
             self.fetch_levels(cx);
         }
+        self.fetch_level_catalog(cx);
     }
 
     pub(crate) fn reload_levels(&mut self, cx: &mut Context<Self>) {
@@ -111,6 +112,7 @@ impl Shell {
                     }
                 }
                 this.load_level_images(cx);
+                this.fetch_level_catalog(cx);
                 cx.notify();
             })
             .ok();
@@ -164,7 +166,7 @@ impl Shell {
 
     /// The session of the game running now that commands go to: the one the launcher started, else one started
     /// from this data folder elsewhere.
-    fn level_session(&mut self) -> Option<PathBuf> {
+    pub(super) fn level_session(&mut self) -> Option<PathBuf> {
         let root = self.store.root.clone();
         let side = self.games.side()?;
         if let Some(run) = &side.run {
@@ -223,6 +225,10 @@ impl Shell {
         let Some(entry) = self.levels.entry(id) else {
             return;
         };
+        let chips = self.level_chips(entry.envelope());
+        if !self.addons_ready(&entry.envelope().name, &chips, window, cx) {
+            return;
+        }
         if let Some(dir) = entry.playable() {
             let dir = dir.clone();
             let name = entry.envelope().name.clone();
@@ -233,6 +239,32 @@ impl Shell {
             return;
         };
         self.download_level(level, true, window, cx);
+    }
+
+    /// Whether every addon of the level `name` is installed and on; when not, a notice names the ones missing.
+    fn addons_ready(
+        &self,
+        name: &str,
+        chips: &[super::addons::Chip],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if chips.iter().all(|c| c.ready()) {
+            return true;
+        }
+        crate::app::app_log::note(&format!(
+            "levels: {name} waits for {}",
+            super::addons::missing_line(chips)
+        ));
+        window.notify(
+            Notification::warning(trf!(
+                "Install and turn on {addons} first. The level's page lists them with Install and Discover.",
+                addons = super::addons::missing_line(chips)
+            ))
+            .title(trf!("{name} needs addons", name = name)),
+            cx,
+        );
+        false
     }
 
     fn send_level(&mut self, dir: PathBuf, name: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -287,7 +319,12 @@ impl Shell {
                 this.levels.working.remove(&id);
                 this.reload_levels(cx);
                 match got {
-                    Ok(local) if play => this.send_level(local.dir, &name, window, cx),
+                    Ok(local) if play => {
+                        let chips = this.level_chips(&local.envelope);
+                        if this.addons_ready(&name, &chips, window, cx) {
+                            this.send_level(local.dir, &name, window, cx);
+                        }
+                    }
                     Ok(_) => {
                         window.notify(Notification::success(trf!("Downloaded {name}.", name = name)), cx)
                     }
@@ -354,11 +391,30 @@ impl Shell {
         self.levels.working.insert(id.clone(), Work::Uploading);
         let client = self.level_client();
         let name = mine.envelope.name.clone();
+        let root = self.store.root.clone();
+        let feed = super::addons::feed_of(self);
+        let shown = self.level_catalog().to_vec();
         cx.spawn_in(window, async move |this, cx| {
             let sent = cx
                 .background_executor()
                 .spawn(async move {
-                    let (_, zip) = package::pack(&mine.dir).map_err(|e| ApiError::network(e.to_string()))?;
+                    let (envelope, zip) =
+                        package::pack(&mine.dir).map_err(|e| ApiError::network(e.to_string()))?;
+                    let unpublished =
+                        Shell::unpublished_addons(&root, &envelope.addons, feed.as_ref(), &shown).map_err(
+                            |e| {
+                                ApiError::network(trf!(
+                                    "Couldn't check its addons against the registry: {why}",
+                                    why = e
+                                ))
+                            },
+                        )?;
+                    if !unpublished.is_empty() {
+                        return Err(ApiError::network(trf!(
+                            "Every addon a level lists has to be published in the registry first: {addons}.",
+                            addons = unpublished.join("; ")
+                        )));
+                    }
                     client.upload(&zip)
                 })
                 .await;
@@ -487,6 +543,13 @@ impl Shell {
             return;
         }
         let mut notes = Vec::new();
+        let needing: Vec<String> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::NeedAddons { level, .. } => Some(level.clone()),
+                _ => None,
+            })
+            .collect();
         for event in events {
             crate::app::app_log::note(&format!("levels: the core says {event:?}"));
             match event {
@@ -525,9 +588,17 @@ impl Shell {
                             .detach();
                     }
                 }
+                Event::LevelRefused { id, .. } if needing.contains(&id) => {}
                 Event::LevelRefused { id, reason } => {
                     let name = self.levels.name_of(&id);
                     notes.push(Notification::error(reason).title(trf!("{name} didn't start", name = name)));
+                }
+                Event::NeedAddons { for_, level, addons } => {
+                    notes.push(self.need_addons_notice(for_, &level, &addons, cx));
+                }
+                Event::AddonsLoaded { addons } => notes.push(self.addons_loaded_notice(&addons, None)),
+                Event::AddonsFailed { addons, reason } => {
+                    notes.push(self.addons_loaded_notice(&addons, Some(&reason)))
                 }
             }
         }

@@ -263,6 +263,15 @@ impl Shell {
             .when_some(installed, |d, v| {
                 d.child(stat(tr("INSTALLED"), format!("v{v}"), p.success, p))
             })
+            .when(self.level_content(a), |d| {
+                d.child(stat(
+                    tr("LEVELS"),
+                    crate::features::levels::used_text(self.levels_using(&a.id))
+                        .unwrap_or_else(|| tr("None of your levels use it").to_owned()),
+                    p.text,
+                    p,
+                ))
+            })
     }
 
     pub(super) fn browser_versions(

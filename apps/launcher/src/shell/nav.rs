@@ -81,6 +81,9 @@ impl Shell {
         if page == Page::Levels {
             self.enter_levels(cx);
         }
+        if matches!(page, Page::Addons | Page::Browser) {
+            self.read_local_levels();
+        }
         if let Some(i) = self.open_section().filter(|i| !self.section_loaded(*i)) {
             crate::features::sections::AddonViews::fetch(self, Some(i), cx);
         }

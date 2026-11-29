@@ -528,16 +528,25 @@ impl Shell {
             .games
             .side()
             .is_some_and(|s| matches!(s.state(), crate::shell::games::SideState::Starting));
+        let needs = self
+            .levels
+            .entry(id)
+            .and_then(|e| super::addons::needs_label(&self.level_chips(e.envelope())));
+        let blocked = needs.is_some();
         Button::new(SharedString::from(format!("{button}-{id}")))
             .primary()
-            .icon(IconName::Play)
-            .label(match work {
-                Some(Work::Downloading) => tr("Downloading…"),
-                _ if starting => tr("Starting…"),
-                _ => tr("Play in game"),
+            .icon(match blocked {
+                true => IconName::Puzzle,
+                false => IconName::Play,
+            })
+            .label(match (work, needs) {
+                (Some(Work::Downloading), _) => tr("Downloading…").to_owned(),
+                (_, Some(needs)) => needs,
+                _ if starting => tr("Starting…").to_owned(),
+                _ => tr("Play in game").to_owned(),
             })
             .loading(work == Some(Work::Downloading) || starting)
-            .disabled(work.is_some() || starting)
+            .disabled(work.is_some() || starting || blocked)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.play_level(&target, window, cx);
@@ -577,6 +586,7 @@ impl Shell {
                     )
                     .child(self.level_byline(&entry, 18., p))
                     .child(self.level_tags(&entry, p))
+                    .children(self.level_addon_chips(&self.level_chips(e), p))
                     .child(div().flex_1())
                     .child(
                         h_flex()
