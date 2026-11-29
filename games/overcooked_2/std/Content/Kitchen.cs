@@ -213,15 +213,16 @@ namespace Swofty.Overcooked2.Content
         }
 
         /// <summary>
-        /// Plays one of the game's own sounds by name (<see cref="Sounds"/>), such as "ShutterOpen" or "Chew". False when
-        /// the game has no recording for it. Sounds play on this machine: play them from the same event everywhere.
+        /// Plays one of the game's own sounds by name, such as "ShutterOpen" or "Chew". False when this kitchen has no
+        /// recording for it (<see cref="Sounds"/> lists the ones it has); a name the game doesn't know throws. Sounds play
+        /// on this machine: play them from the same event everywhere.
         /// </summary>
         public static bool PlaySound(string name)
         {
             return Need().PlaySound(name);
         }
 
-        /// <summary>The names <see cref="PlaySound"/> takes, empty outside the game.</summary>
+        /// <summary>The sounds this kitchen has recordings for, the names <see cref="PlaySound"/> plays; empty outside a kitchen.</summary>
         public static IList<string> Sounds
         {
             get { return new ReadOnlyCollection<string>(Backend == null ? new List<string>() : Backend.Sounds()); }

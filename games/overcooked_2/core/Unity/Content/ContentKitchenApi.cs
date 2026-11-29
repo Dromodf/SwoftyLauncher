@@ -450,9 +450,28 @@ namespace Swofty.Overcooked2.Core
             Type tags = R.Need("GameOneShotAudioTag");
             if (string.IsNullOrEmpty(name) || !Enum.IsDefined(tags, name))
             {
-                throw new ArgumentException("the game has no sound " + name + "; Kitchen.Sounds lists them");
+                throw new ArgumentException("the game has no sound " + name + "; Kitchen.Sounds lists the ones this kitchen has");
             }
-            Type manager = R.Need("AudioManager");
+            if (!LoadSounds() || !sounds.Contains(name) || trigger == null)
+            {
+                if (missing.Add(name))
+                {
+                    ContentRuntime.Log.Warn("content: the game has no recording for the sound " + name + " in this kitchen");
+                }
+                return false;
+            }
+            trigger.Invoke(audio, new object[] { Enum.Parse(tags, name), 0 });
+            return true;
+        }
+
+        private bool LoadSounds()
+        {
+            Type manager = R.T("AudioManager");
+            Type tags = R.T("GameOneShotAudioTag");
+            if (manager == null || tags == null)
+            {
+                return false;
+            }
             if (audio == null)
             {
                 audio = UnityEngine.Object.FindObjectOfType(manager);
@@ -474,31 +493,16 @@ namespace Swofty.Overcooked2.Core
                 }
                 trigger = manager.GetMethod("TriggerAudio", new[] { tags, typeof(int) });
             }
-            if (!sounds.Contains(name) || trigger == null)
-            {
-                if (missing.Add(name))
-                {
-                    ContentRuntime.Log.Warn("content: the game has no recording for the sound " + name + " in this kitchen");
-                }
-                return false;
-            }
-            trigger.Invoke(audio, new object[] { Enum.Parse(tags, name), 0 });
             return true;
         }
 
         public List<string> Sounds()
         {
-            Type tags = R.T("GameOneShotAudioTag");
             List<string> list = new List<string>();
-            if (tags != null)
+            if (LoadSounds())
             {
-                foreach (string n in Enum.GetNames(tags))
-                {
-                    if (n != "COUNT")
-                    {
-                        list.Add(n);
-                    }
-                }
+                list.AddRange(sounds);
+                list.Sort(StringComparer.Ordinal);
             }
             return list;
         }
