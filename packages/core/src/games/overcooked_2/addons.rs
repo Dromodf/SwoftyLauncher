@@ -298,6 +298,7 @@ pub(super) fn installed(a: &Stored) -> Installed {
             .filter(|p| p.is_file()),
         dir: a.dir.clone(),
         enabled: a.enabled,
+        level_content: a.manifest.level_content,
     }
 }
 

@@ -122,6 +122,40 @@ fn the_contract_example_manifest_reads_and_lists() {
 }
 
 #[test]
+fn an_addon_with_level_content_says_so_in_the_store_listing() {
+    let t = Tree::new("level-content");
+    t.file(
+        "taco/swofty.json",
+        br#"{"id": "swofty.taco-stand", "name": "Taco Stand", "version": "1.0.0",
+             "compat": {"game": "overcooked_2"}, "level_content": true}"#,
+    );
+    t.file(
+        "plain/swofty.json",
+        br#"{"id": "swofty.plain", "name": "Plain", "version": "1.0.0", "compat": {"game": "overcooked_2"}}"#,
+    );
+    assert!(Manifest::load(&t.0.join("taco")).unwrap().level_content);
+    let plain = Manifest::load(&t.0.join("plain")).unwrap();
+    assert!(!plain.level_content);
+    assert!(
+        serde_json::to_value(&plain)
+            .unwrap()
+            .get("level_content")
+            .is_none()
+    );
+    let root = t.0.join("data");
+    let store = Store::new(&root);
+    store.install_folder(&t.0.join("taco"), None).unwrap();
+    store.install_folder(&t.0.join("plain"), None).unwrap();
+    let listing = store.listing();
+    let flags: Vec<_> = listing
+        .addons
+        .iter()
+        .map(|a| (a.manifest.id.as_str(), a.level_content))
+        .collect();
+    assert_eq!(flags, [("swofty.plain", false), ("swofty.taco-stand", true)]);
+}
+
+#[test]
 fn a_manifest_for_another_game_or_with_paths_outside_its_folder_is_refused() {
     let t = Tree::new("manifest-bad");
     t.addon("f1", "a.f1", "1.0.0", "f1_25");

@@ -2,6 +2,7 @@
 //! downloaded from the levels server under `levels/downloaded/<id>/`, each a `level.json` and its
 //! `thumbnail.png`. The launcher reads only the envelope of `level.json`; the layout inside is the core's.
 
+pub mod addons;
 pub mod api;
 pub mod package;
 
@@ -22,7 +23,9 @@ pub const MINE_DIR: &str = "mine";
 pub const DOWNLOADED_DIR: &str = "downloaded";
 pub const LEVEL_FILE: &str = "level.json";
 pub const THUMBNAIL_FILE: &str = "thumbnail.png";
-pub const SCHEMA: u32 = 1;
+/// The newest `level.json` schema this launcher reads: 2 lists the level's addons, 1 has none.
+pub const SCHEMA: u32 = 2;
+pub const MAX_ADDONS: usize = 16;
 pub const LEVEL_LIMIT: u64 = 512 * 1024;
 pub const THUMBNAIL_LIMIT: u64 = 2 * 1024 * 1024;
 pub const ZIP_LIMIT: u64 = 3 * 1024 * 1024;
@@ -94,6 +97,9 @@ pub struct Envelope {
     pub time_limit: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub core: Option<String>,
+    /// The addons the level needs loaded, by id and the version the editor had at save.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addons: Vec<addons::LevelAddon>,
 }
 
 /// A level id: 12 lowercase hex characters, made by the editor at the first save.
@@ -112,13 +118,13 @@ impl Envelope {
     /// The checks every level passes before the launcher lists, plays or uploads it.
     pub fn check(&self) -> Result<()> {
         let game = swofty_addon::game::OVERCOOKED_2.id;
-        if self.schema != SCHEMA {
+        if !(1..=SCHEMA).contains(&self.schema) {
             return Err(refused(match self.schema > SCHEMA {
                 true => format!(
                     "level.json is schema {}, newer than this launcher reads; update the launcher",
                     self.schema
                 ),
-                false => format!("level.json is schema {}, not {SCHEMA}", self.schema),
+                false => format!("level.json is schema {}, not 1 to {SCHEMA}", self.schema),
             }));
         }
         if self.game != game {
@@ -149,6 +155,7 @@ impl Envelope {
                 self.id
             )));
         }
+        addons::check(&self.id, &self.addons).map_err(refused)?;
         if let Some(core) = &self.core
             && semver::VersionReq::parse(core).is_err()
         {

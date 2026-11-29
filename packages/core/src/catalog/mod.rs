@@ -81,6 +81,9 @@ pub struct Addon {
     pub downloads_30d: u64,
     #[serde(default)]
     pub stars: u64,
+    /// An Overcooked 2 addon whose content custom levels use.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub level_content: bool,
     #[serde(default)]
     pub trend: Option<Trend>,
     #[serde(default)]
@@ -1131,6 +1134,7 @@ mod tests {
             downloads: 0,
             downloads_30d: 0,
             stars: 0,
+            level_content: false,
             trend: None,
             created_at: String::new(),
             updated_at: String::new(),

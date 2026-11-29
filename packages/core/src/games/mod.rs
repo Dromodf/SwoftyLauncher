@@ -94,6 +94,8 @@ pub struct Installed {
     pub enabled: bool,
     /// The addon's `icon` file, when it names one that is there.
     pub icon: Option<PathBuf>,
+    /// It adds content custom levels use, so a level can list it.
+    pub level_content: bool,
 }
 
 /// An installed addon folder the store can't read, with why.

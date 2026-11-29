@@ -95,7 +95,18 @@ fn an_envelope_off_the_contract_is_refused_with_why() {
     assert!(refused(&|v| v["id"] = "a1b2c3".into()).contains("is not a level id"));
     assert!(refused(&|v| v["id"] = "../../etc/xx".into()).contains("is not a level id"));
     assert!(refused(&|v| v["game"] = "f1_25".into()).contains("not overcooked_2"));
-    assert!(refused(&|v| v["schema"] = 2.into()).contains("update the launcher"));
+    assert!(refused(&|v| v["schema"] = 3.into()).contains("update the launcher"));
+    assert!(refused(&|v| v["schema"] = 0.into()).contains("not 1 to 2"));
+    let addon = |id: &str| serde_json::json!({"id": id, "version": "1.0.0"});
+    assert!(refused(&|v| v["addons"] = serde_json::json!([addon("a.b"), addon("a.b")])).contains("twice"));
+    assert!(refused(&|v| v["addons"] = serde_json::json!([addon("../x")])).contains("not an addon id"));
+    assert!(
+        refused(&|v| v["addons"] = (0..17).map(|i| addon(&format!("a{i}"))).collect()).contains("at most 16")
+    );
+    assert!(
+        refused(&|v| v["addons"] = serde_json::json!([{"id": "a", "version": "one"}]))
+            .contains("not a level")
+    );
     assert!(refused(&|v| v["name"] = " ".into()).contains("has no name"));
     assert!(refused(&|v| v["version"] = 0.into()).contains("no version"));
     assert!(refused(&|v| v["base"]["scene"] = "".into()).contains("no base kitchen"));
@@ -529,6 +540,15 @@ fn a_refusal_names_why_in_words() {
     assert!(taken.message.contains("another player"), "{taken}");
     let removed = api::refusal(403, br#"{"error":"removed","reason":"removed"}"#, None);
     assert!(removed.message.contains("an admin removed"), "{removed}");
+    let addon = api::refusal(
+        400,
+        br#"{"error":"swofty.taco-stand 9.0.0 is not published","reason":"addon","addon":"swofty.taco-stand","version":"9.0.0"}"#,
+        None,
+    );
+    assert_eq!(
+        addon.message,
+        "swofty.taco-stand 9.0.0 isn't published in the registry; a level's addons have to be published first (HTTP 400)"
+    );
 }
 
 #[test]
@@ -662,4 +682,264 @@ fn the_running_game_is_found_by_the_session_its_process_was_given() {
         child.wait().ok();
     }
     assert_eq!(found, Some(session));
+}
+
+fn stored(id: &str, version: &str, enabled: bool, dir: &Path) -> crate::games::Installed {
+    crate::games::overcooked_2::addons::installed(&crate::games::overcooked_2::addons::Stored {
+        manifest: serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": id,
+            "version": version,
+            "compat": {"game": "overcooked_2"},
+        }))
+        .unwrap(),
+        dir: dir.join(id),
+        enabled,
+    })
+}
+
+fn wants(list: &[(&str, &str)]) -> Vec<addons::LevelAddon> {
+    list.iter()
+        .map(|(id, v)| addons::LevelAddon {
+            id: (*id).into(),
+            version: v.parse().unwrap(),
+            name: String::new(),
+            available: None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_v2_level_lists_its_addons_and_a_v1_level_has_none() {
+    let mut v = level_value(ID, "Taco Night", 2);
+    v["schema"] = 2.into();
+    v["addons"] = serde_json::json!([{"id": "swofty.taco-stand", "version": "1.0.0", "name": "Taco Stand"}]);
+    let e = parse(v.to_string().as_bytes()).unwrap();
+    assert_eq!(e.addons.len(), 1);
+    assert_eq!(e.addons[0].label(), "Taco Stand");
+    assert_eq!(e.addons[0].version, semver::Version::new(1, 0, 0));
+    let back = serde_json::to_value(&e).unwrap();
+    assert_eq!(back["addons"][0]["id"], "swofty.taco-stand");
+    let v1 = parse(level_json(ID, "Pass the Plates", 1).as_bytes()).unwrap();
+    assert!(v1.addons.is_empty());
+    assert!(serde_json::to_value(&v1).unwrap().get("addons").is_none());
+    let unnamed = wants(&[("swofty.taco-stand", "1.0.0")]);
+    assert_eq!(unnamed[0].label(), "swofty.taco-stand");
+}
+
+#[test]
+fn an_installed_addon_fits_at_its_version_or_a_newer_one_of_the_same_major_and_only_when_on() {
+    let t = Tree::new("needs");
+    let want = wants(&[
+        ("a", "1.2.0"),
+        ("b", "1.0.0"),
+        ("c", "2.0.0"),
+        ("d", "1.0.0"),
+        ("e", "1.0.0"),
+    ]);
+    let installed = [
+        stored("a", "1.4.1", true, &t.0),
+        stored("b", "1.0.0", false, &t.0),
+        stored("c", "1.9.0", true, &t.0),
+        stored("e", "2.0.0", true, &t.0),
+    ];
+    let needs = addons::needs(&want, &installed);
+    let states: Vec<_> = needs.iter().map(|n| n.state.clone()).collect();
+    assert_eq!(
+        states,
+        [
+            addons::State::Ready,
+            addons::State::Off,
+            addons::State::WrongVersion("1.9.0".parse().unwrap()),
+            addons::State::NotInstalled,
+            addons::State::WrongVersion("2.0.0".parse().unwrap()),
+        ]
+    );
+    assert_eq!(needs[0].dir, Some(t.0.join("a")));
+    assert_eq!(needs[3].dir, None);
+    assert_eq!(
+        addons::missing_text(&needs),
+        [
+            "b 1.0.0 (off)",
+            "c 2.0.0 (another version installed)",
+            "d 1.0.0 (not installed)",
+            "e 1.0.0 (another version installed)"
+        ]
+    );
+    let a = &want[0];
+    assert!(a.fits(&"1.2.0".parse().unwrap()));
+    assert!(!a.fits(&"1.1.9".parse().unwrap()));
+    assert!(!a.fits(&"2.0.0".parse().unwrap()));
+}
+
+fn catalog_of(entries: serde_json::Value) -> Vec<crate::catalog::Addon> {
+    crate::catalog::parse(&serde_json::json!({ "addons": entries }).to_string()).unwrap()
+}
+
+fn entry(id: &str, versions: &[&str]) -> serde_json::Value {
+    let versions: Vec<_> = versions
+        .iter()
+        .map(|v| serde_json::json!({"version": v, "game": "overcooked_2", "size": 1, "sha256": "00", "url": "https://x/y.zip"}))
+        .collect();
+    serde_json::json!({"id": id, "name": id, "versions": versions})
+}
+
+#[test]
+fn discover_offers_a_version_that_fits_or_says_why_not() {
+    let catalog = catalog_of(serde_json::json!([
+        entry("a", &["1.0.0", "1.3.0"]),
+        entry("b", &["2.0.0"])
+    ]));
+    let launcher = semver::Version::new(1, 0, 0);
+    let want = wants(&[("a", "1.1.0"), ("b", "1.0.0"), ("z", "1.0.0")]);
+    assert_eq!(
+        addons::offer(&want[0], &catalog, &launcher),
+        addons::Offer::Fits("1.3.0".parse().unwrap())
+    );
+    let addons::Offer::No(why) = addons::offer(&want[1], &catalog, &launcher) else {
+        panic!("b 2.0.0 doesn't fit 1.0.0");
+    };
+    assert!(
+        why.contains("Discover has b 2.0.0") && why.contains("1.0.0 or a newer 1.x"),
+        "{why}"
+    );
+    let addons::Offer::No(why) = addons::offer(&want[2], &catalog, &launcher) else {
+        panic!("z isn't listed");
+    };
+    assert!(why.contains("isn't in the registry"), "{why}");
+    let mut yanked = want[0].clone();
+    yanked.available = Some(false);
+    assert_eq!(
+        addons::offer(&yanked, &catalog, &launcher),
+        addons::Offer::No("the registry no longer offers a 1.1.0".into())
+    );
+    let listed: addons::LevelAddon = serde_json::from_value(
+        serde_json::json!({"id": "a", "version": "1.1.0", "name": "A", "available": true}),
+    )
+    .unwrap();
+    assert_eq!(listed.available, Some(true));
+}
+
+#[test]
+fn an_upload_needs_every_addon_published_at_the_version_the_level_lists() {
+    let catalog = catalog_of(serde_json::json!([
+        entry("a", &["1.1.0"]),
+        entry("b", &["1.0.0"])
+    ]));
+    let older = catalog_of(serde_json::json!([entry("a", &["1.0.0", "1.1.0"])]));
+    let more = |id: &str| older.iter().find(|a| a.id == id).cloned();
+    assert!(addons::unpublished(&wants(&[("a", "1.1.0"), ("b", "1.0.0")]), &catalog, &more).is_empty());
+    assert!(addons::unpublished(&wants(&[("a", "1.0.0")]), &catalog, &more).is_empty());
+    assert_eq!(
+        addons::unpublished(
+            &wants(&[("a", "0.9.0"), ("b", "1.0.1"), ("z", "1.0.0")]),
+            &catalog,
+            &more
+        ),
+        [
+            "a 0.9.0 isn't published in the registry",
+            "b 1.0.1 isn't published in the registry",
+            "z isn't in the registry"
+        ]
+    );
+}
+
+#[test]
+fn levels_using_an_addon_count_once_and_newly_on_addons_are_the_ones_to_load() {
+    let t = Tree::new("used");
+    let mut with = level_value(ID, "Taco Night", 1);
+    with["schema"] = 2.into();
+    with["addons"] = serde_json::json!([{"id": "swofty.taco-stand", "version": "1.0.0"}]);
+    t.file("levels/mine/a1b2c3d4e5f6/level.json", with.to_string().as_bytes());
+    t.file(
+        "levels/downloaded/a1b2c3d4e5f6/level.json",
+        with.to_string().as_bytes(),
+    );
+    let mut other = with.clone();
+    other["id"] = OTHER.into();
+    t.file(
+        "levels/downloaded/0123456789ab/level.json",
+        other.to_string().as_bytes(),
+    );
+    t.level("levels/downloaded/fedcba987654", "fedcba987654", "Plain", 1);
+    let store = Store {
+        dir: t.0.join("levels"),
+    };
+    let (levels, _) = store.read();
+    assert_eq!(levels.len(), 4);
+    assert_eq!(addons::used_by(&levels, "swofty.taco-stand"), 2);
+    assert_eq!(addons::used_by(&levels, "swofty.other"), 0);
+
+    let before = addons::loaded(&[
+        stored("a", "1.0.0", true, &t.0),
+        stored("b", "1.0.0", false, &t.0),
+    ]);
+    let installed = [
+        stored("a", "1.0.1", true, &t.0),
+        stored("b", "1.0.0", true, &t.0),
+        stored("c", "1.0.0", false, &t.0),
+    ];
+    let now = addons::loaded(&installed);
+    assert_eq!(addons::added(&before, &now), [t.0.join("a"), t.0.join("b")]);
+    assert_eq!(addons::dirs_of(&installed, &["b", "z"]), [t.0.join("b")]);
+}
+
+#[test]
+fn the_addon_messages_read_and_write_as_the_contract_says() {
+    let t = Tree::new("addon-messages");
+    let session = t.0.join("sessions/s");
+    let file = inbox::send(
+        &session,
+        &Command::LoadAddons {
+            dirs: vec!["/abs/addons/swofty.taco-stand".into()],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(file).unwrap()).unwrap(),
+        serde_json::json!({"cmd": "load_addons", "dirs": ["/abs/addons/swofty.taco-stand"]})
+    );
+    t.file(
+        "sessions/s/outbox/1764370000001-0.json",
+        br#"{"event": "need_addons", "for": "lobby", "level": "a1b2c3d4e5f6", "addons": [{"id": "swofty.taco-stand", "version": "1.0.0"}]}"#,
+    );
+    t.file(
+        "sessions/s/outbox/1764370000002-0.json",
+        br#"{"event": "addons_loaded", "addons": [{"id": "swofty.taco-stand", "version": "1.0.0"}]}"#,
+    );
+    t.file(
+        "sessions/s/outbox/1764370000003-0.json",
+        br#"{"event": "addons_failed", "addons": [{"id": "x", "version": "1.0.0"}], "reason": "Load threw"}"#,
+    );
+    t.file(
+        "sessions/s/outbox/1764370000004-0.json",
+        br#"{"event": "need_addons", "level": "a1b2c3d4e5f6", "addons": []}"#,
+    );
+    let taco = inbox::AddonRef {
+        id: "swofty.taco-stand".into(),
+        version: "1.0.0".into(),
+    };
+    assert_eq!(
+        inbox::take(&session),
+        [
+            Event::NeedAddons {
+                for_: inbox::NeedFor::Lobby,
+                level: ID.into(),
+                addons: vec![taco.clone()],
+            },
+            Event::AddonsLoaded { addons: vec![taco] },
+            Event::AddonsFailed {
+                addons: vec![inbox::AddonRef {
+                    id: "x".into(),
+                    version: "1.0.0".into()
+                }],
+                reason: "Load threw".into(),
+            },
+            Event::NeedAddons {
+                for_: inbox::NeedFor::Level,
+                level: ID.into(),
+                addons: vec![],
+            },
+        ]
+    );
 }

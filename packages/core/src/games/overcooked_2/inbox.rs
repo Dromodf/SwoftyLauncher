@@ -26,6 +26,28 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dir: Option<PathBuf>,
     },
+    /// Load the installed addons in `dirs` into the running game, which registers their content.
+    LoadAddons { dirs: Vec<PathBuf> },
+}
+
+/// An addon the core names: its id and version.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct AddonRef {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub version: String,
+}
+
+/// What the core needs addons for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NeedFor {
+    /// A level the player started.
+    #[default]
+    Level,
+    /// A level the host of an online lobby started.
+    Lobby,
 }
 
 /// What the core tells the launcher.
@@ -53,6 +75,25 @@ pub enum Event {
     LevelRefused {
         #[serde(default)]
         id: String,
+        #[serde(default)]
+        reason: String,
+    },
+    /// A level needs addons the game hasn't loaded.
+    NeedAddons {
+        #[serde(default, rename = "for")]
+        for_: NeedFor,
+        #[serde(default)]
+        level: String,
+        #[serde(default)]
+        addons: Vec<AddonRef>,
+    },
+    AddonsLoaded {
+        #[serde(default)]
+        addons: Vec<AddonRef>,
+    },
+    AddonsFailed {
+        #[serde(default)]
+        addons: Vec<AddonRef>,
         #[serde(default)]
         reason: String,
     },

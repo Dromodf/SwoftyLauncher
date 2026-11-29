@@ -143,7 +143,15 @@ pub fn refusal(status: u16, body: &[u8], retry_after: Option<u64>) -> ApiError {
         }
         _ => None,
     };
+    let unpublished = match (status, text("reason"), text("addon")) {
+        (400, Some("addon"), Some(addon)) => Some(format!(
+            "{addon} {} isn't published in the registry; a level's addons have to be published first",
+            text("version").unwrap_or_default()
+        )),
+        _ => None,
+    };
     let message = match (banned, known, said) {
+        _ if let Some(why) = unpublished => format!("{why} (HTTP {status})"),
         (true, _, _) => match text("reason") {
             Some(r) => format!("your account is banned: {r}"),
             None => "your account is banned".to_owned(),

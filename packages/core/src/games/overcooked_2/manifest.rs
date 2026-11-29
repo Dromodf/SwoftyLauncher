@@ -34,6 +34,9 @@ pub struct Manifest {
     pub requires: Vec<Requirement>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<serde_json::Value>,
+    /// The addon adds content levels use: foods, stations, recipes, movement or animations.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub level_content: bool,
 }
 
 /// A path inside the addon folder: relative, and never above it.
