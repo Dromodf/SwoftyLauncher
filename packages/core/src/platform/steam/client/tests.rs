@@ -216,6 +216,37 @@ fn windows_matches_active_process_to_a_running_steam_exe() {
 }
 
 #[test]
+fn a_game_steam_started_is_named_by_running_app_id_or_its_reaper() {
+    let steam =
+        |id: u32| FakeRegistry([(STEAM_KEY, format!("    RunningAppID    REG_DWORD    {id:#x}\r\n"))].into());
+    assert_eq!(windows_running_app(&steam(3_059_520)), Some(3_059_520));
+    assert_eq!(windows_running_app(&steam(0)), None);
+    assert_eq!(windows_running_app(&FakeRegistry(BTreeMap::new())), None);
+
+    let home = Home::new("running-app");
+    assert_eq!(linux_running_app(&home.0, &[]), None);
+    let reaper =
+        "/s/ubuntu12_32/reaper SteamLaunch AppId=728880 -- /s/ubuntu12_32/steam-launch-wrapper -- /g/x";
+    assert_eq!(linux_running_app(&home.0, &[reaper.to_owned()]), Some(728_880));
+    assert_eq!(
+        linux_running_app(&home.0, &["/usr/bin/reaper AppId=1".to_owned()]),
+        None
+    );
+    let registry = |id: &str| {
+        format!(
+            "\"Registry\" {{ \"HKCU\" {{ \"Software\" {{ \"Valve\" {{ \"Steam\" {{ \"RunningAppID\" \"{id}\" }} }} }} }} }}"
+        )
+    };
+    home.write(".steam/registry.vdf", &registry("0"));
+    assert_eq!(linux_running_app(&home.0, &[]), None);
+    home.write(
+        ".var/app/com.valvesoftware.Steam/.steam/registry.vdf",
+        &registry("3059520"),
+    );
+    assert_eq!(linux_running_app(&home.0, &[]), Some(3_059_520));
+}
+
+#[test]
 fn windows_takes_a_sign_in_loginusers_records_over_active_user_0() {
     let root = Home::new("winlogin");
     let now = SystemTime::now();
