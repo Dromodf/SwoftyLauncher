@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Swofty.Maps;
 using Swofty.Overcooked2;
+using Swofty.Overcooked2.Content;
 using UnityEngine;
 using ContentApi = Swofty.Overcooked2.Content.Content;
 using Object = UnityEngine.Object;
@@ -65,8 +66,7 @@ namespace HauntedLarder
                 Object.Destroy(live.gameObject);
                 live = null;
             }
-            Kitchen.Reset();
-        }
+                    }
 
         private void OnDestroy()
         {
@@ -83,7 +83,7 @@ namespace HauntedLarder
         private void Setup()
         {
             Type spawner = G.T("PickupItemSpawner");
-            List<GameObject> stations = Kitchen.Stations();
+            List<GameObject> stations = Stage.Stations();
             if (stations.Count == 0 || spawner == null)
             {
                 return;
@@ -102,23 +102,23 @@ namespace HauntedLarder
                     continue;
                 }
                 crates.Add(s);
-                cells.Add(Kitchen.Registered(s));
+                cells.Add(Kitchen.CellOfStation(s));
                 floorY.Add(s.transform.position.y);
                 rest.Add(s.transform.rotation);
             }
-            Bounds b = Kitchen.StationBounds(stations);
+            Bounds b = Stage.StationBounds(stations);
             floor = b.min.y;
             ctx.Log.Info("haunt: " + crates.Count + " crates can move, " + skipped + " are baked into the scene; " + Describe.Cells(crates));
             PlanSwaps();
             string art = Path.Combine(ctx.Directory, "art");
-            Texture2D atlas = Assets.Png(Path.Combine(art, "atlas.png"));
-            ghostMat = Assets.Clear(atlas, new Color(1f, 1f, 1f, 0f));
-            ghost = Assets.Prop("Ghost", Assets.Obj(Path.Combine(art, "ghost.obj")), ghostMat, transform).transform;
+            Texture2D atlas = Assets.Texture(Path.Combine(art, "atlas.png"));
+            ghostMat = Glow.Clear(atlas, new Color(1f, 1f, 1f, 0f));
+            ghost = Glow.Prop("Ghost", Assets.Mesh(Path.Combine(art, "ghost.obj")), ghostMat, transform).transform;
             ghost.gameObject.SetActive(false);
-            Material wax = Assets.Lit(atlas);
-            Material glow = Assets.Clear(atlas, Color.white);
-            Mesh candle = Assets.Obj(Path.Combine(art, "candle.obj"));
-            Mesh flame = Assets.Obj(Path.Combine(art, "flame.obj"));
+            Material wax = Assets.Material(atlas);
+            Material glow = Glow.Clear(atlas, Color.white);
+            Mesh candle = Assets.Mesh(Path.Combine(art, "candle.obj"));
+            Mesh flame = Assets.Mesh(Path.Combine(art, "flame.obj"));
             Vector3 cell = Kitchen.CellSize;
             float inset = Mathf.Max(cell.x, 0.6f) * 0.6f;
             Vector3 lo = b.min + new Vector3(inset, 0f, inset);
@@ -130,17 +130,28 @@ namespace HauntedLarder
             };
             for (int i = 0; i < spots.Length; i++)
             {
-                Transform c = Assets.Prop("Candle " + i, candle, wax, transform).transform;
+                Transform c = Glow.Prop("Candle " + i, candle, wax, transform).transform;
                 c.position = new Vector3(spots[i].x, floor + 2.3f, spots[i].z);
-                Transform f = Assets.Prop("Flame", flame, glow, c).transform;
+                c.localScale = Vector3.one * 2.4f;
+                Transform f = Glow.Prop("Flame", flame, glow, c).transform;
                 f.localPosition = new Vector3(0f, 0.27f, 0f);
                 candles.Add(c);
                 flames.Add(f);
             }
-            banner = new Banner(Assets.Png(Path.Combine(art, "banner.png")));
+            banner = new Banner(Assets.Texture(Path.Combine(art, "banner.png")));
             dark = new Darkness();
-            ctx.Log.Info("haunt: ready, shaders " + Assets.Shaders() + ", " + swaps.Count / 2 + " haunts in " + Kitchen.TimeLimit + " s");
+            ctx.Log.Info("haunt: ready, shaders " + Glow.ShaderName() + ", " + Haunts() + " haunts with " + swaps.Count + " swaps in " + Kitchen.TimeLimit + " s");
             ready = true;
+        }
+
+        private int Haunts()
+        {
+            int n = 0;
+            while (First + n * Period + Warn + Dark + Fade <= Kitchen.TimeLimit - 2f)
+            {
+                n++;
+            }
+            return n;
         }
 
         private void PlanSwaps()
@@ -213,7 +224,7 @@ namespace HauntedLarder
         {
             if (!ready)
             {
-                if (Kitchen.Grid != null && Time.frameCount % 15 == 0)
+                if (Kitchen.Active && Time.frameCount % 15 == 0)
                 {
                     try
                     {
@@ -241,7 +252,7 @@ namespace HauntedLarder
             dark.Amount = DarknessAt(t);
             Ghost(t, k, local);
             Candles(t, k, local);
-            foreach (Transform chef in Kitchen.Chefs())
+            foreach (Transform chef in Stage.Chefs())
             {
                 dark.Lights.Add(new Darkness.Light(chef.position + Vector3.up * 0.6f, 2.3f));
             }
@@ -259,12 +270,12 @@ namespace HauntedLarder
                 Cell a = cells[s.A];
                 cells[s.A] = cells[s.B];
                 cells[s.B] = a;
-                Kitchen.Leave(crates[s.A]);
-                Kitchen.Leave(crates[s.B]);
+                Kitchen.TakeOffGrid(crates[s.A]);
+                Kitchen.TakeOffGrid(crates[s.B]);
                 Place(s.A, cells[s.A], 0f);
                 Place(s.B, cells[s.B], 0f);
-                Kitchen.Enter(crates[s.A], cells[s.A]);
-                Kitchen.Enter(crates[s.B], cells[s.B]);
+                Kitchen.PutOnGrid(crates[s.A]);
+                Kitchen.PutOnGrid(crates[s.B]);
                 ctx.Log.Info("haunt " + s.Haunt + ": swapped " + crates[s.A].name + " and " + crates[s.B].name + " (now " + cells[s.A] + " / " + cells[s.B] + ")");
             }
             if (committed < swaps.Count && t >= swaps[committed].Start)
@@ -273,8 +284,8 @@ namespace HauntedLarder
                 float p = (t - s.Start) / SwapLength;
                 Fly(s.A, cells[s.A], cells[s.B], p, 1f);
                 Fly(s.B, cells[s.B], cells[s.A], p, -1f);
-                Kitchen.Leave(crates[s.A]);
-                Kitchen.Leave(crates[s.B]);
+                Kitchen.TakeOffGrid(crates[s.A]);
+                Kitchen.TakeOffGrid(crates[s.B]);
             }
         }
 
@@ -308,7 +319,7 @@ namespace HauntedLarder
             ghost.gameObject.SetActive(true);
             List<Vector3> stops = new List<Vector3>();
             List<float> times = new List<float>();
-            Bounds b = Kitchen.StationBounds(crates);
+            Bounds b = Stage.StationBounds(crates);
             Rng rng = new Rng(G.Hash(levelId) ^ (k * 104729));
             bool fromLeft = rng.Next(2) == 0;
             stops.Add(new Vector3(fromLeft ? b.min.x - 3f : b.max.x + 3f, 0f, b.center.z + (rng.Value() - 0.5f) * b.size.z));

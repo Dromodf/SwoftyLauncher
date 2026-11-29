@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Swofty.Maps;
+using Swofty.Overcooked2.Content;
 using UnityEngine;
 
 namespace HauntedLarder
@@ -51,7 +52,7 @@ namespace HauntedLarder
 
         private void OnPostRender(Camera cam)
         {
-            if (Amount <= 0.005f)
+            if (Amount <= 0.005f || !Kitchen.Active)
             {
                 return;
             }

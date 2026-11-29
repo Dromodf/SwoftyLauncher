@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Swofty.Maps;
 using Swofty.Overcooked2;
+using Swofty.Overcooked2.Content;
 using UnityEngine;
 using ContentApi = Swofty.Overcooked2.Content.Content;
 using Object = UnityEngine.Object;
@@ -15,6 +16,9 @@ namespace CarouselCafe
         internal const float Period = 18f;
         internal const float Spin = 2.5f;
         internal const float Bell = 2f;
+        private const float HorseScale = 0.62f;
+        private const float HorseRing = 0.72f;
+        private const float HorseHeight = 1.25f;
 
         private static Carousel live;
 
@@ -52,8 +56,7 @@ namespace CarouselCafe
                 Object.Destroy(live.gameObject);
                 live = null;
             }
-            Kitchen.Reset();
-        }
+                    }
 
         private void OnDestroy()
         {
@@ -112,7 +115,7 @@ namespace CarouselCafe
 
         private void Setup()
         {
-            List<GameObject> stations = Kitchen.Stations();
+            List<GameObject> stations = Stage.Stations();
             if (stations.Count == 0)
             {
                 return;
@@ -121,16 +124,16 @@ namespace CarouselCafe
             Dictionary<string, GameObject> at = new Dictionary<string, GameObject>();
             foreach (GameObject s in stations)
             {
-                at[Kitchen.Registered(s).ToString()] = s;
+                at[Kitchen.CellOfStation(s).ToString()] = s;
             }
-            kitchen = Kitchen.StationBounds(stations);
+            kitchen = Stage.StationBounds(stations);
             floor = kitchen.min.y;
             Cell best = new Cell();
             float bestDist = float.MaxValue;
             int islands = 0;
             foreach (GameObject s in stations)
             {
-                Cell c = Kitchen.Registered(s);
+                Cell c = Kitchen.CellOfStation(s);
                 bool full = true;
                 for (int dz = -1; dz <= 1 && full; dz++)
                 {
@@ -172,46 +175,34 @@ namespace CarouselCafe
             }
             ctx.Log.Info("carousel: hub at " + best + " of " + islands + " islands; ring " + Describe.Cells(members));
             string art = Path.Combine(ctx.Directory, "art");
-            Texture2D atlas = Assets.Png(Path.Combine(art, "atlas.png"));
-            Material lit = Assets.Lit(atlas);
-            bulbs = Assets.Clear(atlas, Color.white);
+            Texture2D atlas = Assets.Texture(Path.Combine(art, "atlas.png"));
+            Material lit = Assets.Material(atlas);
+            bulbs = Glow.Clear(atlas, Color.white);
             GameObject centre = members[4];
             float top = floor + 1f;
             foreach (Renderer r in centre.GetComponentsInChildren<Renderer>())
             {
                 top = Mathf.Max(top, r.bounds.max.y);
             }
-            hub = Assets.Prop("Carousel Hub", Assets.Obj(Path.Combine(art, "hub.obj")), lit, transform).transform;
+            hub = Glow.Prop("Carousel Hub", Assets.Mesh(Path.Combine(art, "hub.obj")), lit, transform).transform;
             hub.position = new Vector3(pivot.x, top, pivot.z);
-            Assets.Prop("Bulbs", Assets.Obj(Path.Combine(art, "bulbs.obj")), bulbs, hub);
-            Mesh horse = Assets.Obj(Path.Combine(art, "horse.obj"));
-            Mesh horseBase = Assets.Obj(Path.Combine(art, "horse-base.obj"));
-            Vector3 cell = Kitchen.CellSize;
-            float out1 = Mathf.Max(cell.x, 1f) * 0.9f;
-            Vector3[] corners =
-            {
-                new Vector3(kitchen.min.x - out1, floor, kitchen.min.z - out1), new Vector3(kitchen.max.x + out1, floor, kitchen.min.z - out1),
-                new Vector3(kitchen.min.x - out1, floor, kitchen.max.z + out1), new Vector3(kitchen.max.x + out1, floor, kitchen.max.z + out1),
-            };
-            for (int i = 0; i < corners.Length; i++)
-            {
-                Transform b = Assets.Prop("Horse Base " + i, horseBase, lit, transform).transform;
-                b.position = corners[i];
-                Transform h = Assets.Prop("Horse " + i, horse, lit, b).transform;
-                h.localPosition = new Vector3(0f, 1.1f, 0f);
-                h.localRotation = Quaternion.Euler(0f, i * 90f + 45f, 0f);
-                horses.Add(h);
-            }
-            Mesh balloon = Assets.Obj(Path.Combine(art, "balloon.obj"));
-            Color[] tints = { Color.white, new Color(0.6f, 0.95f, 1f), new Color(1f, 0.95f, 0.55f), new Color(1f, 0.8f, 0.95f) };
+            Glow.Prop("Bulbs", Assets.Mesh(Path.Combine(art, "bulbs.obj")), bulbs, hub);
+            Mesh horse = Assets.Mesh(Path.Combine(art, "horse.obj"));
+            string[] coats = { "#ffd6ec", "#cdeeff", "#fff1b3", "#d9f7d0" };
             for (int i = 0; i < 4; i++)
             {
-                Material m = Assets.Lit(atlas);
-                m.color = tints[i];
-                balloons.Add(Assets.Prop("Balloon " + i, balloon, m, transform).transform);
+                Transform h = Glow.Prop("Horse " + i, horse, Assets.Material(atlas, coats[i]), hub).transform;
+                h.localScale = Vector3.one * HorseScale;
+                horses.Add(h);
             }
-            banner = new Banner(Assets.Png(Path.Combine(art, "banner.png")));
-            ctx.Log.Info("carousel: ready, shaders " + Assets.Shaders() + ", " + Turns(Kitchen.TimeLimit) + " turns in " + Kitchen.TimeLimit + " s");
+            Mesh balloon = Assets.Mesh(Path.Combine(art, "balloon.obj"));
+            string[] tints = { "#ff7eb6", "#5bc0ff", "#ffe066", "#b98cff" };
+            for (int i = 0; i < 4; i++)
+            {
+                balloons.Add(Glow.Prop("Balloon " + i, balloon, Assets.Material(atlas, tints[i]), transform).transform);
+            }
+            banner = new Banner(Assets.Texture(Path.Combine(art, "banner.png")));
+            ctx.Log.Info("carousel: ready, shaders " + Glow.ShaderName() + ", " + Turns(Kitchen.TimeLimit) + " turns in " + Kitchen.TimeLimit + " s");
             ready = true;
         }
 
@@ -219,7 +210,7 @@ namespace CarouselCafe
         {
             if (!ready)
             {
-                if (!failed && Kitchen.Grid != null && Time.frameCount % 15 == 0)
+                if (!failed && Kitchen.Active && Time.frameCount % 15 == 0)
                 {
                     try
                     {
@@ -252,7 +243,7 @@ namespace CarouselCafe
                     members[i].transform.rotation = q * rests[i];
                     if (turning)
                     {
-                        Kitchen.Leave(members[i]);
+                        Kitchen.TakeOffGrid(members[i]);
                     }
                 }
                 hub.rotation = q;
@@ -280,14 +271,14 @@ namespace CarouselCafe
             {
                 if (m != null)
                 {
-                    Kitchen.Leave(m);
+                    Kitchen.TakeOffGrid(m);
                 }
             }
             foreach (GameObject m in members)
             {
                 if (m != null)
                 {
-                    Kitchen.Enter(m, Kitchen.CellOf(m.transform.position));
+                    Kitchen.PutOnGrid(m);
                 }
             }
             settled = quarters;
@@ -297,7 +288,7 @@ namespace CarouselCafe
         private bool NearbyChef()
         {
             float reach = Mathf.Max(Kitchen.CellSize.x, 1f) * 2.6f;
-            foreach (Transform chef in Kitchen.Chefs())
+            foreach (Transform chef in Stage.Chefs())
             {
                 Vector3 d = chef.position - pivot;
                 d.y = 0f;
@@ -332,9 +323,10 @@ namespace CarouselCafe
             float speed = turning ? 4f : 1.5f;
             for (int i = 0; i < horses.Count; i++)
             {
-                Transform h = horses[i];
-                h.localPosition = new Vector3(0f, 1.1f + Mathf.Sin(t * speed + i * 1.6f) * 0.22f, 0f);
-                h.localRotation = Quaternion.Euler(Mathf.Sin(t * speed + i * 1.6f + 0.8f) * 8f, i * 90f + 45f, 0f);
+                float th = (i * 90f + 45f) * Mathf.Deg2Rad;
+                float bob = Mathf.Sin(t * speed + i * 1.6f);
+                horses[i].localPosition = new Vector3(Mathf.Cos(th) * HorseRing, HorseHeight + bob * 0.16f, Mathf.Sin(th) * HorseRing);
+                horses[i].localRotation = Quaternion.Euler(0f, -135f - i * 90f, Mathf.Sin(t * speed + i * 1.6f + 0.8f) * 7f);
             }
             for (int i = 0; i < balloons.Count; i++)
             {
