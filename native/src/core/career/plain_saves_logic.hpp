@@ -407,7 +407,8 @@ public:
             if (!b.bytes)
                 return why = "container " + b.name + " has no bytes", 0;
             if (!runtime::durable::write_file(dir / CONTAINERS / container_file(b.name), b.bytes->data(), b.bytes->size()))
-                return why = "could not write container " + b.name + runtime::os_error::suffix(runtime::os_error::last_write()), 0;
+                return why = "could not write container " + b.name + runtime::os_error::suffix(runtime::os_error::last_write()),
+                       0;
         }
         runtime::durable::sync_dir(dir / CONTAINERS);
         if (!runtime::durable::write_file(dir / MANIFEST, manifest_json(n, h, bodies)))
