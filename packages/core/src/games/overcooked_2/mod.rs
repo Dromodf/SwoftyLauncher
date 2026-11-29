@@ -73,7 +73,7 @@ impl Launch for Play {
         start_for(root, game_dir, Some(level), how, note)
     }
 
-    fn setup(&self, root: &Path, game_dir: &Path) -> Option<Setup> {
+    fn setup(&self, root: &Path, game_dir: &Path) -> Result<Option<Setup>> {
         steam::setup(root, game_dir)
     }
 
@@ -125,7 +125,7 @@ fn start_for(
     let launcher = crate::updates::release::current_version().to_string();
     let core = core_dir::require()?;
     let os = launch::Os::here();
-    match steam::route(root, game_dir, os, how)? {
+    match steam::route(root, game_dir, &core, os, how)? {
         steam::Route::Steam(install) => steam::start(
             &core,
             root,

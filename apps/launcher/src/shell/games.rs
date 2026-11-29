@@ -855,7 +855,7 @@ fn start_game(
     match set_up {
         true => launch.set_up(root, copy, note)?,
         false => {
-            if let Some(setup) = launch.setup(root, copy) {
+            if let Some(setup) = launch.setup(root, copy)? {
                 return Ok(Begun::Ask(setup));
             }
         }

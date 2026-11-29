@@ -4,10 +4,10 @@
 //! On Windows, Play asks Steam for `-applaunch 728880` with the core's settings as the game's arguments
 //! ([`launch::core_launch`]): Doorstop's `--doorstop-*`, `-logFile` and [`launch::SESSION_ARG`] naming the session
 //! file. On Linux, Steam can't give one launch an environment of its own, so Overcooked 2's Steam launch option
-//! runs the launcher's CLI around the game: `"<cli>" --game overcooked_2 run -- %command%`. Play leaves the
-//! session it wrote in [`PENDING_FILE`] and asks Steam to start the game; the CLI that Steam runs takes it, puts in
-//! what the core needs and becomes the game ([`wrap`]). Steam's own Play runs the CLI too, which then writes a
-//! session of its own, so the game Steam's library starts loads the addons that are on as well.
+//! runs the launcher's CLI around the game, through [`GUARD`]: `"<cli>" --game overcooked_2 run -- %command%`.
+//! Play leaves the session it wrote in [`PENDING_FILE`] and asks Steam to start the game; the CLI that Steam runs
+//! takes it, puts in what the core needs and becomes the game ([`wrap`]). Steam's own Play runs the CLI too, which
+//! then writes a session of its own, so the game Steam's library starts loads the addons that are on as well.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -28,10 +28,11 @@ use crate::{Error, Result};
 pub const APP_ID: u32 = 728_880;
 /// The launch Play left for Steam's launch option, in the game's data folder.
 pub const PENDING_FILE: &str = "steam-launch.json";
-/// How long a launch Play left waits for Steam to run the launch option.
-pub const PENDING_LIFE: Duration = Duration::from_secs(180);
 /// How long Play waits for the game Steam starts.
 pub const FIND_TIMEOUT: Duration = Duration::from_secs(90);
+/// How long a launch Play left waits for Steam to run the launch option: as long as Play waits, so a launch Play
+/// gave up on is never played by a later start from Steam's library.
+pub const PENDING_LIFE: Duration = FIND_TIMEOUT;
 /// What the launch option did last, in the game's data folder and in the session it played.
 pub const LOG_FILE: &str = "steam-launch.log";
 /// Why the launch option started the game without the core, in the session Play left.
@@ -53,6 +54,12 @@ pub fn steam_copy_in(game_dir: &Path, roots: &[PathBuf]) -> Option<GameInstall> 
         .filter_map(|r| steam::find_app_in(r, APP_ID))
         .find(|g| same_dir(&g.dir, game_dir))
 }
+
+/// The `sh` script Overcooked 2's launch option runs the CLI with: the CLI when it is there, else Steam's command
+/// as Steam gave it, after the `--`, so Steam's Play still starts the game once the launcher's folder has moved or
+/// gone.
+pub const GUARD: &str =
+    r#"[ -x "$0" ] && exec "$0" "$@"; while [ "$1" != -- ]; do shift; done; shift; exec "$@""#;
 
 /// The launcher's part of Overcooked 2's Steam launch option, which goes before Steam's `%command%`: the CLI, and
 /// the data folder when it isn't the default one.
@@ -77,9 +84,12 @@ impl Wrapper {
         }
     }
 
-    /// `"<cli>" [--data-dir "<data>"] --game overcooked_2 run --`.
+    /// `/bin/sh -c '<GUARD>' "<cli>" [--data-dir "<data>"] --game overcooked_2 run --`.
     pub fn prefix(&self) -> String {
-        let mut out = sh_quote(&self.cli.display().to_string());
+        let mut out = format!(
+            "/bin/sh -c '{GUARD}' {}",
+            sh_quote(&self.cli.display().to_string())
+        );
         if let Some(data) = &self.data_dir {
             out += &format!(" --data-dir {}", sh_quote(&data.display().to_string()));
         }
@@ -92,7 +102,8 @@ impl Wrapper {
     }
 
     fn is(&self, found: &WrapperAt) -> bool {
-        found.cli == self.cli.display().to_string()
+        found.guarded
+            && found.cli == self.cli.display().to_string()
             && found.data_dir.as_deref().map(PathBuf::from) == self.data_dir
     }
 }
@@ -110,7 +121,14 @@ fn sh_quote(text: &str) -> String {
     out
 }
 
-/// The words of a launch option as `sh` splits them at spaces, each with the bytes it covers.
+/// The characters `sh` ends a word at outside quotes besides spaces: `;`, `&` and `|` between commands, `<` and
+/// `>` for redirects, and the brackets of a subshell.
+fn is_operator(c: char) -> bool {
+    matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')')
+}
+
+/// The words of a launch option as `sh` splits them, each with the bytes it covers; a run of operator characters
+/// ([`is_operator`]) is a word of its own.
 fn words(text: &str) -> Vec<(String, Range<usize>)> {
     let mut out = Vec::new();
     let mut chars = text.char_indices().peekable();
@@ -121,8 +139,17 @@ fn words(text: &str) -> Vec<(String, Range<usize>)> {
         }
         let mut word = String::new();
         let mut end = start;
+        if is_operator(c) {
+            while let Some(&(at, c)) = chars.peek().filter(|(_, c)| is_operator(*c)) {
+                chars.next();
+                end = at + c.len_utf8();
+                word.push(c);
+            }
+            out.push((word, start..end));
+            continue;
+        }
         while let Some(&(at, c)) = chars.peek() {
-            if c.is_whitespace() {
+            if c.is_whitespace() || is_operator(c) {
                 break;
             }
             chars.next();
@@ -168,16 +195,19 @@ fn words(text: &str) -> Vec<(String, Range<usize>)> {
     out
 }
 
-/// A launcher wrapper in a launch option: its bytes up to the `%command%` it runs, its CLI and data folder.
+/// A launcher wrapper in a launch option: its bytes up to the `%command%` it runs, its CLI and data folder, and
+/// whether it runs the CLI through [`GUARD`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WrapperAt {
     pub span: Range<usize>,
     pub cli: String,
     pub data_dir: Option<String>,
+    pub guarded: bool,
 }
 
 /// The first launcher wrapper for Overcooked 2 in `options`: a `swofty` program, its `--data-dir`, `--game
-/// overcooked_2 run --` and `%command%`.
+/// overcooked_2 run --` and `%command%` as a word of its own, with the `sh -c '<script>'` before the program when
+/// there is one.
 pub fn find_wrapper(options: &str) -> Option<WrapperAt> {
     let w = words(options);
     let id = super::DEF.info.id;
@@ -210,26 +240,54 @@ pub fn find_wrapper(options: &str) -> Option<WrapperAt> {
             }
         }
         if game && word(j) == Some("run") && word(j + 1) == Some("--") && word(j + 2) == Some(COMMAND) {
+            let shell = i.checked_sub(3).filter(|&s| {
+                matches!(word(s), Some("sh" | "/bin/sh" | "/usr/bin/sh")) && word(s + 1) == Some("-c")
+            });
             return Some(WrapperAt {
-                span: span.start..w[j + 2].1.start,
+                span: shell.map_or(span.start, |s| w[s].1.start)..w[j + 2].1.start,
                 cli: program.clone(),
                 data_dir,
+                guarded: shell.is_some_and(|s| word(s + 2) == Some(GUARD)),
             });
         }
     }
     None
 }
 
-/// `options` with `wrapper` around Steam's `%command%`: what was before `%command%` stays before the wrapper and
-/// what was after it stays after, and options without a `%command%` are the game's arguments, after it. A launcher
-/// wrapper already there, for another CLI or data folder, is replaced.
-pub fn with_wrapper(options: &str, wrapper: &Wrapper) -> String {
+/// `options` with `wrapper` around Steam's `%command%`: what was before the first `%command%` word stays before
+/// the wrapper and what was after it stays after, and options without a `%command%` are the game's arguments,
+/// after it. A launcher wrapper already there, for another CLI or data folder, is replaced. None when the only
+/// `%command%` is inside a word, such as a quoted `sh -c "… %command%"`, where the wrapper can't go before it.
+pub fn with_wrapper(options: &str, wrapper: &Wrapper) -> Option<String> {
     let base = without_wrapper(options);
-    match base.find(COMMAND) {
-        Some(at) => format!("{}{} {}", &base[..at], wrapper.prefix(), &base[at..]),
-        None if base.trim().is_empty() => wrapper.text(),
-        None => format!("{} {}", wrapper.text(), base.trim()),
+    let command = words(&base).into_iter().find(|(w, _)| w == COMMAND);
+    match command {
+        Some((_, span)) => Some(format!(
+            "{}{} {}",
+            &base[..span.start],
+            wrapper.prefix(),
+            &base[span.start..]
+        )),
+        None if base.contains(COMMAND) => None,
+        None if base.trim().is_empty() => Some(wrapper.text()),
+        None => Some(format!("{} {}", wrapper.text(), base.trim())),
     }
+}
+
+/// `options` with `wrapper` in them, as [`with_wrapper`] puts it, checked: Steam must run this launcher's wrapper
+/// with them, and putting it in again must change nothing, so Play never changes them twice.
+pub fn wrapped(options: &str, wrapper: &Wrapper) -> Result<String> {
+    with_wrapper(options, wrapper)
+        .filter(|after| {
+            find_wrapper(after).is_some_and(|found| wrapper.is(&found))
+                && with_wrapper(after, wrapper).as_deref() == Some(after.as_str())
+        })
+        .ok_or_else(|| {
+            Error::Other(format!(
+                "the launcher can't put its part in Overcooked 2's Steam launch options {options:?}: it goes \
+                 just before Steam's {COMMAND}, which has to be a word of its own, outside quotes"
+            ))
+        })
 }
 
 /// `options` without any launcher wrapper for Overcooked 2; a `%command%` left on its own is no launch option.
@@ -244,18 +302,8 @@ pub fn without_wrapper(options: &str) -> String {
     }
 }
 
-/// Whether the Steam users of a Steam install run a wrapper in Overcooked 2's launch options.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OptionState {
-    /// Every user's runs this launcher's wrapper.
-    Set,
-    /// Some user's run a wrapper, but not every user's runs this launcher's: another install or data folder.
-    Other,
-    /// No user's runs one.
-    Unset,
-}
-
-/// Each Steam user of `steam_root` and their launch options for Overcooked 2, empty when they set none.
+/// Each Steam user of `steam_root` and their launch options for Overcooked 2, empty when they set none or their
+/// file doesn't read.
 pub fn launch_options(steam_root: &Path) -> Vec<(String, String)> {
     let path = steam::launch_options_path("728880");
     steam::user_configs(steam_root)
@@ -271,24 +319,92 @@ pub fn launch_options(steam_root: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-pub fn option_state(steam_root: &Path, wrapper: &Wrapper) -> OptionState {
-    state_of(&launch_options(steam_root), wrapper)
+/// What a Linux start through Steam reads of the computer: Steam's launch option runs the CLI there.
+#[derive(Debug, Clone)]
+pub struct Look<'a> {
+    /// The launcher's data folder.
+    pub root: &'a Path,
+    /// The Steam install that has the game.
+    pub steam_root: &'a Path,
+    /// The launcher's CLI, when it was found.
+    pub cli: Option<PathBuf>,
+    /// Whether the Steam is Flatpak's, whose launch options run inside its sandbox.
+    pub flatpak: bool,
+    /// Whether Steam runs this session itself (Steam Deck Game Mode), where it can't close.
+    pub steam_session: bool,
 }
 
-pub fn state_of(options: &[(String, String)], wrapper: &Wrapper) -> OptionState {
-    let found: Vec<Option<WrapperAt>> = options.iter().map(|(_, o)| find_wrapper(o)).collect();
-    if !found.is_empty() && found.iter().all(|f| f.as_ref().is_some_and(|f| wrapper.is(f))) {
-        OptionState::Set
-    } else if found.iter().any(Option::is_some) {
-        OptionState::Other
-    } else {
-        OptionState::Unset
+impl<'a> Look<'a> {
+    pub fn here(root: &'a Path, install: &'a GameInstall) -> Self {
+        let flatpak = std::env::var_os("HOME").is_some_and(|home| {
+            install
+                .steam_root
+                .starts_with(Path::new(&home).join(".var/app").join(client::FLATPAK_APP))
+        }) || matches!(
+            client::starter(&[&install.steam_root]),
+            Some(client::Starter::Flatpak(_))
+        );
+        Self {
+            root,
+            steam_root: &install.steam_root,
+            cli: crate::platform::cli::find(root),
+            flatpak,
+            steam_session: client::steam_session(),
+        }
+    }
+}
+
+/// Whether Steam's launch option can start Overcooked 2 with the core, on Linux.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Linux {
+    /// Every Steam user's launch option runs this launcher's wrapper.
+    Ready,
+    /// The wrapper can go in every user's launch option; Steam closes for it while it runs.
+    Needs(Wrapper),
+    /// Play starts the game itself, for this reason.
+    Cannot(String),
+}
+
+/// What [`Linux`] state `look` finds. Every user's options are put together with the wrapper first and checked,
+/// so a file that doesn't read or options the wrapper can't go in make Play start the game itself instead of
+/// asking to close Steam for a change that would fail.
+pub fn linux(look: &Look<'_>) -> Linux {
+    if look.flatpak {
+        return Linux::Cannot(
+            "Overcooked 2's Steam is Flatpak's, whose launch options run inside its sandbox, where the launcher's \
+             program isn't"
+                .into(),
+        );
+    }
+    if steam::user_configs(look.steam_root).is_empty() {
+        return Linux::Cannot("Steam has no signed-in user to set Overcooked 2's launch option for".into());
+    }
+    let Some(cli) = &look.cli else {
+        return Linux::Cannot(format!(
+            "the launcher's {} program, which Steam's launch option runs, wasn't found",
+            crate::platform::cli::CLI
+        ));
+    };
+    let wrapper = Wrapper::new(cli, look.root);
+    match steam::plan_launch_options(look.steam_root, APP_ID, |o| wrapped(o, &wrapper)) {
+        Err(e) => Linux::Cannot(e.to_string()),
+        Ok(plan) => match plan.iter().find(|c| c.before != c.after) {
+            None => Linux::Ready,
+            Some(change) if look.steam_session => Linux::Cannot(format!(
+                "Steam runs this session and can't close to set Overcooked 2's launch option; to play through \
+                 Steam, set its launch options in Steam to: {}",
+                change.after
+            )),
+            Some(_) => Linux::Needs(wrapper),
+        },
     }
 }
 
 /// The Steam client, as changing a launch option needs it: Steam is closed while its config files change.
 pub trait Client {
     fn running(&mut self) -> bool;
+    /// Why Steam mustn't close now, when it mustn't: a game it started is running, or it runs the session.
+    fn busy(&mut self) -> Option<String>;
     fn shut_down(&mut self) -> Result<()>;
     /// Starts Steam and waits until it is signed in.
     fn start(&mut self, note: Note<'_>) -> Result<()>;
@@ -302,9 +418,37 @@ pub struct HereClient {
 /// How long Steam gets to close when asked.
 pub const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(60);
 
+fn already_running(pid: u32) -> Error {
+    Error::Other(format!(
+        "Overcooked 2 is already running (pid {pid}); close it and press Play again"
+    ))
+}
+
 impl Client for HereClient {
     fn running(&mut self) -> bool {
         client::status().state != client::State::Stopped
+    }
+
+    fn busy(&mut self) -> Option<String> {
+        let close = |what: String| {
+            format!(
+                "Steam has to close to change Overcooked 2's launch option, and {what}: close it and try again"
+            )
+        };
+        if client::steam_session() {
+            return Some(
+                "Steam runs this session (Steam Deck Game Mode) and can't close to change Overcooked 2's launch \
+                 option; change it in Steam instead"
+                    .into(),
+            );
+        }
+        if let Some((pid, _)) = running_here().first() {
+            return Some(close(format!("Overcooked 2 is running (pid {pid})")));
+        }
+        if crate::platform::process::game_running() {
+            return Some(close("F1 25 is running".into()));
+        }
+        client::running_app().map(|app| close(format!("a game Steam started is running (app {app})")))
     }
 
     fn shut_down(&mut self) -> Result<()> {
@@ -329,20 +473,26 @@ impl Client for HereClient {
     }
 }
 
-/// Sets every Steam user's launch options for Overcooked 2 to what `change` makes of them: Steam is closed first
-/// when it runs and started again after, signed in, even when the change failed. Nothing happens when no user's
+/// Sets every Steam user's launch options for Overcooked 2 to what `change` makes of them. Every user's new
+/// options are put together and checked before anything else, so a file that doesn't read or options `change`
+/// refuses leave Steam as it was; so does a Steam that is [`Client::busy`]. A running Steam is closed for the
+/// change and started again after, signed in, even when the change failed. Nothing happens when no user's
 /// options change.
 pub fn change_options(
     steam_root: &Path,
     client: &mut dyn Client,
     note: Note<'_>,
-    change: impl Fn(&str) -> String,
+    change: impl Fn(&str) -> Result<String>,
 ) -> Result<Vec<LaunchOptionsChange>> {
-    if launch_options(steam_root).iter().all(|(_, o)| change(o) == *o) {
-        return Ok(Vec::new());
+    let planned = steam::plan_launch_options(steam_root, APP_ID, &change)?;
+    if planned.iter().all(|c| c.before == c.after) {
+        return Ok(planned);
     }
     let running = client.running();
     if running {
+        if let Some(why) = client.busy() {
+            return Err(Error::Other(why));
+        }
         note(ClientNote::Stage("Closing Steam…"));
         note(ClientNote::Log(
             "closing Steam: it writes its settings back when it exits, so launch options only change while it is closed"
@@ -350,11 +500,12 @@ pub fn change_options(
         ));
         client.shut_down()?;
     }
-    let changed = steam::set_launch_options(steam_root, APP_ID, change);
+    let changed = steam::set_launch_options(steam_root, APP_ID, &change);
     if let Ok(changed) = &changed {
         for c in changed.iter().filter(|c| c.before != c.after) {
             note(ClientNote::Log(format!(
-                "Overcooked 2's launch options for Steam user {}: {:?} -> {:?} (the file before is {})",
+                "Overcooked 2's launch options for Steam user {}: {:?} -> {:?} (the file from before the launcher \
+                 first changed it is {})",
                 c.user,
                 c.before,
                 c.after,
@@ -376,7 +527,7 @@ pub fn set_wrapper(
     client: &mut dyn Client,
     note: Note<'_>,
 ) -> Result<Vec<LaunchOptionsChange>> {
-    change_options(steam_root, client, note, |o| with_wrapper(o, wrapper))
+    change_options(steam_root, client, note, |o| wrapped(o, wrapper))
 }
 
 /// Takes the launcher's wrapper out of every Steam user's launch options for Overcooked 2, as
@@ -386,7 +537,76 @@ pub fn remove_wrapper(
     client: &mut dyn Client,
     note: Note<'_>,
 ) -> Result<Vec<LaunchOptionsChange>> {
-    change_options(steam_root, client, note, without_wrapper)
+    change_options(steam_root, client, note, |o| Ok(without_wrapper(o)))
+}
+
+/// `options` with a launcher wrapper that runs the CLI of the install moved from `from` to `to` running the CLI
+/// there instead; the data folder stays, as the installer leaves it where it is, and any other options stay as
+/// they are.
+pub fn moved(options: &str, from: &Path, to: &Path) -> Result<String> {
+    let Some(found) = find_wrapper(options) else {
+        return Ok(options.to_owned());
+    };
+    let Ok(rel) = Path::new(&found.cli).strip_prefix(from) else {
+        return Ok(options.to_owned());
+    };
+    wrapped(
+        options,
+        &Wrapper {
+            cli: to.join(rel),
+            data_dir: found.data_dir.map(PathBuf::from),
+        },
+    )
+}
+
+/// Points Overcooked 2's Steam launch option at the install the installer moved from `from` to `to`, for every
+/// Steam install that has the game, as [`follow_move_in`] does; a line for each Steam install it had to change.
+pub fn follow_move(from: &Path, to: &Path, note: Note<'_>) -> Vec<String> {
+    steam::steam_roots()
+        .into_iter()
+        .filter(|r| steam::find_app_in(r, APP_ID).is_some())
+        .filter_map(|steam_root| {
+            let mut client = HereClient {
+                steam_root: steam_root.clone(),
+            };
+            follow_move_in(&steam_root, from, to, &mut client, note)
+        })
+        .collect()
+}
+
+/// Points the launch option of the Steam install at `steam_root` at the install moved from `from` to `to` while
+/// `client` is closed. A running Steam writes its settings back when it exits, so it is left as it is: the option
+/// still starts the game, without the core ([`GUARD`]), and the launcher's Play asks to set it again. What it did,
+/// when the option ran the moved install.
+pub fn follow_move_in(
+    steam_root: &Path,
+    from: &Path,
+    to: &Path,
+    client: &mut dyn Client,
+    note: Note<'_>,
+) -> Option<String> {
+    let needs = launch_options(steam_root)
+        .iter()
+        .any(|(_, o)| moved(o, from, to).is_ok_and(|m| m != *o));
+    if !needs {
+        return None;
+    }
+    if client.running() {
+        return Some(format!(
+            "Steam is running, so Overcooked 2's launch option still runs the launcher in {}; press Play in the \
+             launcher to set it again",
+            from.display()
+        ));
+    }
+    Some(
+        match change_options(steam_root, client, note, |o| moved(o, from, to)) {
+            Ok(_) => format!(
+                "Overcooked 2's launch option runs the launcher in {} now",
+                to.display()
+            ),
+            Err(e) => format!("Overcooked 2's launch option couldn't follow the move: {e}"),
+        },
+    )
 }
 
 /// The launch Play left for Steam's launch option to play.
@@ -660,6 +880,27 @@ fn can_applaunch(steam_root: &Path) -> bool {
     )
 }
 
+/// The first of `paths` that still has a space in its Windows short form ([`crate::platform::disk::spaceless`]):
+/// Steam splits the arguments `-applaunch` gives the game at spaces.
+pub fn spaced(paths: &[PathBuf]) -> Option<PathBuf> {
+    paths
+        .iter()
+        .find(|p| {
+            crate::platform::disk::spaceless(p)
+                .to_string_lossy()
+                .contains(' ')
+        })
+        .cloned()
+}
+
+/// The folders the game's arguments name on Windows: the core's, and the sessions folder, made when it isn't there
+/// so its short name can be read.
+fn argument_paths(core: &CoreDir, store: &Store) -> Vec<PathBuf> {
+    let sessions = store.sessions_dir();
+    std::fs::create_dir_all(&sessions).ok();
+    vec![core.target_assembly(), sessions]
+}
+
 /// How Play starts a copy.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Route {
@@ -669,8 +910,8 @@ pub enum Route {
     Direct(Option<String>),
 }
 
-/// How Play starts the copy in `game_dir` for the data folder `root` on `os`.
-pub fn route(root: &Path, game_dir: &Path, os: Os, how: How) -> Result<Route> {
+/// How Play starts the copy in `game_dir` with `core` for the data folder `root` on `os`.
+pub fn route(root: &Path, game_dir: &Path, core: &CoreDir, os: Os, how: How) -> Result<Route> {
     if how.direct {
         return Ok(Route::Direct(None));
     }
@@ -684,45 +925,62 @@ pub fn route(root: &Path, game_dir: &Path, os: Os, how: How) -> Result<Route> {
             "Steam's program wasn't found on this computer".into(),
         )));
     }
-    if os == Os::Linux {
-        if steam::user_configs(&install.steam_root).is_empty() {
-            return Ok(Route::Direct(Some(
-                "Steam has no signed-in user to set Overcooked 2's launch option for".into(),
-            )));
-        }
-        let Some(cli) = crate::platform::cli::find(root) else {
-            return Ok(Route::Direct(Some(format!(
-                "the launcher's {} program, which Steam's launch option runs, wasn't found",
-                crate::platform::cli::CLI
-            ))));
-        };
-        if option_state(&install.steam_root, &Wrapper::new(&cli, root)) != OptionState::Set {
-            return Err(Error::Other(
+    match os {
+        Os::Windows => match spaced(&argument_paths(core, &Store::new(root))) {
+            Some(path) => Ok(Route::Direct(Some(format!(
+                "{} has a space in it, and Windows keeps no short name for it without one; Steam would split \
+                 the game's arguments there",
+                path.display()
+            )))),
+            None => Ok(Route::Steam(install)),
+        },
+        Os::Linux => match linux(&Look::here(root, &install)) {
+            Linux::Ready => Ok(Route::Steam(install)),
+            Linux::Cannot(why) => Ok(Route::Direct(Some(why))),
+            Linux::Needs(_) => Err(Error::Other(
                 "Overcooked 2's Steam launch option isn't set: press Play in the launcher once to set it, run \
                  swofty --game overcooked_2 play --set-up-steam, or start the game without Steam with --direct"
                     .into(),
-            ));
-        }
+            )),
+        },
     }
-    Ok(Route::Steam(install))
 }
 
 /// The change Play needs first for the copy in `game_dir`: on Linux, Overcooked 2's Steam launch option, when a
-/// Steam copy's users don't all run this launcher's wrapper yet.
-pub fn setup(root: &Path, game_dir: &Path) -> Option<Setup> {
+/// Steam copy's users don't all run this launcher's wrapper yet and it can go in ([`Linux::Needs`]). An error
+/// instead, before anything is asked or changed, when the game is running already or Steam would have to close
+/// while it mustn't ([`Client::busy`]).
+pub fn setup(root: &Path, game_dir: &Path) -> Result<Option<Setup>> {
     if Os::here() != Os::Linux {
-        return None;
+        return Ok(None);
     }
-    let install = steam_copy(game_dir)?;
-    if !can_applaunch(&install.steam_root) || steam::user_configs(&install.steam_root).is_empty() {
-        return None;
+    let Some(install) = steam_copy(game_dir).filter(|i| can_applaunch(&i.steam_root)) else {
+        return Ok(None);
+    };
+    let mut client = HereClient {
+        steam_root: install.steam_root.clone(),
+    };
+    setup_with(&Look::here(root, &install), &mut client, &running_here())
+}
+
+/// [`setup`] for what `look` finds, with `client` the Steam that would close for it and `running` the Overcooked
+/// 2 games running now.
+pub fn setup_with(
+    look: &Look<'_>,
+    client: &mut dyn Client,
+    running: &[(u32, &'static str)],
+) -> Result<Option<Setup>> {
+    if !matches!(linux(look), Linux::Needs(_)) {
+        return Ok(None);
     }
-    let cli = crate::platform::cli::find(root)?;
-    (option_state(&install.steam_root, &Wrapper::new(&cli, root)) != OptionState::Set).then(|| {
-        Setup::SteamLaunchOption {
-            restarts: client::status().state != client::State::Stopped,
-        }
-    })
+    if let Some((pid, _)) = running.first() {
+        return Err(already_running(*pid));
+    }
+    let restarts = client.running();
+    if let Some(why) = client.busy().filter(|_| restarts) {
+        return Err(Error::Other(why));
+    }
+    Ok(Some(Setup::SteamLaunchOption { restarts }))
 }
 
 /// Sets Overcooked 2's Steam launch option for the copy in `game_dir`, as [`setup`] asks.
@@ -733,16 +991,26 @@ pub fn set_up(root: &Path, game_dir: &Path, note: Note<'_>) -> Result<()> {
             game_dir.display()
         ))
     })?;
-    let cli = crate::platform::cli::find(root).ok_or_else(|| {
-        Error::Other(format!(
-            "the launcher's {} program wasn't found; reinstall the launcher",
-            crate::platform::cli::CLI
-        ))
-    })?;
     let mut client = HereClient {
         steam_root: install.steam_root.clone(),
     };
-    set_wrapper(&install.steam_root, &Wrapper::new(&cli, root), &mut client, note).map(|_| ())
+    set_up_with(&Look::here(root, &install), &mut client, &running_here(), note)
+}
+
+/// [`set_up`] for what `look` finds, with `client` the Steam that closes for it and `running` the Overcooked 2
+/// games running now.
+pub fn set_up_with(
+    look: &Look<'_>,
+    client: &mut dyn Client,
+    running: &[(u32, &'static str)],
+    note: Note<'_>,
+) -> Result<()> {
+    match linux(look) {
+        Linux::Ready => Ok(()),
+        Linux::Cannot(why) => Err(Error::Other(why)),
+        Linux::Needs(_) if !running.is_empty() => Err(already_running(running[0].0)),
+        Linux::Needs(wrapper) => set_wrapper(look.steam_root, &wrapper, client, note).map(|_| ()),
+    }
 }
 
 /// Overcooked 2's Steam launch option as the launcher set it for the Steam that installed the copy in
@@ -876,9 +1144,7 @@ pub fn start(
 ) -> Result<Started> {
     let store = Store::new(root);
     if let Some((pid, _)) = computer.running().first() {
-        return Err(Error::Other(format!(
-            "Overcooked 2 is already running (pid {pid}); close it and press Play again"
-        )));
+        return Err(already_running(*pid));
     }
     for line in placed::sweep_here(&store).lines() {
         note(ClientNote::Log(line));
@@ -906,6 +1172,12 @@ pub fn start(
                 *arg = crate::platform::disk::spaceless(Path::new(arg))
                     .display()
                     .to_string();
+            }
+            if let Some(arg) = launch.args.iter().find(|a| a.contains(' ')) {
+                std::fs::remove_dir_all(&dir).ok();
+                return Err(Error::Other(format!(
+                    "{arg} has a space in it that Windows keeps no short name for, and Steam would split the                      game's arguments there; start the game without Steam with --direct"
+                )));
             }
             let placed_record = placed::Record::new(game_dir, build.exe(), &launch.place)?;
             placed_record.write(&dir)?;

@@ -67,7 +67,7 @@ pub(crate) fn start(
 ) -> Result<Started> {
     let root = &invocation.store.root;
     if !how.direct
-        && let Some(Setup::SteamLaunchOption { restarts }) = launch.setup(root, dir)
+        && let Some(Setup::SteamLaunchOption { restarts }) = launch.setup(root, dir)?
     {
         if !how.set_up_steam {
             let restart = match restarts {

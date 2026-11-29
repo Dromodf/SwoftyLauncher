@@ -101,9 +101,10 @@ pub trait Launch: Sync {
     }
 
     /// The change [`Launch::start`] needs made first to start the copy in `game_dir` the way it should, when it
-    /// needs one.
-    fn setup(&self, _root: &Path, _game_dir: &Path) -> Option<Setup> {
-        None
+    /// needs one; an error when the copy can't start now, such as when it is running already, so nothing is asked
+    /// or changed first.
+    fn setup(&self, _root: &Path, _game_dir: &Path) -> crate::Result<Option<Setup>> {
+        Ok(None)
     }
 
     /// Makes the change [`Launch::setup`] names.

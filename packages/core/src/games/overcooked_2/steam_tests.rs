@@ -91,12 +91,20 @@ fn no_core() -> Result<CoreDir> {
     Err(Error::Other("no core here".into()))
 }
 
+fn guarded(rest: &str) -> String {
+    format!("/bin/sh -c '{GUARD}' {rest}")
+}
+
+fn with(options: &str, w: &Wrapper) -> String {
+    with_wrapper(options, w).unwrap()
+}
+
 #[test]
 #[cfg(unix)]
 fn the_wrapper_quotes_the_cli_for_sh_and_names_the_data_folder_only_when_it_isn_t_the_default() {
     assert_eq!(
         wrapper().text(),
-        "\"/opt/Swofty Launcher/bin/swofty\" --game overcooked_2 run -- %command%"
+        guarded("\"/opt/Swofty Launcher/bin/swofty\" --game overcooked_2 run -- %command%")
     );
     let default = Wrapper::with_default(
         Path::new("/opt/swofty"),
@@ -111,41 +119,76 @@ fn the_wrapper_quotes_the_cli_for_sh_and_names_the_data_folder_only_when_it_isn_
     );
     assert_eq!(
         other.text(),
-        "\"/opt/swofty\" --data-dir \"/d/my \\$data\" --game overcooked_2 run -- %command%"
+        guarded("\"/opt/swofty\" --data-dir \"/d/my \\$data\" --game overcooked_2 run -- %command%")
     );
     let found = find_wrapper(&other.text()).unwrap();
     assert_eq!(found.cli, "/opt/swofty");
     assert_eq!(found.data_dir.as_deref(), Some("/d/my $data"));
+    assert!(found.guarded);
+    assert_eq!(found.span, 0..other.text().len() - "%command%".len());
 }
 
 #[test]
 fn the_wrapper_goes_around_steam_s_command_and_keeps_what_the_player_had() {
     let w = wrapper();
     let prefix = w.prefix();
-    assert_eq!(with_wrapper("", &w), w.text());
-    assert_eq!(with_wrapper("  ", &w), w.text());
-    assert_eq!(with_wrapper("%command%", &w), format!("{prefix} %command%"));
+    assert_eq!(with("", &w), w.text());
+    assert_eq!(with("  ", &w), w.text());
+    assert_eq!(with("%command%", &w), format!("{prefix} %command%"));
     assert_eq!(
-        with_wrapper("PROTON_LOG=1 gamemoderun %command% -screen-fullscreen 0", &w),
+        with("PROTON_LOG=1 gamemoderun %command% -screen-fullscreen 0", &w),
         format!("PROTON_LOG=1 gamemoderun {prefix} %command% -screen-fullscreen 0")
     );
     assert_eq!(
-        with_wrapper("-screen-fullscreen 0", &w),
+        with("-screen-fullscreen 0", &w),
         format!("{prefix} %command% -screen-fullscreen 0")
     );
-    let set = with_wrapper("mangohud %command% -x", &w);
-    assert_eq!(with_wrapper(&set, &w), set);
+    let set = with("mangohud %command% -x", &w);
+    assert_eq!(with(&set, &w), set);
     let moved = Wrapper {
         cli: PathBuf::from("/new/swofty"),
         data_dir: None,
     };
     assert_eq!(
-        with_wrapper(&set, &moved),
-        "mangohud \"/new/swofty\" --game overcooked_2 run -- %command% -x"
+        with(&set, &moved),
+        format!(
+            "mangohud {} %command% -x",
+            guarded("\"/new/swofty\" --game overcooked_2 run --")
+        )
     );
     assert_eq!(without_wrapper(&set), "mangohud %command% -x");
     assert_eq!(without_wrapper(&w.text()), "");
     assert_eq!(without_wrapper("gamemoderun %command%"), "gamemoderun %command%");
+    let unguarded = "\"/opt/Swofty Launcher/bin/swofty\" --game overcooked_2 run -- %command% -x";
+    assert_eq!(with(unguarded, &w), format!("{prefix} %command% -x"));
+}
+
+#[test]
+fn the_wrapper_goes_before_a_command_that_ends_at_an_operator_and_is_put_in_once() {
+    let w = wrapper();
+    let prefix = w.prefix();
+    for (options, want) in [
+        ("%command%; echo done", format!("{prefix} %command%; echo done")),
+        ("%command%>log 2>&1", format!("{prefix} %command%>log 2>&1")),
+        (
+            "x %command%; y %command%",
+            format!("x {prefix} %command%; y %command%"),
+        ),
+        ("(%command%)&&true", format!("({prefix} %command%)&&true")),
+        ("a|%command%|b", format!("a|{prefix} %command%|b")),
+    ] {
+        let after = wrapped(options, &w).unwrap();
+        assert_eq!(after, want, "{options}");
+        assert_eq!(
+            wrapped(&after, &w).unwrap(),
+            after,
+            "{options} takes the wrapper once"
+        );
+        assert_eq!(without_wrapper(&after), options, "{options}");
+    }
+    let e = wrapped("sh -c \"exec %command%\"", &w).unwrap_err();
+    assert!(e.to_string().contains("can't put its part in"), "{e}");
+    assert_eq!(with_wrapper("sh -c 'exec %command%'", &w), None);
 }
 
 #[test]
@@ -153,37 +196,128 @@ fn only_a_swofty_cli_running_overcooked_2_around_command_is_a_wrapper() {
     assert!(find_wrapper("/opt/swofty --game=overcooked_2 run -- %command%").is_some());
     assert!(find_wrapper("'/opt/a b/swofty' --data-dir=/x --game overcooked_2 run -- %command%").is_some());
     assert!(find_wrapper("C:\\\\swofty.exe --game overcooked_2 run -- %command%").is_some());
+    assert!(find_wrapper("/opt/swofty --game overcooked_2 run -- %command%>log").is_some());
     assert!(find_wrapper("/opt/swofty run -- %command%").is_none());
     assert!(find_wrapper("/opt/swofty --game f1_25 run -- %command%").is_none());
     assert!(find_wrapper("/opt/swofty --game overcooked_2 play -- %command%").is_none());
     assert!(find_wrapper("/opt/notswofty --game overcooked_2 run -- %command%").is_none());
     assert!(find_wrapper("/opt/swofty --game overcooked_2 run -- -x").is_none());
+    let other_script =
+        find_wrapper("sh -c 'exec \"$0\" \"$@\"' /opt/swofty --game overcooked_2 run -- %command%").unwrap();
+    assert!(!other_script.guarded);
+    assert_eq!(other_script.span.start, 0);
 }
 
 #[test]
-fn the_option_is_set_only_when_every_user_runs_this_launcher_s_wrapper() {
-    let w = wrapper();
-    let other = Wrapper {
-        cli: PathBuf::from("/elsewhere/swofty"),
+#[cfg(unix)]
+fn the_launch_option_runs_the_cli_when_it_is_there_and_steam_s_command_as_it_was_when_it_isn_t() {
+    let t = Tree::new("guard");
+    let out = t.0.join("out.txt");
+    let script = |name: &str, tag: &str| {
+        let path = t.file(
+            name,
+            format!("#!/bin/sh\necho {tag} \"$@\" > '{}'\n", out.display()).as_bytes(),
+        );
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+        std::fs::set_permissions(&path, perms).unwrap();
+        path
+    };
+    let game = script("game dir/game.sh", "game");
+    let cli = script("bin/swofty", "cli");
+    let w = Wrapper {
+        cli: cli.clone(),
         data_dir: None,
     };
-    let users = |a: &str, b: &str| vec![("1".to_owned(), a.to_owned()), ("2".to_owned(), b.to_owned())];
+    let options = w
+        .text()
+        .replace("%command%", &format!("'{}' -- 'a b' --", game.display()));
+    let run = || {
+        let status = std::process::Command::new("/bin/sh")
+            .args(["-c", &options])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        std::fs::read_to_string(&out).unwrap()
+    };
     assert_eq!(
-        state_of(&users(&w.text(), &with_wrapper("-x", &w)), &w),
-        OptionState::Set
+        run(),
+        format!("cli --game overcooked_2 run -- {} -- a b --\n", game.display())
     );
-    assert_eq!(state_of(&users(&w.text(), ""), &w), OptionState::Other);
-    assert_eq!(
-        state_of(&users(&other.text(), &other.text()), &w),
-        OptionState::Other
+    std::fs::remove_file(&cli).unwrap();
+    assert_eq!(run(), "game -- a b --\n");
+}
+
+fn look<'a>(t: &'a Tree, steam: &'a Path) -> Look<'a> {
+    Look {
+        root: t.0.as_path(),
+        steam_root: steam,
+        cli: Some(PathBuf::from("/opt/Swofty Launcher/bin/swofty")),
+        flatpak: false,
+        steam_session: false,
+    }
+}
+
+#[test]
+fn steam_starts_the_game_once_every_user_runs_this_launcher_s_wrapper_and_it_can_go_in() {
+    let t = Tree::new("linux");
+    let steam = t.0.join("steam");
+    let here = look(&t, &steam);
+    let w = Wrapper::new(here.cli.as_deref().unwrap(), here.root);
+    assert!(matches!(linux(&here), Linux::Cannot(why) if why.contains("no signed-in user")));
+    t.user("1", &config(Some(&w.text())));
+    assert_eq!(linux(&here), Linux::Ready);
+    t.user("2", &config(Some("-x")));
+    assert_eq!(linux(&here), Linux::Needs(w.clone()));
+    t.user("2", &config(Some(&with("-x", &w))));
+    assert_eq!(linux(&here), Linux::Ready);
+    let elsewhere = Look {
+        cli: Some(PathBuf::from("/elsewhere/swofty")),
+        ..here.clone()
+    };
+    assert!(matches!(linux(&elsewhere), Linux::Needs(_)));
+    assert!(matches!(
+        linux(&Look { cli: None, ..here.clone() }),
+        Linux::Cannot(why) if why.contains("program, which Steam's launch option runs, wasn't found")
+    ));
+
+    t.user("2", &config(Some("sh -c \"exec %command%\"")));
+    assert!(matches!(linux(&here), Linux::Cannot(why) if why.contains("can't put its part in")));
+    t.user("2", "\u{feff}\"UserLocalConfigStore\"\n{\n\t\"Software\"\n");
+    assert!(
+        matches!(linux(&here), Linux::Cannot(why) if why.contains("doesn't read as a Steam config file"))
     );
-    assert_eq!(state_of(&users("", "-x"), &w), OptionState::Unset);
-    assert_eq!(state_of(&[], &w), OptionState::Unset);
+    t.user("2", &format!("\u{feff}{}", config(None)));
+    assert!(
+        matches!(linux(&here), Linux::Needs(_)),
+        "a byte order mark is read past"
+    );
+
+    let flatpak = Look {
+        flatpak: true,
+        ..here.clone()
+    };
+    assert!(matches!(linux(&flatpak), Linux::Cannot(why) if why.contains("Flatpak")));
+    let mut steam_up = FakeSteam {
+        running: true,
+        ..FakeSteam::default()
+    };
+    assert_eq!(setup_with(&flatpak, &mut steam_up, &[]).unwrap(), None);
+    let e = set_up_with(&flatpak, &mut steam_up, &[], &mut |_| {}).unwrap_err();
+    assert!(e.to_string().contains("Flatpak"), "{e}");
+    assert!(steam_up.calls.is_empty());
+
+    let deck = Look {
+        steam_session: true,
+        ..here.clone()
+    };
+    assert!(matches!(linux(&deck), Linux::Cannot(why) if why.contains(&w.text())));
 }
 
 #[derive(Default)]
 struct FakeSteam {
     running: bool,
+    busy: Option<String>,
     calls: Vec<&'static str>,
     refuses_to_close: bool,
 }
@@ -191,6 +325,10 @@ struct FakeSteam {
 impl Client for FakeSteam {
     fn running(&mut self) -> bool {
         self.running
+    }
+
+    fn busy(&mut self) -> Option<String> {
+        self.busy.clone()
     }
 
     fn shut_down(&mut self) -> Result<()> {
@@ -242,9 +380,8 @@ fn setting_the_wrapper_closes_steam_writes_every_user_and_starts_steam_again() {
             ("222".to_owned(), wrapper().text()),
         ]
     );
-    assert_eq!(option_state(&steam, &wrapper()), OptionState::Set);
     let backup = two.with_file_name(crate::platform::steam::LOCALCONFIG_BACKUP);
-    assert_eq!(std::fs::read_to_string(backup).unwrap(), before_two);
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), before_two);
     assert!(
         std::fs::read_to_string(&one)
             .unwrap()
@@ -269,6 +406,11 @@ fn setting_the_wrapper_closes_steam_writes_every_user_and_starts_steam_again() {
             ("222".to_owned(), String::new()),
         ]
     );
+    assert_eq!(
+        std::fs::read_to_string(&backup).unwrap(),
+        before_two,
+        "the file from before the launcher's first change stays the backup"
+    );
 }
 
 #[test]
@@ -288,20 +430,136 @@ fn a_steam_that_won_t_close_is_left_as_it_was() {
 }
 
 #[test]
-fn a_broken_config_still_gets_steam_started_again() {
-    let t = Tree::new("broken");
+fn steam_isn_t_closed_while_a_game_runs_and_nothing_is_written() {
+    let t = Tree::new("busy");
     let steam = t.0.join("steam");
-    t.user("111", "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n");
+    let file = t.user("111", &config(None));
+    let before = std::fs::read_to_string(&file).unwrap();
+    let busy = "Steam has to close to change Overcooked 2's launch option, and F1 25 is running: close it and try again";
     let mut client = FakeSteam {
         running: true,
+        busy: Some(busy.into()),
         ..FakeSteam::default()
     };
     let e = set_wrapper(&steam, &wrapper(), &mut client, &mut |_| {}).unwrap_err();
+    assert_eq!(e.to_string(), busy);
+    let e = remove_wrapper(&steam, &mut client, &mut |_| {});
     assert!(
-        e.to_string().contains("doesn't read as a Steam config file"),
-        "{e}"
+        e.unwrap().iter().all(|c| c.before == c.after),
+        "nothing to take out"
     );
-    assert_eq!(client.calls, ["shut_down", "start"]);
+    assert!(client.calls.is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    let here = Look {
+        cli: Some(wrapper().cli),
+        ..look(&t, &steam)
+    };
+    let e = setup_with(&here, &mut client, &[]).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        busy,
+        "Play says so before asking to set the option"
+    );
+
+    let mut closed = FakeSteam {
+        busy: Some(busy.into()),
+        ..FakeSteam::default()
+    };
+    assert_eq!(
+        setup_with(&here, &mut closed, &[]).unwrap(),
+        Some(crate::games::Setup::SteamLaunchOption { restarts: false }),
+        "a closed Steam doesn't have to close"
+    );
+    let game = [(31, LINUX_EXE)];
+    let e = setup_with(&here, &mut closed, &game).unwrap_err();
+    assert!(e.to_string().contains("already running (pid 31)"), "{e}");
+    let e = set_up_with(&here, &mut closed, &game, &mut |_| {}).unwrap_err();
+    assert!(e.to_string().contains("already running (pid 31)"), "{e}");
+    assert!(closed.calls.is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+}
+
+#[test]
+fn a_config_that_doesn_t_read_or_options_the_wrapper_can_t_go_in_leave_steam_running() {
+    let t = Tree::new("broken");
+    let steam = t.0.join("steam");
+    let fine = t.user("111", &config(None));
+    let fine_before = std::fs::read_to_string(&fine).unwrap();
+    for (text, why) in [
+        (
+            "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n".to_owned(),
+            "doesn't read as a Steam config file",
+        ),
+        (config(Some("sh -c \"exec %command%\"")), "can't put its part in"),
+    ] {
+        let broken = t.user("222", &text);
+        let mut client = FakeSteam {
+            running: true,
+            ..FakeSteam::default()
+        };
+        let e = set_wrapper(&steam, &wrapper(), &mut client, &mut |_| {}).unwrap_err();
+        assert!(e.to_string().contains(why), "{e}");
+        assert!(
+            client.calls.is_empty(),
+            "Steam is never closed: {:?}",
+            client.calls
+        );
+        assert_eq!(std::fs::read_to_string(&broken).unwrap(), text);
+        assert_eq!(std::fs::read_to_string(&fine).unwrap(), fine_before);
+        assert!(
+            !fine
+                .with_file_name(crate::platform::steam::LOCALCONFIG_BACKUP)
+                .exists()
+        );
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn a_moved_install_s_wrapper_runs_the_cli_where_it_went() {
+    let from = Path::new("/old/Swofty Launcher");
+    let to = Path::new("/new/Swofty");
+    let at = |cli: &str, data: Option<&str>| Wrapper {
+        cli: PathBuf::from(cli),
+        data_dir: data.map(PathBuf::from),
+    };
+    let old = with(
+        "gamemoderun %command% -x",
+        &at("/old/Swofty Launcher/bin/swofty", None),
+    );
+    assert_eq!(
+        moved(&old, from, to).unwrap(),
+        with("gamemoderun %command% -x", &at("/new/Swofty/bin/swofty", None))
+    );
+    let portable = at("/old/Swofty Launcher/bin/swofty", Some("/old/Swofty Launcher"));
+    assert_eq!(
+        moved(&portable.text(), from, to).unwrap(),
+        at("/new/Swofty/bin/swofty", Some("/old/Swofty Launcher")).text(),
+        "the installer leaves a data folder inside the install where it was"
+    );
+    let other = at("/elsewhere/bin/swofty", None).text();
+    assert_eq!(moved(&other, from, to).unwrap(), other);
+    assert_eq!(moved("-x", from, to).unwrap(), "-x");
+
+    let t = Tree::new("follow-move");
+    let steam = t.0.join("steam");
+    t.user("1", &config(Some(&old)));
+    let mut running = FakeSteam {
+        running: true,
+        ..FakeSteam::default()
+    };
+    let said = follow_move_in(&steam, from, to, &mut running, &mut |_| {}).unwrap();
+    assert!(said.contains("Steam is running"), "{said}");
+    assert!(running.calls.is_empty(), "the installer never closes Steam");
+    assert_eq!(launch_options(&steam)[0].1, old);
+    let mut closed = FakeSteam::default();
+    follow_move_in(&steam, from, to, &mut closed, &mut |_| {}).unwrap();
+    assert_eq!(
+        launch_options(&steam)[0].1,
+        with("gamemoderun %command% -x", &at("/new/Swofty/bin/swofty", None))
+    );
+    assert_eq!(follow_move_in(&steam, from, to, &mut closed, &mut |_| {}), None);
+    assert!(closed.calls.is_empty());
 }
 
 #[test]
@@ -318,8 +576,9 @@ fn a_launch_play_left_is_taken_once_and_only_while_it_is_fresh() {
     assert_eq!(Pending::take(&store, 1_010), None);
     pending.write(&store).unwrap();
     assert_eq!(
-        Pending::take(&store, 1_000 + PENDING_LIFE.as_secs() as i64 + 1),
-        None
+        Pending::take(&store, 1_000 + FIND_TIMEOUT.as_secs() as i64 + 1),
+        None,
+        "a launch older than Play waits is one Play gave up on"
     );
     assert!(!Pending::path(&store).exists());
     pending.write(&store).unwrap();
@@ -753,5 +1012,50 @@ fn a_running_game_or_a_launch_option_that_failed_stops_play() {
         e.to_string()
             .contains("launch option started Overcooked 2 without Swofty Core: no core here"),
         "{e}"
+    );
+}
+
+#[test]
+fn a_path_left_with_a_space_keeps_steam_from_being_asked() {
+    assert_eq!(
+        spaced(&[PathBuf::from("/no/space"), PathBuf::from("/no/space/x.dll")]),
+        None
+    );
+    let spacey = PathBuf::from("/not/there/a b/core.dll");
+    assert_eq!(
+        spaced(&[PathBuf::from("/no/space"), spacey.clone()]),
+        Some(spacey)
+    );
+}
+
+#[test]
+#[cfg(not(windows))]
+fn on_windows_an_argument_windows_has_no_short_name_for_stops_the_start_before_steam_is_asked() {
+    let t = Tree::new("start-spaced");
+    let core = t.core();
+    let spaced_core = t.0.join("dist with space");
+    std::fs::rename(&core.0, &spaced_core).unwrap();
+    let core = CoreDir(spaced_core);
+    let game = t.game(WINDOWS_EXE);
+    let mut pc = FakeComputer::new(Os::Windows, &t, &game);
+    let e = start(
+        &core,
+        &t.data(),
+        &game,
+        Os::Windows,
+        "1.10.75",
+        None,
+        &mut pc,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("dist with space"), "{e}");
+    assert!(pc.asked.is_empty());
+    assert!(!game.join("winhttp.dll").exists());
+    let sessions = Store::new(&t.data()).sessions_dir();
+    assert_eq!(
+        std::fs::read_dir(&sessions).unwrap().count(),
+        0,
+        "the session it wrote is gone"
     );
 }
