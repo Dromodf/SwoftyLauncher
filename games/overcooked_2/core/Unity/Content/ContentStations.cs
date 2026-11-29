@@ -40,14 +40,20 @@ namespace Swofty.Overcooked2.Core
             if (def.Model != null && def.Model.Obj != null)
             {
                 Texture2D tex = def.Model.Png == null ? null : ContentAssets.Texture(ContentAssets.PathOf(item, def.Model.Png));
-                Material mat = ContentAssets.Material(ContentAssets.FirstMaterial(go), tex, null);
+                Material mat = ContentAssets.Material(null, tex, null);
                 Component station = go.GetComponent(R.T("AttachStation"));
                 Transform point = station == null ? null : R.Get(station, "m_attachPoint") as Transform;
                 GameObject model = new GameObject("Swofty model");
                 model.layer = go.layer;
                 model.transform.SetParent(go.transform, false);
-                model.transform.localPosition = point != null ? go.transform.InverseTransformPoint(point.position) - new Vector3(0f, 0.02f, 0f) : new Vector3(0f, 1f, 0f);
-                model.AddComponent<MeshFilter>().sharedMesh = ContentAssets.Mesh(ContentAssets.PathOf(item, def.Model.Obj), def.Model.Scale);
+                Mesh mesh = ContentAssets.Mesh(ContentAssets.PathOf(item, def.Model.Obj), def.Model.Scale);
+                Vector3 at = point != null ? go.transform.InverseTransformPoint(point.position) : new Vector3(0f, 1f, 0f);
+                model.transform.localPosition = at - new Vector3(0f, mesh.bounds.min.y + 0.02f, 0f);
+                if (point != null)
+                {
+                    point.position += go.transform.TransformVector(new Vector3(0f, Mathf.Max(0f, mesh.bounds.size.y - 0.03f), 0f));
+                }
+                model.AddComponent<MeshFilter>().sharedMesh = mesh;
                 model.AddComponent<MeshRenderer>().sharedMaterial = mat;
             }
             ContentCooker cooker = go.AddComponent<ContentCooker>();
@@ -181,6 +187,10 @@ namespace Swofty.Overcooked2.Core
         {
             try
             {
+                if (server == null)
+                {
+                    server = GetComponent(R.Need("ServerAttachStation"));
+                }
                 Type net = R.Need("NetworkUtils");
                 Vector3 pos = item.transform.localPosition;
                 Quaternion rot = item.transform.localRotation;
@@ -195,7 +205,7 @@ namespace Swofty.Overcooked2.Core
             }
             catch (Exception e)
             {
-                ContentRuntime.Log.Error("content station " + Id + ": " + Events.Describe(e));
+                ContentRuntime.Log.Error("content station " + Id + ": " + Events.Describe(e) + "\n" + e.StackTrace);
             }
         }
     }
