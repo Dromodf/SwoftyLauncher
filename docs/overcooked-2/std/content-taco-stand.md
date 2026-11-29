@@ -160,4 +160,4 @@ The build writes `examples/taco-stand/dist/swofty.taco-stand/` and `swofty.taco-
 
 ## In a level
 
-In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add the tacos the kitchen can make to the level's recipes. The level lists `swofty.taco-stand 1.1.0`, and players without it are asked to install it before they play.
+In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add the tacos the kitchen can make to the level's recipes. The level lists `swofty.taco-stand 1.1.0`. Players without it install it from Discover or from the level's description; the level doesn't play until they have.

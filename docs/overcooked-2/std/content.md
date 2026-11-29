@@ -5,7 +5,7 @@ description: The Content API. New foods, cooking types, recipes, movement types 
 
 # Level content
 
-A level content addon adds things map makers build levels with: new foods with their own crates, new cooking stations, recipes, movement types and chef animations. The level editor shows them in its palette and recipe builder, and a level that uses them lists the addon, so players get it before they play.
+A level content addon adds things map makers build levels with: new foods with their own crates, new cooking stations, recipes, movement types and chef animations. The level editor shows them in its palette and recipe builder, and a level that uses them lists the addon. Players install it themselves, from Discover or from the level's description; a level doesn't play until its addons are installed.
 
 ```csharp [Dumplings.cs]
 using Swofty.Overcooked2;
