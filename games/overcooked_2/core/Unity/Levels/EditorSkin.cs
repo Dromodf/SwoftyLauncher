@@ -104,7 +104,7 @@ namespace Swofty.Overcooked2.Core
             s.KeyCapLight = Btn(Rounded(new Color32(255, 248, 230, 230), new Color32(255, 255, 255, 255), 6, 1), Rounded(Cream, Cream, 6, 1), Ink, s.Font, 13);
             s.KeyCapLight.padding = new RectOffset(6, 6, 2, 2);
             s.KeyCapLight.margin = new RectOffset(0, 4, 1, 1);
-            foreach (GUIStyle cap in new[] { s.KeyCap, s.KeyCapLight })
+            foreach (GUIStyle cap in new[] { s.KeyCap, s.KeyCapLight, s.Chip })
             {
                 cap.wordWrap = false;
                 cap.clipping = TextClipping.Overflow;
