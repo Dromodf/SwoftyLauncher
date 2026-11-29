@@ -357,17 +357,27 @@ impl Shell {
                     .control(room_crash_logs),
             );
         }
-        v_flex()
-            .gap(px(24.))
-            .child(
-                SettingsSection::new(tr("Developer")).row(
-                    SettingRow::new(tr("Developer mode"))
-                        .description(tr("Shows the Tools page with the swofty dev actions"))
-                        .control(developer),
-                ),
-            )
-            .child(logs)
-            .into_any_element()
+        let mut dev = SettingsSection::new(tr("Developer")).row(
+            SettingRow::new(tr("Developer mode"))
+                .description(tr("Shows the Tools page with the swofty dev actions"))
+                .control(developer),
+        );
+        if self.prefs.developer_mode {
+            dev = dev.row(
+                SettingRow::new(tr("Tours"))
+                    .description(tr(
+                        "Shows the launcher's tours again, such as the one for the game picker",
+                    ))
+                    .control(
+                        Button::new("settings-tours-again")
+                            .outline()
+                            .tap_sm()
+                            .label(tr("Show the tours again"))
+                            .on_click(cx.listener(|this, _, window, cx| this.show_tours_again(window, cx))),
+                    ),
+            );
+        }
+        v_flex().gap(px(24.)).child(dev).child(logs).into_any_element()
     }
 
     pub(super) fn settings_about(&self, _: &mut Context<Self>) -> AnyElement {

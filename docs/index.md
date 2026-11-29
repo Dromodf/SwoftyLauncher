@@ -2,7 +2,7 @@
 layout: false
 title: Swofty Launcher
 titleTemplate: Addons and mods on Windows and Linux
-description: Swofty Launcher brings mod support to F1 25 and Overcooked 2 on Windows and Linux. Addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
+description: Swofty Launcher brings mod support to F1 25 and Overcooked 2 on Windows and Linux. In F1 25, addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
 
 screenshots:
   hero:
@@ -21,11 +21,6 @@ screenshots:
 hero:
   name: Swofty Launcher
   tagline: Bringing <em>mod support</em> to
-  games:
-    - text: F1 25
-      link: https://store.steampowered.com/app/3059520/
-    - text: Overcooked 2
-      link: https://store.steampowered.com/app/728880/
   download:
     windows: https://cdn.swofty.net/launcher/latest/SwoftyLauncherInstaller.exe
     linux: https://cdn.swofty.net/launcher/latest/SwoftyLauncherInstaller-linux.zip
@@ -35,6 +30,7 @@ hero:
 
 links:
   - { icon: book, text: Documentation, link: /guide/ }
+  - { icon: flag, text: F1 25 on Steam, link: https://store.steampowered.com/app/3059520/ }
   - { icon: github, text: Source Code, link: https://github.com/Swofty-Developments/SwoftyLauncher }
   - { icon: tag, text: Releases, link: https://github.com/Swofty-Developments/SwoftyLauncher/releases }
 
@@ -83,30 +79,42 @@ featureGames:
         link: /reference/safety
   - name: Overcooked 2
     art: /games/overcooked-2.png
-    badge: Coming soon
-    summary: C# addons and custom kitchens with Swofty Core, on the native Linux Steam build.
+    summary: C# addons, custom kitchens and level content with Swofty Core.
+    docs: /overcooked-2/
+    docsText: Overcooked 2 docs
     features:
       - icon: chip
         title: Swofty Core
         details: A small loader that starts with the game, loads your addons and adds a <em>MODS</em> tab to the main menu.
+        link: /overcooked-2/core
       - icon: code
         title: C# addons
         details: Addons are <em>.NET 3.5</em> assemblies with a <em>swofty.json</em> that patch the game with <em>Harmony</em>.
+        link: /overcooked-2/addons/
       - icon: func
         title: Standard library
         details: Main menu buttons, game-styled <em>dialogs</em>, scene events and a data folder for every addon.
-      - icon: download
-        title: Addon Browser
-        details: Install, turn on and update addons from Overcooked 2's own <em>Library</em> and <em>Addon Browser</em>.
+        link: /overcooked-2/std/
+      - icon: box
+        title: Level content
+        details: Addons add <em>new foods</em>, <em>cooking stations</em>, recipes, <em>movement</em> and animations that levels can use.
+        link: /overcooked-2/std/content
       - icon: map
         title: Level editor
         details: Build kitchens inside the game with <em>keyboard and mouse</em>. Place counters, crates, hobs and hatches, then set the recipes and the time.
+        link: /overcooked-2/levels/editor
       - icon: upload
         title: Custom levels
         details: Share levels on the launcher's <em>Levels</em> tab and press <em>Play in game</em> to jump straight into one.
+        link: /overcooked-2/levels/
+      - icon: flag
+        title: Themed maps
+        details: <em>Haunted Larder</em> goes dark while a ghost moves the crates; <em>Carousel Cafe</em> spins its kitchen.
+        link: /overcooked-2/levels/haunted-larder
       - icon: play
         title: Play together
-        details: The host's custom level loads for <em>every player on Swofty Launcher</em>, and the lobby shows who is on it.
+        details: The host's custom level loads for <em>every player on Swofty Launcher</em>, and the lobby shows who is missing an addon.
+        link: /overcooked-2/levels/online
 
 developers:
   text: Swofty Launcher is <em>open source</em>, with a hook system built for modders. Addons <em>hook game functions by name</em>, with <em>priorities</em> and <em>chaining</em> so several addons can change the same function.
