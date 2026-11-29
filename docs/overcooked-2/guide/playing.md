@@ -33,6 +33,7 @@ swofty --game overcooked_2 addons remove swofty.hello-kitchen
 swofty --game overcooked_2 play --wait                            # waits for the game to close, then prints status.json
 swofty --game overcooked_2 play --set-up-steam                    # sets the Steam launch option first (Linux)
 swofty --game overcooked_2 play --direct                          # starts the game without Steam
+swofty --game overcooked_2 play --remove-steam-option             # takes the launcher out of the Steam launch option
 swofty games                                                     # every game, whether it is supported, where it was found
 ```
 
@@ -55,8 +56,10 @@ On Windows, Play asks Steam to start the game with Swofty Core's settings as the
 On Linux, Steam starts Overcooked 2 through the launcher's `swofty` program, set as the game's Steam launch option:
 
 ```text
-"<install folder>/bin/swofty" --game overcooked_2 run -- %command%
+/bin/sh -c '[ -x "$0" ] && exec "$0" "$@"; while [ "$1" != -- ]; do shift; done; shift; exec "$@"' "<install folder>/bin/swofty" --game overcooked_2 run -- %command%
 ```
+
+The `/bin/sh` part runs `swofty` when it is there. When the install folder has moved or is gone, it runs Steam's command as Steam gave it, so Steam's **Play** still starts the game, without addons.
 
 The first Play asks first:
 
@@ -68,11 +71,22 @@ Swofty Launcher sets a Steam launch option for Overcooked 2 so Steam's overlay a
 
 **Set up** closes Steam, sets the launch option for every Steam user on the computer, starts Steam again and starts the game. Steam keeps its settings in memory and writes them back when it closes, so the option can only be set while Steam is closed. When Steam isn't running, nothing restarts.
 
-Launch options you had stay where they were: `gamemoderun %command% -screen-fullscreen 0` becomes `gamemoderun "<install folder>/bin/swofty" --game overcooked_2 run -- %command% -screen-fullscreen 0`, and options without `%command%` stay as the game's arguments. Before each change, Steam's file is copied to `userdata/<user>/config/localconfig.vdf.swofty-backup` in the Steam folder.
+Steam isn't closed while a game it started is running, such as F1 25 or Overcooked 2. Play says `Steam has to close to change Overcooked 2's launch option, and F1 25 is running: close it and try again`, and changes nothing.
+
+Launch options you had stay where they were: the launcher's part goes just before `%command%`, so `gamemoderun %command% -screen-fullscreen 0` keeps `gamemoderun` before it and `-screen-fullscreen 0` after it, and options without `%command%` stay as the game's arguments. Every user's new options are put together and checked before Steam closes. The first change keeps Steam's file from before it as `userdata/<user>/config/localconfig.vdf.swofty-backup` in the Steam folder, and later changes keep that copy.
+
+Play starts the game without Steam, with a warning in the launcher's log, when the launch option can't work:
+
+- Steam is the Flatpak one: its launch options run inside its sandbox, where the launcher's program isn't.
+- Steam runs the session, as in Steam Deck Game Mode, so it can't close. The warning has the launch option to set in Steam yourself.
+- Your launch options run `%command%` only inside quotes, such as `sh -c "exec %command%"`, where the launcher's part can't go before it.
+- A Steam user's `localconfig.vdf` doesn't read as a Steam config file.
 
 With the option set, Steam's own **Play** starts the game with Swofty Core and the addons that are on, too.
 
-To take the option out, open **Settings → Advanced** and press **Remove** under **Overcooked 2**. Steam restarts once when it is running, and the rest of your launch options stay. You can also clear it in Steam: right-click Overcooked 2, then **Properties → General → Launch Options**. The next Play asks to set it again.
+To take the option out, open **Settings → Advanced** and press **Remove** under **Overcooked 2**, or run `swofty --game overcooked_2 play --remove-steam-option`. Steam restarts once when it is running, and the rest of your launch options stay. You can also clear it in Steam: right-click Overcooked 2, then **Properties → General → Launch Options**. The next Play asks to set it again.
+
+When the installer moves the launcher to another folder while Steam is closed, it points the launch option at the new folder. With Steam running, the option is left as it was, and the next Play asks to set it again.
 
 From the command line, `play` and `levels play` stop when the option isn't set yet: `--set-up-steam` sets it, and `--direct` starts the game's exe without Steam.
 

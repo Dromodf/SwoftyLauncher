@@ -52,19 +52,19 @@ The launcher copies `winhttp.dll` (`windows_x86`, or `windows_x64` for a 64-bit 
 steam.exe -applaunch 728880 -logFile <session>\player.log -swofty-session <session>\session.json --doorstop-enabled true --doorstop-target-assembly <core>\Swofty.Overcooked2.Core.dll
 ```
 
-A path with a space goes by its short name, such as `C:\PROGRA~1\…`, so it reaches the game whole however Steam quotes it. Swofty Core reads the session file from `SWOFTY_OC2_SESSION`, else from `-swofty-session`. The launcher then follows the `Overcooked2.exe` whose command line names the session, for **Stop**, the play bar and taking the dll back out.
+A path with a space goes by its short name, such as `C:\PROGRA~1\…`, so it reaches the game whole however Steam quotes it. On a drive that keeps no short names, a path with a space can't go through Steam, so Play starts the game [without Steam](#without-steam) and says why in the launcher's log. Swofty Core reads the session file from `SWOFTY_OC2_SESSION`, else from `-swofty-session`. The launcher then follows the `Overcooked2.exe` whose command line names the session, for **Stop**, the play bar and taking the dll back out.
 
 ### Through Steam on Linux
 
 Steam can't give one launch an environment of its own, so the game's Steam launch option runs the launcher's CLI around the game (see [the Steam launch option](/overcooked-2/guide/playing#the-steam-launch-option)):
 
 ```text
-"<install folder>/bin/swofty" --game overcooked_2 run -- %command%
+/bin/sh -c '<script>' "<install folder>/bin/swofty" --game overcooked_2 run -- %command%
 ```
 
-A launcher with its own data folder adds `--data-dir "<folder>"` before `--game`. Play writes the session, leaves it in `$DATA/games/overcooked_2/steam-launch.json` and runs `steam -applaunch 728880`. When Steam runs the launch option, the CLI:
+The script runs `swofty` with the rest when it is there, else Steam's command after the first `--`, so a moved or deleted install still lets Steam's **Play** start the game, without the core. A launcher with its own data folder adds `--data-dir "<folder>"` before `--game`. Play writes the session, leaves it in `$DATA/games/overcooked_2/steam-launch.json` and runs `steam -applaunch 728880`. When Steam runs the launch option, the CLI:
 
-1. takes that launch, when Play left one in the last 3 minutes, or writes a session of its own for Steam's own **Play**;
+1. takes that launch, when Play left one in the last 90 seconds, as long as Play waits for the game, or writes a session of its own for Steam's own **Play**;
 2. adds the core's settings to the launch Steam gave: `DOORSTOP_ENABLED`, `DOORSTOP_TARGET_ASSEMBLY` and `SWOFTY_OC2_SESSION`, `-logFile` and `-swofty-session` after the game's arguments, and a `/bin/sh` step just before the game that puts Doorstop first in its `LD_PRELOAD`, ahead of Steam's own entries such as the overlay. Only the game loads Doorstop, not Steam's programs in between. Under Proton it puts in `winhttp.dll` and adds `winhttp=n,b` to `WINEDLLOVERRIDES` instead;
 3. runs Steam's command in its own place, so Steam follows the game as it would without the launcher.
 
