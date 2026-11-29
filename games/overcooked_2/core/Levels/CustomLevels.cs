@@ -124,7 +124,7 @@ namespace Swofty.Overcooked2.Core
 
         internal static LevelInfo Info(LevelFile level)
         {
-            return new LevelInfo(level.Id, level.Name, level.Author, level.Description, level.Version, level.Base.Scene, level.Base.Title);
+            return new LevelInfo(level.Id, level.Name, level.Author, level.Description, level.Version, level.Base.Scene, level.Base.Title, level.Addons.ConvertAll(a => a.Id));
         }
 
         internal static void ResetForTests()

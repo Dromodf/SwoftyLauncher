@@ -257,5 +257,7 @@ namespace Swofty.Overcooked2.Content
         Sprite LoadSprite(string path);
 
         Material MakeMaterial(Texture2D texture, string tint);
+
+        Material MakeClearMaterial(Texture2D texture, string tint, float alpha);
     }
 }

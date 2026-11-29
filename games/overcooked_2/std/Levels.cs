@@ -1,11 +1,13 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 
 namespace Swofty.Overcooked2
 {
     /// <summary>A custom level made in the Swofty Core level editor.</summary>
     public sealed class LevelInfo
     {
-        internal LevelInfo(string id, string name, string author, string description, int version, string baseScene, string baseTitle)
+        internal LevelInfo(string id, string name, string author, string description, int version, string baseScene, string baseTitle, IEnumerable<string> addons = null)
         {
             Id = id;
             Name = name;
@@ -14,6 +16,7 @@ namespace Swofty.Overcooked2
             Version = version;
             BaseScene = baseScene;
             BaseTitle = baseTitle;
+            Addons = new ReadOnlyCollection<string>(addons == null ? new List<string>() : new List<string>(addons));
         }
 
         /// <summary>12 lowercase hex characters, kept across saves.</summary>
@@ -31,6 +34,15 @@ namespace Swofty.Overcooked2
         public string BaseScene { get; private set; }
 
         public string BaseTitle { get; private set; }
+
+        /// <summary>The ids of the addons the level picked in the editor, in its order. Read only.</summary>
+        public ReadOnlyCollection<string> Addons { get; private set; }
+
+        /// <summary>True when the level picked the addon with this id, so the addon should run its gimmick here.</summary>
+        public bool Picks(string addonId)
+        {
+            return addonId != null && Addons.Contains(addonId);
+        }
     }
 
     /// <summary>Custom levels, read only.</summary>
@@ -42,6 +54,13 @@ namespace Swofty.Overcooked2
         public static LevelInfo Current
         {
             get { return current; }
+        }
+
+        /// <summary>True while a custom level that picked the addon with this id is being played.</summary>
+        public static bool Picks(string addonId)
+        {
+            LevelInfo level = current;
+            return level != null && level.Picks(addonId);
         }
 
         /// <summary>A custom level has started: its kitchen is built and the round is about to begin.</summary>

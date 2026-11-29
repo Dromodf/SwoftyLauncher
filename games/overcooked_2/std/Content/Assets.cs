@@ -41,6 +41,24 @@ namespace Swofty.Overcooked2.Content
             return Backend().MakeMaterial(texture, tint == null ? null : tint.ToLowerInvariant());
         }
 
+        /// <summary>
+        /// An unlit, see-through material for glows, flames, bulbs and ghosts: the texture (or white) times the tint
+        /// (<c>#rrggbb</c>) at <paramref name="alpha"/> (0 to 1). It ignores the kitchen's lights, draws after its solid
+        /// models and casts no shadow. Set its <c>color</c> to fade or pulse it.
+        /// </summary>
+        public static Material Clear(Texture2D texture = null, string tint = null, float alpha = 1f)
+        {
+            if (tint != null && !Paths.IsColour(tint))
+            {
+                throw new ArgumentException("the tint must be a #rrggbb colour, not " + tint);
+            }
+            if (float.IsNaN(alpha) || alpha < 0f || alpha > 1f)
+            {
+                throw new ArgumentException("the alpha must be from 0 to 1, not " + alpha.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            return Backend().MakeClearMaterial(texture, tint == null ? null : tint.ToLowerInvariant(), alpha);
+        }
+
         /// <summary>A new active GameObject named <paramref name="name"/> that draws the OBJ with the PNG (or a tint).</summary>
         public static GameObject Model(string name, string objPath, string pngPath = null, float scale = 1f, string tint = null)
         {

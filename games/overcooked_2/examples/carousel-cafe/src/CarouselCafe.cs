@@ -83,7 +83,7 @@ namespace CarouselCafe
 
             Levels.LevelStarted += level =>
             {
-                if (LevelPicks.Picks(ctx.Id, level, ctx.DataDirectory))
+                if (level.Picks(ctx.Id))
                 {
                     Carousel.Begin(ctx, level);
                 }

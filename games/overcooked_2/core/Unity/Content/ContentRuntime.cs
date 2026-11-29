@@ -315,6 +315,11 @@ namespace Swofty.Overcooked2.Core
                 return ContentAssets.Material(null, texture, tint);
             }
 
+            public Material MakeClearMaterial(Texture2D texture, string tint, float alpha)
+            {
+                return ContentAssets.Clear(texture, tint, alpha);
+            }
+
             public void PlayAnimation(string id, int chef)
             {
                 List<Component> chefs = ContentMovement.Chefs();

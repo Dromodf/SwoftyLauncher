@@ -218,6 +218,37 @@ namespace Swofty.Overcooked2.Core
 
         internal static Material DefaultTemplate;
 
+        private static Shader clearShader;
+
+        internal static Material Clear(Texture2D tex, string tint, float alpha)
+        {
+            if (clearShader == null)
+            {
+                foreach (string name in new[] { "Sprites/Default", "UI/Default", "Unlit/Transparent", "Particles/Alpha Blended" })
+                {
+                    clearShader = Shader.Find(name);
+                    if (clearShader != null)
+                    {
+                        ContentRuntime.Log.Info("content: clear materials use " + name);
+                        break;
+                    }
+                }
+                if (clearShader == null)
+                {
+                    throw new InvalidOperationException("the game has no transparent shader");
+                }
+            }
+            Material m = new Material(clearShader);
+            m.name = "Swofty clear " + (tex != null ? tex.name : tint ?? "white");
+            m.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            m.mainTexture = tex != null ? tex : Texture2D.whiteTexture;
+            Color c = Colour(tint ?? "#ffffff", Color.white);
+            c.a = alpha;
+            m.color = c;
+            m.renderQueue = 3000;
+            return m;
+        }
+
         private static Shader FallbackShader()
         {
             foreach (string name in new[] { "Standard", "Legacy Shaders/Diffuse", "Diffuse", "Unlit/Texture", "Sprites/Default" })

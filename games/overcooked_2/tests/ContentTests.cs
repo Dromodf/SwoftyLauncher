@@ -530,6 +530,16 @@ public sealed class " + className + @" : IAddon
         }
 
         [Fact]
+        public void AClearMaterialChecksItsTintAndAlpha()
+        {
+            Assert.Equal("the tint must be a #rrggbb colour, not red", Assert.Throws<ArgumentException>(() => Assets.Clear(null, "red")).Message);
+            Assert.Equal("the alpha must be from 0 to 1, not 1.5", Assert.Throws<ArgumentException>(() => Assets.Clear(null, "#ffcc66", 1.5f)).Message);
+            Assert.Throws<ArgumentException>(() => Assets.Clear(null, null, -0.1f));
+            Assert.Throws<ArgumentException>(() => Assets.Clear(null, null, float.NaN));
+            Assert.Equal("assets load only inside the game", Assert.Throws<InvalidOperationException>(() => Assets.Clear(null, "#FFCC66", 0f)).Message);
+        }
+
+        [Fact]
         public void APropIsAPlaceableModelOrMarker()
         {
             string dll = BuildAddon("fair", Registers("F", @"

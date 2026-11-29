@@ -148,10 +148,18 @@ public static Mesh Mesh(string objPath, float scale = 1f);
 public static Texture2D Texture(string pngPath);
 public static Sprite Sprite(string pngPath);
 public static Material Material(Texture2D texture, string tint = null);
+public static Material Clear(Texture2D texture = null, string tint = null, float alpha = 1f);
 public static GameObject Model(string name, string objPath, string pngPath = null, float scale = 1f, string tint = null);
 ```
 
 `Assets` loads art for props an addon builds itself, the way content models load. Paths are absolute: `Path.Combine(ctx.Directory, "models/bell.obj")`. Materials take the kitchen's look once a kitchen has loaded.
+
+`Clear` is for glows, flames, bulbs and ghosts: unlit and see-through, the texture (or white) times `tint` at `alpha` from 0 to 1. It ignores the kitchen's lights and casts no shadow. Set the material's `color` to fade or pulse it:
+
+```csharp
+Material ghost = Assets.Clear(atlas, null, 0f);
+ghost.color = new Color(0.92f, 1f, 0.95f, 0.85f);
+```
 
 ## Models and art
 
