@@ -171,6 +171,7 @@ export default defineConfigWithTheme<DocsThemeConfig>({
           {
             text: "Releases",
             items: [
+              { text: "1.10.70", link: "/releases/1.10.70" },
               { text: "1.10.69", link: "/releases/1.10.69" },
               { text: "1.10.68", link: "/releases/1.10.68" },
               { text: "1.10.67", link: "/releases/1.10.67" },
