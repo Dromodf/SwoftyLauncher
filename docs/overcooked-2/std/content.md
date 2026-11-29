@@ -50,6 +50,7 @@ namespace Dumplings
   "id": "yourname.dumplings",
   "name": "Dumplings",
   "version": "1.0.0",
+  "icon": "icon.png",
   "level_content": true,
   "compat": { "game": "overcooked_2", "std": ">=0.3.0" },
   "assemblies": ["Dumplings.dll"]

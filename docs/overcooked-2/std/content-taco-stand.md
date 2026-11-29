@@ -156,8 +156,8 @@ Content.Animation("salsa-dance")
 games/overcooked_2/build.sh
 ```
 
-The build writes `examples/taco-stand/dist/swofty.taco-stand/` and `swofty.taco-stand-1.0.0.zip` beside it, with the manifest at the zip's root. Publish the zip like any addon, with the icon and a few in-game screenshots.
+The build writes `examples/taco-stand/dist/swofty.taco-stand/` and `swofty.taco-stand-1.1.0.zip` beside it, with the manifest at the zip's root. Publish the zip like any addon, with the icon and a few in-game screenshots.
 
 ## In a level
 
-In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add the tacos the kitchen can make to the level's recipes. The level lists `swofty.taco-stand 1.0.0`, and players without it are asked to install it before they play.
+In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add the tacos the kitchen can make to the level's recipes. The level lists `swofty.taco-stand 1.1.0`, and players without it are asked to install it before they play.
