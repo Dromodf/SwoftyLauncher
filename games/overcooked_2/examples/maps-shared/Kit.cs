@@ -371,6 +371,23 @@ namespace Swofty.Maps
                     return false;
                 }
             }
+            Type custom = G.T("Swofty.Overcooked2.Core.CustomLevels");
+            object current = custom == null ? null : Traverse.Create(custom).Property("Current").GetValue();
+            if (current != null && G.Get(current, "Id") as string == level.Id)
+            {
+                System.Collections.IEnumerable picked = G.Get(current, "Addons") as System.Collections.IEnumerable;
+                if (picked != null)
+                {
+                    foreach (object o in picked)
+                    {
+                        if (G.Get(o, "Id") as string == addonId)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+            }
             string levels = Path.Combine(Path.Combine(Path.Combine(dataDirectory, ".."), ".."), "levels");
             foreach (string sub in new[] { "mine", "downloaded" })
             {
