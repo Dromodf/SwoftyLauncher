@@ -35,6 +35,7 @@ namespace Swofty.Overcooked2.Core
         internal const string AckKey = "swofty.ack";
         internal const string LevelKey = "swofty.level";
         internal const string ShaKey = "swofty.level.sha";
+        internal const string BlockedKey = "swofty.level.blocked";
         internal const int MaxInlineBytes = 4000;
         internal const int MaxLevelBytes = 1000 * 1000;
 
@@ -114,32 +115,6 @@ namespace Swofty.Overcooked2.Core
             level.Json = json;
             level.Sha = actual;
             return level;
-        }
-
-        internal static string PresenceValue(string coreVersion)
-        {
-            return "{\"core\":" + Json.Quote(coreVersion ?? "unknown") + "}";
-        }
-
-        internal static string PresenceCore(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return null;
-            }
-            try
-            {
-                Dictionary<string, object> obj = Json.Parse(value) as Dictionary<string, object>;
-                object core;
-                if (obj != null && obj.TryGetValue("core", out core) && core is string && ((string)core).Length > 0)
-                {
-                    return (string)core;
-                }
-            }
-            catch (JsonException)
-            {
-            }
-            return "unknown";
         }
 
         internal static string AckReady(string sha)
@@ -257,7 +232,6 @@ namespace Swofty.Overcooked2.Core
             catch (Exception e)
             {
                 Level = null;
-                Envelope = null;
                 Error = e.Message;
                 ack = LevelShare.AckFailed(Sha, e.Message);
             }
@@ -353,6 +327,7 @@ namespace Swofty.Overcooked2.Core
         internal string Name;
         internal string Scene;
         internal int Version;
+        internal List<AddonRef> Addons = new List<AddonRef>();
 
         internal static LevelEnvelope Parse(string json)
         {
@@ -380,6 +355,7 @@ namespace Swofty.Overcooked2.Core
             object b;
             Dictionary<string, object> baseObj = obj.TryGetValue("base", out b) ? b as Dictionary<string, object> : null;
             env.Scene = baseObj == null ? null : Text(baseObj, "scene");
+            env.Addons = AddonCheck.ParseList(obj, "addons");
             if (string.IsNullOrEmpty(env.Id))
             {
                 throw new FormatException("the level has no id");
@@ -484,6 +460,7 @@ namespace Swofty.Overcooked2.Core
     {
         internal string Name;
         internal bool OnSwofty;
+        internal bool NoAddons;
     }
 
     internal static class FakeMembers
@@ -508,7 +485,8 @@ namespace Swofty.Overcooked2.Core
                 FakeMember m = new FakeMember();
                 m.Name = colon < 0 ? entry : entry.Substring(0, colon).Trim();
                 string state = colon < 0 ? "none" : entry.Substring(colon + 1).Trim().ToLowerInvariant();
-                m.OnSwofty = state == "swofty" || state == "on" || state == "yes";
+                m.NoAddons = state == "missing";
+                m.OnSwofty = m.NoAddons || state == "swofty" || state == "on" || state == "yes";
                 if (m.Name.Length == 0)
                 {
                     m.Name = "Player " + (list.Count + 2).ToString(CultureInfo.InvariantCulture);

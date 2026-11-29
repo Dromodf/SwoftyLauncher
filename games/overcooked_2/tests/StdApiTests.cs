@@ -153,7 +153,8 @@ namespace Swofty.Overcooked2.Tests
                 ["AddonInfo"] = new[] { "Error", "Id", "Loaded", "Name", "Version" },
                 ["Levels"] = new[] { "Current", "LevelEnded", "LevelStarted" },
                 ["LevelInfo"] = new[] { "Author", "BaseScene", "BaseTitle", "Description", "Id", "Name", "Version" },
-                ["Lobby"] = new[] { "Changed", "IsHost", "Members", "Online" },
+                ["Lobby"] = new[] { "Boolean Send(System.String, System.String)", "Changed", "IsHost", "Members", "Online", "Received" },
+                ["LobbyMessage"] = new[] { "Data", "FromName", "FromSteamId", "Kind" },
                 ["LobbyMember"] = new[] { "CoreVersion", "IsHost", "IsLocal", "Name", "OnSwofty", "SteamId" },
             };
 

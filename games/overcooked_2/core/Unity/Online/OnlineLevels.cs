@@ -26,6 +26,20 @@ namespace Swofty.Overcooked2.Core
         private static string sentSha;
         private static string sentJson;
         private static readonly Dictionary<ulong, Sent> sends = new Dictionary<ulong, Sent>();
+        private static Blocked blocked;
+        private static int blockedRound;
+        private static string blockedSeen;
+        private static string ackSet;
+        private static List<AddonRef> required = new List<AddonRef>();
+        private static LevelFile pendingSeen;
+        private static LevelEnvelope pendingEnvelope;
+
+        private sealed class Blocked
+        {
+            internal LevelEnvelope Envelope;
+            internal List<AddonRef> Required;
+            internal bool Ready;
+        }
 
         private sealed class Sent
         {
@@ -58,6 +72,7 @@ namespace Swofty.Overcooked2.Core
             host = coreHost;
             CustomLevels.Armed += OnArmed;
             CustomLevels.SwoftyPlayers = SwoftyPlayers;
+            OnlinePresence.AddonsChanged += OnAddonsChanged;
             Type server = AccessTools.TypeByName("ServerMessenger");
             Type utils = AccessTools.TypeByName("NetworkUtils");
             int patched = 0;
@@ -113,6 +128,10 @@ namespace Swofty.Overcooked2.Core
 
         internal static void BeforePlay(LevelFile level, Action start)
         {
+            if (!AddonsAllowed(CustomLevels.ToJson(level)))
+            {
+                return;
+            }
             List<GateMember> members = OnlinePresence.GateMembers();
             int missing = LevelGate.NotOnSwofty(members);
             if ((!OnlinePresence.IsHost && OnlinePresence.LobbyId != 0) || missing == 0)
@@ -132,6 +151,70 @@ namespace Swofty.Overcooked2.Core
             {
                 Refused(id, LevelGate.RefusalForMissing(missing), false);
             });
+        }
+
+        internal static bool AddonsAllowed(string json)
+        {
+            if (OnlinePresence.LobbyId != 0 && !OnlinePresence.IsHost)
+            {
+                return true;
+            }
+            LevelEnvelope env = SafeEnvelope(json);
+            if (env == null || env.Addons.Count == 0)
+            {
+                return true;
+            }
+            List<AddonRef> need = AddonCheck.Required(env.Addons, OnlinePresence.LocalAddons);
+            AddonVerdict verdict = AddonCheck.Check(need, OnlinePresence.AddonPlayers());
+            if (verdict.Ok)
+            {
+                if (blocked != null && blocked.Envelope.Id == env.Id)
+                {
+                    blocked = null;
+                    if (OnlinePresence.IsHost)
+                    {
+                        Data().Set(LevelShare.BlockedKey, string.Empty);
+                    }
+                }
+                return true;
+            }
+            host.Log.Warn("custom level " + env.Id + " refused: " + verdict.Reason);
+            CustomLevels.Disarm();
+            LevelRunner.Send(LevelInbox.LevelRefused(env.Id, verdict.Reason));
+            if (verdict.NotOnSwofty.Count > 0)
+            {
+                if (OnlinePresence.IsHost)
+                {
+                    Unshare(Data());
+                }
+                Dialogs.Message(AddonCheck.RefusedTitle, verdict.Dialog);
+                return false;
+            }
+            Dialogs.Message(AddonCheck.MissingTitle, verdict.Dialog);
+            blocked = new Blocked();
+            blocked.Envelope = env;
+            blocked.Required = need;
+            if (OnlinePresence.IsHost)
+            {
+                ILobbyData data = Data();
+                Share(data, json);
+                blockedRound++;
+                data.Set(LevelShare.BlockedKey, AddonCheck.BlockedValue(blockedRound, env.Id));
+            }
+            return false;
+        }
+
+        internal static bool HasMissing(List<AddonRef> has, bool onSwofty)
+        {
+            return onSwofty && required.Count > 0 && AddonCheck.Missing(required, has).Count > 0;
+        }
+
+        private static void OnAddonsChanged()
+        {
+            if (receiver.Sha != null && (receiver.Level == null || receiver.Error != null))
+            {
+                receiver.Reset();
+            }
         }
 
         private static void OnArmed(LevelFile level)
@@ -193,6 +276,10 @@ namespace Swofty.Overcooked2.Core
                 load.Since = Time.realtimeSinceStartup;
                 if (env != null && env.Scene == scene)
                 {
+                    if (!AddonsAllowed(json))
+                    {
+                        return false;
+                    }
                     custom = env;
                     load.Custom = true;
                     load.Envelope = env;
@@ -254,6 +341,7 @@ namespace Swofty.Overcooked2.Core
                     }
                 }
                 SendMissing();
+                UpdateRequired();
                 if (held != null)
                 {
                     HeldLoad load = held;
@@ -389,6 +477,45 @@ namespace Swofty.Overcooked2.Core
             LevelRunner.Send(LevelInbox.LevelRefused(id, reason));
         }
 
+        private static void UpdateRequired()
+        {
+            List<AddonRef> now = new List<AddonRef>();
+            if (OnlinePresence.LobbyId == 0 || OnlinePresence.IsHost)
+            {
+                LevelFile pending = CustomLevels.Pending;
+                if (pending != pendingSeen)
+                {
+                    pendingSeen = pending;
+                    pendingEnvelope = pending == null ? null : SafeEnvelope(CustomLevels.ToJson(pending));
+                }
+                LevelEnvelope env = pendingEnvelope;
+                if (env != null && blocked != null && blocked.Envelope.Id != env.Id)
+                {
+                    blocked = null;
+                }
+                if (env != null && env.Addons.Count > 0)
+                {
+                    now = AddonCheck.Required(env.Addons, OnlinePresence.LocalAddons);
+                }
+                else if (blocked != null)
+                {
+                    now = blocked.Required;
+                    bool ready = AddonCheck.Check(now, OnlinePresence.AddonPlayers()).Ok;
+                    if (ready && !blocked.Ready)
+                    {
+                        host.Log.Info("every player has the addons for " + blocked.Envelope.Id + " now; the host can start it again");
+                    }
+                    blocked.Ready = ready;
+                }
+            }
+            else if (receiver.Envelope != null && receiver.Envelope.Addons.Count > 0)
+            {
+                MemberInfo owner = OnlinePresence.Host();
+                now = AddonCheck.Required(receiver.Envelope.Addons, owner == null ? null : owner.Addons);
+            }
+            required = now;
+        }
+
         private static string Share(ILobbyData data, string json)
         {
             if (!LevelShare.Fits(json) && !Steam.CanSendPackets)
@@ -409,6 +536,8 @@ namespace Swofty.Overcooked2.Core
         private static void Unshare(ILobbyData data)
         {
             LevelShare.Clear(data);
+            data.Set(LevelShare.BlockedKey, string.Empty);
+            blocked = null;
             sentSha = null;
             sentJson = null;
             sends.Clear();
@@ -515,6 +644,9 @@ namespace Swofty.Overcooked2.Core
                 clientLobby = lobby;
                 receiver.Reset();
                 packets.Clear();
+                blocked = null;
+                blockedSeen = null;
+                ackSet = null;
             }
             if (lobby == 0 || OnlinePresence.IsHost)
             {
@@ -523,11 +655,16 @@ namespace Swofty.Overcooked2.Core
             ReceivePackets(Steam.Owner(lobby));
             string had = receiver.Sha;
             string ack;
-            bool changed = receiver.Update(Data(), packets.Get, out ack);
-            if (ack != null)
+            ILobbyData data = Data();
+            bool changed = receiver.Update(data, packets.Get, out ack);
+            List<AddonGap> gaps = GuestGaps();
+            string want = AddonCheck.GuestAck(receiver.Waiting, receiver.Sha, receiver.Level != null, receiver.Error, gaps);
+            if (want != null && want != ackSet)
             {
-                OnlinePresence.SetAck(ack);
+                OnlinePresence.SetAck(want);
+                ackSet = want;
             }
+            GuestBlocked(data.Get(LevelShare.BlockedKey), gaps);
             if (!changed)
             {
                 return;
@@ -551,6 +688,39 @@ namespace Swofty.Overcooked2.Core
             {
                 host.Log.Warn("can't use the host's custom level: " + receiver.Error);
             }
+        }
+
+        private static List<AddonGap> GuestGaps()
+        {
+            LevelEnvelope env = receiver.Envelope;
+            if (env == null || env.Addons.Count == 0)
+            {
+                return new List<AddonGap>();
+            }
+            MemberInfo owner = OnlinePresence.Host();
+            return AddonCheck.Missing(AddonCheck.Required(env.Addons, owner == null ? null : owner.Addons), OnlinePresence.LocalAddons);
+        }
+
+        private static void GuestBlocked(string value, List<AddonGap> gaps)
+        {
+            if (string.IsNullOrEmpty(value) || value == blockedSeen)
+            {
+                return;
+            }
+            LevelEnvelope env = receiver.Envelope;
+            if (env == null || env.Id != AddonCheck.BlockedLevel(value))
+            {
+                return;
+            }
+            blockedSeen = value;
+            if (gaps.Count == 0)
+            {
+                return;
+            }
+            MemberInfo owner = OnlinePresence.Host();
+            host.Log.Warn("the host can't start " + env.Id + ": this machine is missing " + gaps.Count + " addon(s)");
+            Dialogs.Message(AddonCheck.MissingTitle, AddonCheck.GuestDialog(owner == null ? null : owner.Name, env.Name, gaps));
+            LevelRunner.Send(AddonCheck.NeedAddons(env.Id, gaps));
         }
 
         private static bool ClientByNamePrefix(object message)
@@ -631,6 +801,18 @@ namespace Swofty.Overcooked2.Core
             catch (FormatException)
             {
                 return string.Empty;
+            }
+        }
+
+        private static LevelEnvelope SafeEnvelope(string json)
+        {
+            try
+            {
+                return json == null ? null : LevelEnvelope.Parse(json);
+            }
+            catch (FormatException)
+            {
+                return null;
             }
         }
 
