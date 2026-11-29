@@ -121,11 +121,12 @@ jobs:
             compat:
               - *always
               - tools/compat/**
-            # Swofty Core for Overcooked 2 (C#) and the addon template that builds against it.
+            # Swofty Core for Overcooked 2 (C#) and the addon templates that build against it.
             overcooked-2:
               - *always
               - games/overcooked_2/**
               - templates/overcooked-2-addon/**
+              - templates/overcooked-2-content-addon/**
 
   # The first answer on a change: formatting needs only the toolchain, so it reports within a minute.
   format:
