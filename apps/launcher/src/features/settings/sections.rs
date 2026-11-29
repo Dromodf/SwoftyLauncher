@@ -20,7 +20,7 @@ use crate::ui::form::{Choice, Notice, SettingRow, SettingsSection, ValuePill, se
 use crate::ui::format::size_coarse as size;
 use crate::ui::theme::Palette;
 
-const DOCS: &str = "https://f1.swofty.net";
+const DOCS: &str = "https://launcher.swofty.net";
 
 fn link_button(id: &'static str, url: &'static str) -> Button {
     Button::new(id)

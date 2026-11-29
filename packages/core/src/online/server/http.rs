@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn sends_a_token_over_https_or_loopback_only() {
-        assert!(bearer_allowed("https://f1.swofty.net"));
+        assert!(bearer_allowed("https://launcher.swofty.net"));
         assert!(bearer_allowed("http://127.0.0.1:8471"));
         assert!(bearer_allowed("http://localhost:1"));
         assert!(!bearer_allowed("http://10.0.0.5:8471"));

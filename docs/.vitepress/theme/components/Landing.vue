@@ -10,6 +10,7 @@ const { to, asset, rel } = useLinks();
 
 const repo = computed(() => theme.value.repo as string);
 const hero = computed(() => fm.value.hero ?? {});
+const games = computed(() => hero.value.games ?? (hero.value.game ? [hero.value.game] : []));
 const shots = computed(() => fm.value.screenshots ?? {});
 const year = new Date().getFullYear();
 
@@ -99,7 +100,10 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
 
         <p class="lp-tagline">
           <span v-html="hero.tagline" />
-          <a class="lp-game" :href="hero.game?.link" rel="noopener"><Icon name="flag" /><span>{{ hero.game?.text }}</span></a>
+          <span v-for="(game, i) in games" :key="game.text" class="lp-games-item"
+            ><a class="lp-game" :href="game.link" rel="noopener"><Icon name="flag" /><span>{{ game.text }}</span></a
+            ><template v-if="i < games.length - 1">,</template></span
+          >
         </p>
 
         <div class="lp-actions">

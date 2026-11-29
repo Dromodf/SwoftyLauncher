@@ -1,6 +1,6 @@
 ---
 title: Uninstalling
-description: Remove Swofty Launcher for F1 25, its changes to the game folder, its shortcuts and its data.
+description: Remove Swofty Launcher, its changes to the game folder, its shortcuts and its data.
 ---
 
 # Uninstalling

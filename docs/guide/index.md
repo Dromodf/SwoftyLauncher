@@ -1,13 +1,13 @@
 ---
 title: Introduction
-description: Install Swofty Launcher for F1 25, set it up for your platform, add addons, mods and tracks, pick a profile and play.
+description: Install Swofty Launcher, set it up for your platform, add addons, mods and tracks, pick a profile and play.
 ---
 
 ![](/logo.svg){.docs-logo width=80 height=80}
 
-# Swofty Launcher for F1 25
+# Swofty Launcher
 
-With **Swofty Launcher for F1 25**, you can install addons, mods and community tracks for [F1 25](https://store.steampowered.com/app/3059520/), group them into profiles, and launch the game with them. You can use it on Windows or on Linux through Steam and Proton, including the Steam Deck. Modded play is single-player and offline.
+With **Swofty Launcher**, you can install addons, mods and community tracks for [F1 25](https://store.steampowered.com/app/3059520/), group them into profiles, and launch the game with them. You can use it on Windows or on Linux through Steam and Proton, including the Steam Deck. Modded play is single-player and offline.
 
 These pages cover playing with the launcher. To make your own addons, mods or tracks, see the [Developer overview](/reference/).
 

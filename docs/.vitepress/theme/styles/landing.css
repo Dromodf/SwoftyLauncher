@@ -251,6 +251,11 @@
   color: var(--lp-mint);
 }
 
+.lp-games-item {
+  display: inline-flex;
+  align-items: center;
+}
+
 .lp-game {
   display: inline-flex;
   align-items: center;

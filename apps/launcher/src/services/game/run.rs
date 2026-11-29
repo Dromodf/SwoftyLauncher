@@ -167,7 +167,7 @@ pub(super) fn launch_failure(log: &str, status: Option<ExitStatus>) -> String {
     {
         return trf!(
             "the swofty command crashed ({status}) before the game started. Reinstall Swofty Launcher with the \
-             installer from f1.swofty.net; your addons and settings are kept",
+             installer from launcher.swofty.net; your addons and settings are kept",
             status = status
         );
     }

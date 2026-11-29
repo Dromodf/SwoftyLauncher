@@ -1,6 +1,6 @@
 ---
 title: Using the launcher
-description: The everyday tasks in Swofty Launcher for F1 25 — install addons, import mods and tracks, switch profiles, change settings in game, restore the game and update.
+description: The everyday tasks in Swofty Launcher — install addons, import mods and tracks, switch profiles, change settings in game, restore the game and update.
 ---
 
 # Using the launcher

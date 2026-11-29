@@ -1,8 +1,8 @@
 ---
 layout: false
-title: Swofty Launcher for F1 25
+title: Swofty Launcher
 titleTemplate: Addons and mods on Windows and Linux
-description: A launcher and mod loader for F1 25 on Windows and Linux. Addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
+description: Swofty Launcher brings mod support to F1 25 and Overcooked 2 on Windows and Linux. Addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
 
 screenshots:
   hero:
@@ -19,11 +19,13 @@ screenshots:
       shape: wide
 
 hero:
-  name: Swofty Launcher for F1 25
+  name: Swofty Launcher
   tagline: Bringing <em>mod support</em> to
-  game:
-    text: F1 25
-    link: https://store.steampowered.com/app/3059520/
+  games:
+    - text: F1 25
+      link: https://store.steampowered.com/app/3059520/
+    - text: Overcooked 2
+      link: https://store.steampowered.com/app/728880/
   download:
     windows: https://cdn.swofty.net/launcher/latest/SwoftyLauncherInstaller.exe
     linux: https://cdn.swofty.net/launcher/latest/SwoftyLauncherInstaller-linux.zip
@@ -36,7 +38,7 @@ links:
   - { icon: github, text: Source Code, link: https://github.com/Swofty-Developments/SwoftyLauncher }
   - { icon: tag, text: Releases, link: https://github.com/Swofty-Developments/SwoftyLauncher/releases }
 
-intro: Swofty Launcher for F1 25 is a <em>launcher and mod loader</em> for F1 25 on <em>Windows and Linux</em>. Install <em>addons</em> that change the game's data or hook its engine, add <em>mods</em> and <em>community tracks</em>, change <em>addon settings in game</em> and keep separate <em>profiles</em>. Modded play is <em>offline only</em>, and launching from Steam stays vanilla.
+intro: Swofty Launcher is a <em>launcher and mod loader</em> for F1 25 on <em>Windows and Linux</em>. Install <em>addons</em> that change the game's data or hook its engine, add <em>mods</em> and <em>community tracks</em>, change <em>addon settings in game</em> and keep separate <em>profiles</em>. Modded play is <em>offline only</em>, and launching from Steam stays vanilla.
 
 platforms:
   - { icon: windows, text: Windows 10 and 11 }
@@ -75,14 +77,14 @@ features:
     link: /reference/safety
 
 developers:
-  text: Swofty Launcher for F1 25 is <em>open source</em>, with a hook system built for modders. Addons <em>hook game functions by name</em>, with <em>priorities</em> and <em>chaining</em> so several addons can change the same function.
+  text: Swofty Launcher is <em>open source</em>, with a hook system built for modders. Addons <em>hook game functions by name</em>, with <em>priorities</em> and <em>chaining</em> so several addons can change the same function.
   actions:
     - { icon: book, text: Modding docs, link: /reference/, style: solid }
     - { icon: chip, text: Plugin SDK, link: /reference/addons/native-plugins, style: outline }
     - { icon: code, text: Game API, link: /reference/game/, style: outline }
 
 cta:
-  text: Interested? Read the <em>installation guide</em> to set up Swofty Launcher for F1 25, or the <em>docs</em> to start making addons and mods.
+  text: Interested? Read the <em>installation guide</em> to set up Swofty Launcher, or the <em>docs</em> to start making addons and mods.
   actions:
     - { icon: download, text: Installation guide, link: /guide/installation }
     - { icon: book, text: Docs, link: /reference/ }
