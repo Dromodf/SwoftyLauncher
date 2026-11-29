@@ -579,11 +579,22 @@ fn template_of_path(path: &str) -> &'static str {
 /// through wrapper nulls there, so both sides hide the board independently.
 type Shared = BTreeMap<String, (String, String)>;
 
+/// What another addon's copy of a template already claims: the stock board a screen masks
+/// ([`Shared`]), and for each template node a record's `stock_nodes` hides elements of, the elements
+/// another addon's node already shows and hides, with that node's path.
+#[derive(Default)]
+struct Claims {
+    shared: Shared,
+    foreign: BTreeMap<(String, String), String>,
+}
+
 /// Stops with a [`conflict::Conflict`] when another addon's copy of a template already shows and hides
 /// an element a record's `stock_nodes` or `restyle` hides. Nodes of the game's own template are left to
 /// the checks of `stock_edit`. Another addon's node on the stock board a screen masks is no conflict:
-/// it is returned in [`Shared`].
-fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Result<Shared> {
+/// it is returned in [`Shared`]. Another addon's node on an element a record's `stock_nodes` hides is
+/// none either: it is returned in [`Claims::foreign`] and the record hides that element through a
+/// wrapper null. Only a `restyle` hide on such an element stops the build.
+fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Result<Claims> {
     let original = |erp: &str, name: &str| -> Result<Pkg> {
         Ok(Pkg::parse(&first(stock.game_copy(erp, name)?, name)?)?)
     };
@@ -597,6 +608,7 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
     };
     let mut seen = BTreeSet::new();
     let mut shared = Shared::new();
+    let mut foreign = BTreeMap::new();
     for t in recs.iter().flat_map(|r| &r.targets) {
         let f = &t.facts;
         if !seen.insert(f.key.clone()) {
@@ -620,7 +632,7 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
     }
     for r in recs {
         let ours = [r.input.addon.clone()];
-        let mut hides: Vec<(String, Vec<String>, String)> = r
+        let mut hides: Vec<(String, Vec<String>, String, bool)> = r
             .stock_nodes
             .iter()
             .map(|s| {
@@ -628,15 +640,16 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
                     s.template.clone(),
                     s.hide.clone(),
                     s.scene.clone().unwrap_or_else(|| s.template.clone()),
+                    true,
                 )
             })
             .collect();
         for rs in &r.restyles {
             for parent in &rs.template_parents {
-                hides.push((parent.clone(), rs.hide.clone(), rs.scene.clone()));
+                hides.push((parent.clone(), rs.hide.clone(), rs.scene.clone(), false));
             }
         }
-        for (under, hide, scene) in hides {
+        for (under, hide, scene, wraps) in hides {
             let (live, orig, resource): (&Pkg, Pkg, &str) = match template_of_path(&under) {
                 "spectator" => (spectator, spec()?, dials::SPECTATOR),
                 "replay" => continue,
@@ -645,6 +658,10 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
             for (rel, element) in stock_edit::visible_fights(&live.root, &under, &hide)? {
                 let node = conflict::full_path(&under, &rel);
                 if conflict::has_node(&orig, &node) {
+                    continue;
+                }
+                if wraps {
+                    foreign.entry((under.clone(), element)).or_insert(node);
                     continue;
                 }
                 return Err(conflict::by(
@@ -661,7 +678,7 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
             }
         }
     }
-    Ok(shared)
+    Ok(Claims { shared, foreign })
 }
 
 /// Every addon with a record on the board (`members` of `recs`, whose host scenes take `own_slots`
@@ -817,7 +834,10 @@ pub fn compose_screens(
     let read_from = |erp: &str, name: &str| first(stock.read(erp, name)?, name);
     let race_read = |name: &str| read_from(screens::FLOW_RACE, name);
     let race_tags = StockTags::race(&race_stock.root);
-    let shared = claims(stock, &recs, race_stock, spec_stock)?;
+    let Claims {
+        shared,
+        foreign: foreign_nodes,
+    } = claims(stock, &recs, race_stock, spec_stock)?;
 
     let cap_bytes = race_read(screens::CAP)?;
     let mut cap = Builder::new(&CAP_FACTS, &cap_bytes, mods, bar, Some(om_xm))?;
@@ -1107,8 +1127,29 @@ pub fn compose_screens(
                     n
                 }
             };
-            let (s, moved) = stock_edit::share(s, &scene, taken.entry(scene.clone()).or_default());
+            let held = taken.entry(scene.clone()).or_default();
+            let mut theirs = Vec::new();
+            for h in &s.hide {
+                if let Some(node) = foreign_nodes.get(&(s.template.clone(), h.clone())) {
+                    held.insert(h.clone());
+                    theirs.push(format!("{h} ({node})"));
+                }
+            }
+            let (s, moved) = stock_edit::share(s, &scene, held);
             let s = &s;
+            let moved: Vec<String> = moved
+                .into_iter()
+                .filter(|m| !foreign_nodes.contains_key(&(s.template.clone(), m.clone())))
+                .collect();
+            if !theirs.is_empty() {
+                out.lines.push(format!(
+                    "{}: another addon's template node shows and hides {} of {} too, so this record hides {} through wrapper nulls and the element shows only while both allow it",
+                    r.pfx,
+                    theirs.join(", "),
+                    scene.rsplit('/').next().unwrap_or(&scene),
+                    if theirs.len() == 1 { "it" } else { "them" }
+                ));
+            }
             if !moved.is_empty() {
                 out.lines.push(format!(
                     "{}: another record hides {} of {} too, so this record hides them through wrapper nulls",
@@ -1216,9 +1257,9 @@ pub fn compose_screens(
     Ok(out)
 }
 
-/// The scenes the composer writes only when several records share a stock part: a scene the
-/// `stock_nodes` of more than one entry hide one element of (the later entries wrap it,
-/// [`stock_edit::share`]), and the mask scenes of a screen more than one record is on (the later
+/// The scenes the composer writes only when several records share a stock part: a scene a
+/// `stock_nodes` entry hides elements of (a later entry, or another addon's node on the element, makes
+/// it wrap them, [`stock_edit::share`], and the wrapped scene is built on another addon's copy), and the mask scenes of a screen more than one record is on (the later
 /// records mask the board through wrappers).
 pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>> {
     let mut out = BTreeSet::new();
@@ -1238,7 +1279,7 @@ pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>>
         .filter(|i| i.record.screen.is_some())
         .flat_map(|i| &i.record.stock_nodes)
         .collect();
-    if entries.len() < 2 {
+    if entries.is_empty() {
         return Ok(out.into_iter().collect());
     }
     let read =
@@ -1261,6 +1302,9 @@ pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>>
             if !seen.insert((scene.clone(), h.clone())) {
                 out.insert(scene.clone());
             }
+        }
+        if !s.hide.is_empty() {
+            out.insert(scene);
         }
     }
     Ok(out.into_iter().collect())
