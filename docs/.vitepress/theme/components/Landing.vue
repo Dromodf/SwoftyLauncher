@@ -150,7 +150,40 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
         </ul>
       </section>
 
-      <section class="lp-section" aria-labelledby="lp-features">
+      <section v-if="fm.featureGames" class="lp-section lp-section--wide" aria-labelledby="lp-features">
+        <h2 id="lp-features" class="lp-heading" v-html="fm.featuresTitle" />
+        <div class="lp-game-blocks">
+          <section v-for="g in fm.featureGames" :key="g.name" class="lp-game-block" :aria-label="g.name">
+            <header class="lp-game-head">
+              <img class="lp-game-art" :src="asset(g.art)" alt="" width="256" height="256" loading="lazy" />
+              <div class="lp-game-name">
+                <h3>
+                  <span>{{ g.name }}</span><span v-if="g.badge" class="lp-badge">{{ g.badge }}</span>
+                </h3>
+                <p v-html="g.summary" />
+              </div>
+              <a v-if="g.docs" class="lp-game-link" :href="to(g.docs)">{{ g.docsText ?? "Docs" }} <Icon name="arrow" /></a>
+            </header>
+            <div class="lp-cards lp-cards--wide">
+              <component
+                :is="f.link ? 'a' : 'div'"
+                v-for="f in g.features"
+                :key="f.title"
+                class="lp-card"
+                :class="{ 'lp-card--static': !f.link }"
+                :href="f.link ? to(f.link) : undefined"
+              >
+                <span class="lp-card-icon"><Icon :name="f.icon" /></span>
+                <h4>{{ f.title }}</h4>
+                <p v-html="f.details" />
+                <span v-if="f.link" class="lp-card-more">Read more <Icon name="arrow" /></span>
+              </component>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section v-else class="lp-section" aria-labelledby="lp-features">
         <h2 id="lp-features" class="lp-heading" v-html="fm.featuresTitle" />
         <div class="lp-cards">
           <a v-for="f in fm.features" :key="f.title" class="lp-card" :href="to(f.link)">
