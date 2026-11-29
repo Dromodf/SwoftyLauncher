@@ -23,7 +23,7 @@ The cursor is the cell under the mouse, or the cell you moved to with the arrows
 
 - **Palette**: every object at once, in sections you scroll: Counters, Crates (one per ingredient), Cooking, Washing & serving, Kit, then one section per addon with level content, marked **ADDON**. **F** filters by name. `Tab` moves between sections; the open section's tiles show their keys, `1` to `9`.
 - **Selection card**: click an object, or pick it up, and its card opens next to it: cell and facing with buttons to move and turn it, the crate's ingredient, what sits on it, and **PICK UP**, **COPY**, **REMOVE**. `I` hides or shows the card.
-- **Level settings**: always open on the right. Name, description, base kitchen, players, time limit, movement, addons, recipes and checks. `L` jumps to the name.
+- **Level settings**: always open on the right. Name, description, base kitchen, players, time limit, movement, instructions, addons, recipes and checks. `L` jumps to the name.
 - **Status bar**: the cursor cell, the tool, saved or unsaved, the number of checks (click it to see them), and the keys that do something now.
 - **HIDE PANELS** (`H`) in the top bar collapses both panels; the kitchen is then all yours.
 - Every button shows what it does and its key when you point at it.
@@ -90,6 +90,18 @@ Players need the level's addons to play it. Opening a level whose addon you don'
 
 **MOVEMENT** picks a level-wide movement type from an addon, or **Normal** for the game's own handling. Pickups and floors that change movement, such as Taco Stand's hot sauce and salsa spill, go in the palette.
 
+### Instructions
+
+![The instructions setting](/screenshots/oc2-level-editor-instructions.png)
+
+**INSTRUCTIONS** is the popup players see before the round, in the game's own how-to-cook style. `<` and `>` pick:
+
+- **None**: no popup, the round starts straight away.
+- **Your own pages**: 1 to 4 pages of text. Each has its text and can have its own title. **Title** is the popup's title, the level's name when empty. **Label on the paper note** is the note in the corner, the game's **NEW RECIPE** when empty. **+ ADD A PAGE** adds one and **X** takes one out. A page without text is a check that stops **TEST** and **SAVE** until you confirm.
+- An addon's [instructions](../std/content-instructions), with pictures. Picking one puts its addon on the level's list.
+
+Players hold the button for a second to turn the page; a page turns itself after 15 seconds.
+
 ### Checks
 
 | Check | |
@@ -97,6 +109,7 @@ Players need the level's addons to play it. Opening a level whose addon you don'
 | No serving hatch | stops **TEST** and **SAVE** until you confirm |
 | No plates and no plate return | stops until you confirm |
 | A recipe needs an ingredient no crate gives | stops until you confirm |
+| An instructions page without text | stops until you confirm |
 | No plates on the counters, no bin, fewer chef starts than players | shown in the level panel |
 
 ![A check before testing](/screenshots/oc2-level-editor-validate.png)
@@ -130,10 +143,18 @@ Custom Level
   "base": {"scene": "s_sushi_1_1", "title": "Sushi 1-1"},
   "players": {"min": 1, "max": 4},
   "time_limit": 180,
-  "core": ">=0.3.0",
+  "core": ">=0.4.0",
   "addons": [
     {"id": "swofty.taco-stand", "version": "1.0.0", "name": "Taco Stand"}
   ],
+  "instructions": {
+    "title": "Pass the Plates",
+    "label": "How to play",
+    "pages": [
+      {"text": "Two kitchens, one hatch. Pass plates over the counter in the middle."},
+      {"title": "Dirty Plates", "text": "Plates come back dirty. Wash them before you plate up again."}
+    ]
+  },
   "layout": {
     "remove": [
       {"x": 2, "z": 1},
@@ -179,12 +200,13 @@ Next to it is `thumbnail.png`, 1280×720, taken from the editor's camera on **SA
 - `x`, `z`: cells of the kitchen's grid, the same grid the game uses for counters.
 - `rot`: the object's facing, 0, 90, 180 or 270 degrees around the vertical axis, as the base kitchen's objects report it.
 - `remove`: `"layer": "all"` (the default) removes the station and what is on it, `"item"` only what is on it.
-- `schema`: 2. The editor saves every level as schema 2; schema 1 files still load. `core` is `>=0.3.0` when the level uses addon content.
+- `schema`: 2. The editor saves every level as schema 2; schema 1 files still load. `core` is `>=0.3.0` when the level uses addon content and `>=0.4.0` when it has instructions.
 - `addons`: the addons the level needs, at most 16, with the version the editor had loaded. A level plays with that version or a newer one with the same major version.
 - `place`: an addon's station, floor or pickup is placed by its content id, `<addon id>/<id>`; an addon food's crate is a `crate` whose `item` is the food's content id.
 - `custom_recipes`: the level's own recipes, in the same shape as an addon's `Content.Recipe`. `id` is local to the level, without a slash. 1 to 6 parts; `prep` left out means raw; `score` 0 to 1000; `time` 10 to 600 seconds.
 - `recipes`: each entry has `order`, the game's order name, or `recipe`, a custom recipe's id or an addon recipe's content id. `weight` defaults to 1. `score` replaces the order's score.
 - `movement`: optional, a level-wide movement type's content id, such as `"movement": "<addon id>/ice"`; its addon goes in `addons` too.
+- `instructions`: optional, the popup before the round. An addon's instructions content id, such as `"instructions": "<addon id>/kitchen-rules"`, with its addon in `addons` too; or the level's own pages: `pages` (1 to 4) of `text` (at most 400 characters) and an optional `title`, with an optional `title` and `label` for the popup (at most 60 and 40 characters). A level's own pages have no pictures. Without it, the level shows no popup.
 - `chefs`: start cells for player 1 to 4. Players without one start where the base kitchen puts them.
 - `time_limit`: seconds, 30 to 1800.
 
@@ -199,7 +221,7 @@ A level is applied after the kitchen loads and before the game links its objects
 
 The editor lists the kinds the base kitchen has: it copies them from that kitchen. A level that places a kind its base kitchen lacks loads without it, with a warning in `core.log`.
 
-Refused levels: an unknown `kind`, a content id whose addon isn't in `addons`, a recipe entry with both or neither of `order` and `recipe`, a `recipe` that isn't a custom recipe or an addon's, a `crate` without `item`, an `item` on another kind, a `rot` that isn't a right angle, two stations or two items on one cell, a cell more than 40 from the centre, more than 600 placements, 30 recipes or 4 chefs, JSON over 512 KB.
+Refused levels: an unknown `kind`, a content id whose addon isn't in `addons`, `instructions` that aren't a content id or 1 to 4 pages with text, a recipe entry with both or neither of `order` and `recipe`, a `recipe` that isn't a custom recipe or an addon's, a `crate` without `item`, an `item` on another kind, a `rot` that isn't a right angle, two stations or two items on one cell, a cell more than 40 from the centre, more than 600 placements, 30 recipes or 4 chefs, JSON over 512 KB.
 
 ## Levels in addons
 

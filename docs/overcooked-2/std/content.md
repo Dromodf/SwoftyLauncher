@@ -1,11 +1,11 @@
 ---
 title: Level content
-description: The Content API. New foods, cooking types, recipes, movement types and chef animations that map makers place in their custom levels, registered from an addon's Load.
+description: The Content API. New foods, cooking types, recipes, movement types, chef animations and level instructions that map makers use in their custom levels, registered from an addon's Load.
 ---
 
 # Level content
 
-A level content addon adds things map makers build levels with: new foods with their own crates, new cooking stations, recipes, movement types and chef animations. The level editor shows them in its palette and recipe builder, and a level that uses them lists the addon. Players install it themselves, from Discover or from the level's description; a level doesn't play until its addons are installed.
+A level content addon adds things map makers build levels with: new foods with their own crates, new cooking stations, recipes, movement types, chef animations and the instructions a level shows before its round. The level editor shows them in its palette and recipe builder, and a level that uses them lists the addon. Players install it themselves, from Discover or from the level's description; a level doesn't play until its addons are installed.
 
 ```csharp [Dumplings.cs]
 using Swofty.Overcooked2;
@@ -67,6 +67,7 @@ namespace Dumplings
 | `Content.Movement(id)` | a level-wide handling, a floor surface or a pickup | [Movement](./content-movement) |
 | `Content.Animation(id)` | a chef animation on serve, level start or end, or an emote | [Animations](./content-animations) |
 | `Content.Prop(id)` | scenery or a marker the editor places | [Kitchen and props](./content-kitchen) |
+| `Content.Instructions(id)` | the popup before a level's round, with pictures | [Instructions](./content-instructions) |
 
 ## Ids and names
 
@@ -113,7 +114,7 @@ public sealed class ContentItem
     public string AddonVersion { get; }
     public string Name { get; }
     public string Category { get; }        // the palette section, the addon's name by default
-    public ContentKind Kind { get; }       // Ingredient, Station, Recipe, Movement, Surface, Pickup, Animation, Prop
+    public ContentKind Kind { get; }       // Ingredient, Station, Recipe, Movement, Surface, Pickup, Animation, Prop, Instructions
     public bool Placeable { get; }         // the editor can place it: a crate, station, surface, pickup or prop
     public int Number { get; }
     public Texture2D Icon { get; }
@@ -123,7 +124,7 @@ public sealed class ContentItem
 }
 ```
 
-`Definition` is an `IngredientDefinition`, `StationDefinition`, `RecipeSpec`, `MovementDefinition`, `AnimationDefinition` or `PropDefinition`, read-only once published.
+`Definition` is an `IngredientDefinition`, `StationDefinition`, `RecipeSpec`, `MovementDefinition`, `AnimationDefinition`, `PropDefinition` or `InstructionsDefinition`, read-only once published.
 
 ## Chefs
 
