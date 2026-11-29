@@ -530,6 +530,32 @@ public sealed class " + className + @" : IAddon
         }
 
         [Fact]
+        public void APropIsAPlaceableModelOrMarker()
+        {
+            string dll = BuildAddon("fair", Registers("F", @"
+        Content.Prop(""hub"").Name(""Carousel Hub"").Blocks(false).OnPlaced((go, cell) => { });
+        Content.Prop(""horse"").Name(""Horse"").Model(""models/horse.obj"");"));
+
+            IList<AddonInfo> addons = LoadAll(SessionWith(new Entry("fair", dll)));
+
+            Assert.Equal("fair/horse: the model models/horse.obj is not in the addon folder", addons[0].Error.Substring(addons[0].Error.IndexOf("fair/horse", StringComparison.Ordinal)));
+            Assert.Empty(Content.All);
+        }
+
+        [Fact]
+        public void OutsideAKitchenThereIsNoGrid()
+        {
+            Assert.False(Kitchen.Active);
+            Assert.Empty(Kitchen.Stations);
+            Assert.Equal(0f, Kitchen.RoundTime);
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Kitchen.CellOf(default(UnityEngine.Vector3)));
+            Assert.Equal("no kitchen is loaded", e.Message);
+            Assert.Equal(new Cell(2, -1), new Cell(2, -1));
+            Assert.NotEqual(new Cell(2, -1), new Cell(-1, 2));
+            Assert.Equal("2,-1", new Cell(2, -1).ToString());
+        }
+
+        [Fact]
         public void OutsideTheGameThereAreNoChefs()
         {
             Assert.Empty(Content.Chefs);

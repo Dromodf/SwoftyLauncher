@@ -65,6 +65,7 @@ namespace Dumplings
 | `Content.Recipe(id)` | an order | [Recipes](./content-recipes) |
 | `Content.Movement(id)` | a level-wide handling, a floor surface or a pickup | [Movement](./content-movement) |
 | `Content.Animation(id)` | a chef animation on serve, level start or end, or an emote | [Animations](./content-animations) |
+| `Content.Prop(id)` | scenery or a marker the editor places | [Kitchen and props](./content-kitchen) |
 
 ## Ids and names
 
@@ -111,8 +112,8 @@ public sealed class ContentItem
     public string AddonVersion { get; }
     public string Name { get; }
     public string Category { get; }        // the palette section, the addon's name by default
-    public ContentKind Kind { get; }       // Ingredient, Station, Recipe, Movement, Surface, Pickup, Animation
-    public bool Placeable { get; }         // the editor can place it: a crate, station, surface or pickup
+    public ContentKind Kind { get; }       // Ingredient, Station, Recipe, Movement, Surface, Pickup, Animation, Prop
+    public bool Placeable { get; }         // the editor can place it: a crate, station, surface, pickup or prop
     public int Number { get; }
     public Texture2D Icon { get; }
     public string IconPath { get; }
@@ -121,7 +122,7 @@ public sealed class ContentItem
 }
 ```
 
-`Definition` is an `IngredientDefinition`, `StationDefinition`, `RecipeSpec`, `MovementDefinition` or `AnimationDefinition`, read-only once published.
+`Definition` is an `IngredientDefinition`, `StationDefinition`, `RecipeSpec`, `MovementDefinition`, `AnimationDefinition` or `PropDefinition`, read-only once published.
 
 ## Chefs
 

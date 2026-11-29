@@ -190,6 +190,9 @@ namespace Swofty.Overcooked2.Core
                         case ContentKind.Pickup:
                             prototypes[item.Id] = ContentMovement.BuildPrototype(item, root.transform);
                             break;
+                        case ContentKind.Prop:
+                            prototypes[item.Id] = ContentProps.BuildPrototype(item, root.transform, t.Counter);
+                            break;
                     }
                 }
                 catch (Exception e)

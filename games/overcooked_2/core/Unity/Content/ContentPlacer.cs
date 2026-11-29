@@ -74,6 +74,7 @@ namespace Swofty.Overcooked2.Core
                 clone.transform.localScale = info.Scale;
             }
             clone.transform.SetAsLastSibling();
+            ContentProps.Placed(clone, p.X, p.Z);
             return clone;
         }
     }
