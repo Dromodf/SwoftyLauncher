@@ -31,6 +31,8 @@ namespace Swofty.Overcooked2.Core
             MenuInjector.Install(harmony, host);
             SceneManager.sceneLoaded += OnSceneLoaded;
             MainMenu.AddButton("swofty.addons", "Addons", AddonsDialog.Show);
+            LevelRunner.Install(harmony, host);
+            MainMenu.Shown += LevelRunner.OnMainMenuShown;
         }
 
         private static string ReadGameVersion()
@@ -61,6 +63,17 @@ namespace Swofty.Overcooked2.Core
             else
             {
                 host.Log.Info("scene " + scene.name + " loaded (" + mode + ")");
+            }
+            if (mode == LoadSceneMode.Single)
+            {
+                try
+                {
+                    LevelRunner.OnSceneLoaded(scene);
+                }
+                catch (Exception e)
+                {
+                    host.Log.Error("custom levels on scene load: " + Events.Describe(e));
+                }
             }
             SceneDump.OnSceneLoaded(scene.name);
             Game.RaiseSceneLoaded(scene.name);
@@ -132,6 +145,7 @@ namespace Swofty.Overcooked2.Core
             }
             DialogBackend.Pump();
             SceneDump.Tick();
+            LevelRunner.Tick();
         }
     }
 }
