@@ -6,6 +6,8 @@ namespace Swofty.Overcooked2.Core
 {
     internal static class Ghosts
     {
+        internal static readonly Dictionary<Renderer, bool> Hidden = new Dictionary<Renderer, bool>();
+
         internal static GameObject Make(GameObject template, string name)
         {
             Transform src = template.transform;
@@ -14,7 +16,9 @@ namespace Swofty.Overcooked2.Core
             root.hideFlags = HideFlags.DontSave;
             foreach (Renderer r in template.GetComponentsInChildren<Renderer>(false))
             {
-                if (!r.enabled || !r.gameObject.activeInHierarchy || Inside(r.transform, src))
+                bool was;
+                bool on = Hidden.TryGetValue(r, out was) ? was : r.enabled;
+                if (!on || !r.gameObject.activeInHierarchy || Inside(r.transform, src))
                 {
                     continue;
                 }
@@ -24,7 +28,7 @@ namespace Swofty.Overcooked2.Core
                 if (mr != null)
                 {
                     MeshFilter mf = r.GetComponent<MeshFilter>();
-                    mesh = mf == null ? null : mf.sharedMesh;
+                    mesh = Unbatched.Batched(r) ? Unbatched.Original(r, src, template.name) : mf == null ? null : mf.sharedMesh;
                 }
                 else if (sr != null)
                 {
@@ -51,34 +55,55 @@ namespace Swofty.Overcooked2.Core
             return root;
         }
 
+        internal static string Describe(GameObject go)
+        {
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                Mesh mesh = mf == null ? null : mf.sharedMesh;
+                sb.Append("\n    ").Append(r.name).Append(' ').Append(r.GetType().Name)
+                    .Append(r.enabled ? " on" : " off").Append(r.gameObject.activeInHierarchy ? "" : " inactive")
+                    .Append(" mesh=").Append(mesh == null ? "-" : mesh.name + " v" + mesh.vertexCount + " sub" + mesh.subMeshCount + (mesh.isReadable ? " readable" : "") + " bounds " + mesh.bounds.center + " " + mesh.bounds.size)
+                    .Append(" mats=").Append(r.sharedMaterials.Length).Append(Unbatched.Info(r)).Append(" layer ").Append(r.gameObject.layer)
+                    .Append(" at ").Append(r.transform.position);
+            }
+            return sb.ToString();
+        }
+
         internal static List<Material> Tint(GameObject ghost, Color tint)
         {
             List<Material> made = new List<Material>();
             foreach (Renderer r in ghost.GetComponentsInChildren<Renderer>(true))
             {
-                Material[] mats = r.sharedMaterials;
-                for (int i = 0; i < mats.Length; i++)
-                {
-                    if (mats[i] == null)
-                    {
-                        continue;
-                    }
-                    Material m = new Material(mats[i]);
-                    m.hideFlags = HideFlags.HideAndDontSave;
-                    foreach (string prop in new[] { "_Color", "_TintColor", "_MainColor", "_BaseColor" })
-                    {
-                        if (m.HasProperty(prop))
-                        {
-                            Color c = m.GetColor(prop);
-                            m.SetColor(prop, new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
-                        }
-                    }
-                    mats[i] = m;
-                    made.Add(m);
-                }
-                r.sharedMaterials = mats;
+                r.sharedMaterials = Tinted(r.sharedMaterials, tint, made);
             }
             return made;
+        }
+
+        private static Material[] Tinted(Material[] source, Color tint, List<Material> made)
+        {
+            Material[] mats = (Material[])source.Clone();
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i] == null)
+                {
+                    continue;
+                }
+                Material m = new Material(mats[i]);
+                m.hideFlags = HideFlags.HideAndDontSave;
+                foreach (string prop in new[] { "_Color", "_TintColor", "_MainColor", "_BaseColor" })
+                {
+                    if (m.HasProperty(prop))
+                    {
+                        Color c = m.GetColor(prop);
+                        m.SetColor(prop, new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                    }
+                }
+                mats[i] = m;
+                made.Add(m);
+            }
+            return mats;
         }
 
         internal static void SetLayer(GameObject go, int layer)

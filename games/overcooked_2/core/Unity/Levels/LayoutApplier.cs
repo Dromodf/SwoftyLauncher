@@ -100,6 +100,7 @@ namespace Swofty.Overcooked2.Core
             Transform source = template.Go.transform;
             GameObject clone = UnityEngine.Object.Instantiate(template.Go, holder.transform, false);
             clone.name = template.Go.name + " (Swofty " + n + ")";
+            Unbatch(template.Go, clone);
             KitchenScan.StripNested(clone);
             if (ingredient != null)
             {
@@ -122,6 +123,19 @@ namespace Swofty.Overcooked2.Core
             clone.transform.SetParent(parent, false);
             clone.transform.SetAsLastSibling();
             return clone;
+        }
+
+        private static void Unbatch(GameObject template, GameObject clone)
+        {
+            Renderer[] from = template.GetComponentsInChildren<Renderer>(true);
+            Renderer[] to = clone.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < from.Length && i < to.Length; i++)
+            {
+                if (from[i].name == to[i].name && Unbatched.Batched(from[i]))
+                {
+                    Unbatched.Replace(to[i], clone.transform, template.name);
+                }
+            }
         }
 
         internal static Vector3 AttachPoint(GameObject station)

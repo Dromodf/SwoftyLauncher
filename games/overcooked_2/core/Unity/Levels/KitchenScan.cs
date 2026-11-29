@@ -150,6 +150,20 @@ namespace Swofty.Overcooked2.Core
                     scan.Chefs.Add(c.Value);
                 }
             }
+            List<GameObject> roots = new List<GameObject>();
+            KitchenObject counter;
+            if (scan.Templates.TryGetValue("counter", out counter))
+            {
+                roots.Add(counter.Go);
+            }
+            foreach (KitchenObject o in scan.Objects)
+            {
+                if (o.Kind.Layer == KindLayer.Station)
+                {
+                    roots.Add(o.Go);
+                }
+            }
+            Unbatched.Prime(roots);
             return scan;
         }
 
