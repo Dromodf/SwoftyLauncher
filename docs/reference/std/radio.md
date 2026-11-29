@@ -156,7 +156,7 @@ Strings are validated as UTF-8 (overlong forms, surrogates and values past U+10F
 
 There is one channel, so lines play one at a time, whoever posted them. The rule:
 
-1. A line waits until nothing plays and the gap of 0.4 s after the last line is over.
+1. A line waits until nothing plays and the gap of 0.4 s after the last line, an addon's or the game's, is over.
 2. The next line is the waiting one of the highest category: `incident`, then `strategy`, then `other`; among equals the one posted first.
 3. A playing line is never cut for another addon's line, whatever its category. `cancel` and the line's own length end it.
 4. **The game's own radio wins.** While the player's engineer or driver reply is on the air (the [voice line](./speech) events, category 2 from `engineer` or `drivers`), no addon line starts, and an addon line that is playing when the game's line starts ends as `preempted` and is not played again. The core cannot hold the game's own lines back, so one the game posts during an addon line starts on top of it for the moment before the core stops the clip, at the next frame. On a build without the speech events the core never sees the game's radio, and only addon lines use the channel.

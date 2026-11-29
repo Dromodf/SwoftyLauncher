@@ -40,7 +40,7 @@ std::atomic<uint32_t> logged_lines{0};
 std::atomic<bool> first_post{false};
 std::mutex refused_lock;
 std::map<std::string, uint32_t> refused;
-bool clip_playing = false;
+rl::ClipTracker clip;
 
 double now()
 {
@@ -166,6 +166,8 @@ int rd_post(const SwoftyRadioLine *line, uint32_t *id)
     if (int r = rl::check_audio_path(line->audio, req.audio); r != SWOFTY_RADIO_OK)
         return refuse(addon, "post", r, line->audio ? line->audio : "");
     if (!req.audio.empty()) {
+        if (int r = channel().room(req.category); r != SWOFTY_RADIO_OK)
+            return refuse(addon, "post", r);
         std::string detail;
         Clip clip = read_clip(addon, req.audio, detail);
         if (!clip.ok)
@@ -231,14 +233,13 @@ void start_clip(const rl::Moment &m)
     if (!fn(full.c_str(), nullptr, SND_FILENAME_FLAG | SND_ASYNC_FLAG | SND_NODEFAULT_FLAG))
         swofty::log("[radio] line %08x: PlaySound refused %s", m.payload.id, rel.c_str());
     else
-        clip_playing = true;
+        clip.started(m.payload.id);
 }
 
-void stop_clip()
+void stop_clip(uint32_t id)
 {
-    if (!clip_playing)
+    if (!clip.ends(id))
         return;
-    clip_playing = false;
     if (PlaySoundW_fn fn = play_sound())
         fn(nullptr, nullptr, 0);
 }
@@ -276,10 +277,8 @@ void emit(const rl::Moment &m)
         break;
     }
     case rl::Moment::Kind::end: {
-        if (p.has_audio && p.reason != rd::End::finished)
-            stop_clip();
-        else if (p.has_audio)
-            clip_playing = false;
+        if (p.has_audio)
+            stop_clip(p.id);
         if (talks(m, false))
             swofty::log("[radio] line %08x ended after %u ms: %s", p.id, p.played_ms, rd::name(p.reason));
         re::Ended out;

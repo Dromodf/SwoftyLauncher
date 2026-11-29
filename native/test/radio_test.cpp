@@ -332,17 +332,66 @@ static void game_radio_checks()
     c.tick(2.0, 1, true, s);
     expect(s.order().empty(), "it does not start over the game's radio");
     c.tick(2.1, 1, false, s);
+    expect(s.order().empty(), "the gap of 0.4 s follows the game's line");
+    c.tick(2.5, 1, false, s);
     expect(s.order() == "S", "it starts when the game's radio is over");
     s.clear();
     c.add("x", req("later", 0, 1, 3000), 2.2, b);
-    c.tick(2.5, 1, true, s);
+    c.tick(2.6, 1, true, s);
     expect(s.order() == "LE" && s.got[1].payload.id == a && s.got[1].payload.reason == rd::End::preempted,
            "the game's radio cuts a playing line: " + s.order());
     s.clear();
     c.tick(3.0, 1, true, s);
+    c.tick(3.2, 1, false, s);
+    expect(s.order().empty(), "the next line waits out the gap");
     c.tick(3.5, 1, false, s);
     expect(s.order() == "S" && s.got[0].payload.id == b, "the next line waits, then goes after it");
     expect(c.pending("x") == 1, "a preempted line is not played again");
+}
+
+static void clip_tracker_checks()
+{
+    rl::ClipTracker t;
+    expect(!t.ends(5), "nothing plays at first");
+    t.started(7);
+    expect(!t.ends(5) && t.id() == 7, "the end of a line that never played leaves the clip alone");
+    expect(t.ends(7) && !t.ends(7), "the playing line's end stops its clip once");
+    t.started(8);
+    t.started(9);
+    expect(!t.ends(8) && t.ends(9), "a newer clip replaces the older one");
+
+    rl::Channel c;
+    Sink s;
+    uint32_t a = 0, b = 0;
+    rl::Request r = req("clip a", 0, 1, 5000);
+    r.audio = "a.wav";
+    c.add("x", r, 0.0, a);
+    r.audio = "b.wav";
+    c.add("x", r, 0.0, b);
+    rl::ClipTracker live;
+    auto feed = [&](const rl::Moment &m) {
+        s(m);
+        if (m.kind == rl::Moment::Kind::start && m.payload.has_audio)
+            live.started(m.payload.id);
+    };
+    c.tick(0.1, 1, false, feed);
+    c.cancel("x", b);
+    s.clear();
+    c.tick(0.2, 1, false, feed);
+    expect(s.order() == "E" && s.got[0].payload.id == b && !live.ends(b) && live.id() == a, "cancelling a queued clip line does not stop the playing clip");
+    c.tick(5.2, 1, false, feed);
+    expect(live.ends(a), "a clip line that finishes stops its own clip");
+}
+
+static void room_checks()
+{
+    rl::Channel c;
+    uint32_t id = 0;
+    for (size_t i = 0; i < rl::QUEUE_LINES; i++)
+        c.add("x", req("fill", 1), 0.0, id);
+    expect(c.room(1) == SWOFTY_RADIO_FULL && c.room(0) == SWOFTY_RADIO_FULL, "a full queue has no room for an equal or lower category");
+    expect(c.room(2) == SWOFTY_RADIO_OK, "a higher category finds room");
+    expect(c.add("x", req("same", 1), 0.0, id) == SWOFTY_RADIO_FULL, "add agrees with room");
 }
 
 static void limits_checks()
@@ -460,6 +509,8 @@ int main()
     clip_checks();
     cancel_checks();
     game_radio_checks();
+    clip_tracker_checks();
+    room_checks();
     limits_checks();
     session_checks();
     sdk_checks();

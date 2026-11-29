@@ -173,6 +173,22 @@ inline uint32_t planned_ms(uint32_t asked_ms, uint32_t clip_ms, size_t text_char
     return std::clamp<uint32_t>(ms, rd::MIN_MS, rd::MAX_MS);
 }
 
+class ClipTracker {
+public:
+    void started(uint32_t id) { id_ = id; }
+    bool ends(uint32_t id)
+    {
+        if (!id_ || id_ != id)
+            return false;
+        id_ = 0;
+        return true;
+    }
+    uint32_t id() const { return id_; }
+
+private:
+    uint32_t id_ = 0;
+};
+
 struct Moment {
     enum class Kind : uint8_t { line, start, end } kind;
     rd::events::Line payload;
@@ -195,22 +211,22 @@ public:
         return SWOFTY_RADIO_OK;
     }
 
+    // ok when a line of this category would find room now, full when the queue holds QUEUE_LINES and none ranks below it.
+    int room(uint8_t category) const
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        return victim(category) || waiting() < QUEUE_LINES ? SWOFTY_RADIO_OK : SWOFTY_RADIO_FULL;
+    }
+
     // Queues a checked request. full when the queue holds QUEUE_LINES and none of them ranks below it.
     int add(const std::string &addon, Request r, double now, uint32_t &id)
     {
         std::lock_guard<std::mutex> g(lock_);
-        size_t waiting = 0;
-        for (const Entry &e : queue_)
-            waiting += !e.cancelled && !e.dropped;
-        if (waiting >= QUEUE_LINES) {
-            Entry *victim = nullptr;
-            for (Entry &e : queue_)
-                if (!e.cancelled && !e.dropped && (!victim || e.request.category < victim->request.category ||
-                                     (e.request.category == victim->request.category && e.order > victim->order)))
-                    victim = &e;
-            if (!victim || victim->request.category >= r.category)
+        if (waiting() >= QUEUE_LINES) {
+            Entry *v = victim(r.category);
+            if (!v)
                 return SWOFTY_RADIO_FULL;
-            victim->dropped = true;
+            v->dropped = true;
         }
         Entry e;
         e.id = rd::ID_BIT | (++last_ & ~rd::ID_BIT);
@@ -286,6 +302,26 @@ private:
         bool announced = false, cancelled = false, dropped = false;
     };
 
+    size_t waiting() const
+    {
+        size_t n = 0;
+        for (const Entry &e : queue_)
+            n += !e.cancelled && !e.dropped;
+        return n;
+    }
+
+    Entry *victim(uint8_t category)
+    {
+        Entry *v = nullptr;
+        for (Entry &e : queue_)
+            if (!e.cancelled && !e.dropped && (!v || e.request.category < v->request.category ||
+                                 (e.request.category == v->request.category && e.order > v->order)))
+                v = &e;
+        return v && v->request.category < category ? v : nullptr;
+    }
+
+    const Entry *victim(uint8_t category) const { return const_cast<Channel *>(this)->victim(category); }
+
     void step(double now, uint64_t serial, bool game_busy, std::vector<Moment> &out)
     {
         bool changed = serial_set_ && serial != serial_;
@@ -322,6 +358,8 @@ private:
             out.push_back(make(Moment::Kind::end, e, now, why));
             queue_.erase(queue_.begin() + ptrdiff_t(i));
         }
+        if (game_busy)
+            gap_until_ = now + GAP_SECONDS;
         if (playing_ || game_busy || now < gap_until_ || queue_.empty())
             return;
         size_t best = 0;
