@@ -8,17 +8,17 @@ namespace Swofty.Overcooked2.Core
     {
         internal static readonly Dictionary<Renderer, bool> Hidden = new Dictionary<Renderer, bool>();
 
-        internal static GameObject Make(GameObject template, string name)
+        internal static GameObject Make(GameObject template, string name, bool inactive = false)
         {
             Transform src = template.transform;
             GameObject root = new GameObject(name);
             UnityEngine.Object.DontDestroyOnLoad(root);
             root.hideFlags = HideFlags.DontSave;
-            foreach (Renderer r in template.GetComponentsInChildren<Renderer>(false))
+            foreach (Renderer r in template.GetComponentsInChildren<Renderer>(inactive))
             {
                 bool was;
                 bool on = Hidden.TryGetValue(r, out was) ? was : r.enabled;
-                if (!on || !r.gameObject.activeInHierarchy || Inside(r.transform, src))
+                if (!on || (!inactive && !r.gameObject.activeInHierarchy) || (inactive && !r.gameObject.activeSelf) || Inside(r.transform, src))
                 {
                     continue;
                 }
@@ -157,6 +157,38 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             hidden.Clear();
+        }
+
+        internal static GameObject Marker(string name, Texture icon, Vector3 cell)
+        {
+            GameObject root = new GameObject(name);
+            float w = Math.Max(0.4f, Math.Min(Math.Abs(cell.x), Math.Abs(cell.z)) * 0.92f);
+            Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default");
+            GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            UnityEngine.Object.DestroyImmediate(block.GetComponent<Collider>());
+            block.name = "block";
+            block.transform.SetParent(root.transform, false);
+            block.transform.localScale = new Vector3(w, w * 0.9f, w);
+            block.transform.localPosition = new Vector3(0f, w * 0.45f, 0f);
+            Material body = new Material(shader);
+            body.hideFlags = HideFlags.HideAndDontSave;
+            body.color = new Color(0.93f, 0.62f, 0.32f, 1f);
+            block.GetComponent<Renderer>().sharedMaterial = body;
+            if (icon != null)
+            {
+                GameObject face = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                UnityEngine.Object.DestroyImmediate(face.GetComponent<Collider>());
+                face.name = "icon";
+                face.transform.SetParent(root.transform, false);
+                face.transform.localPosition = new Vector3(0f, w * 0.91f, 0f);
+                face.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                face.transform.localScale = new Vector3(w * 0.8f, w * 0.8f, 1f);
+                Material top = new Material(shader);
+                top.hideFlags = HideFlags.HideAndDontSave;
+                top.mainTexture = icon;
+                face.GetComponent<Renderer>().sharedMaterial = top;
+            }
+            return root;
         }
 
         internal static Material LineMaterial()

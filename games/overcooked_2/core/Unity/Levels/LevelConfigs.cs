@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -32,8 +33,30 @@ namespace Swofty.Overcooked2.Core
             Type entryType = R.Need("RecipeList+Entry");
             List<object> entries = new List<object>();
             List<UnityEngine.Object> orders = new List<UnityEngine.Object>();
+            List<UnityEngine.Object> kitchenNodes = KitchenNodes(config);
             foreach (LevelRecipe recipe in level.Layout.Recipes)
             {
+                if (recipe.Recipe != null)
+                {
+                    object made = null;
+                    try
+                    {
+                        RecipeSpec spec = level.Layout.FindCustom(recipe.Recipe);
+                        made = spec != null
+                            ? ContentRecipes.FromLevelSpec(spec, level.Layout.CustomRecipes.IndexOf(spec), recipe.Weight, recipe.Score, kitchenNodes, log, level.Id)
+                            : ContentRecipes.Entry(recipe.Recipe, recipe.Weight, recipe.Score, kitchenNodes, log, level.Id);
+                    }
+                    catch (Exception e)
+                    {
+                        log.Warn("custom level " + level.Id + ": recipe " + recipe.Recipe + " could not be built: " + Events.Describe(e) + "; left out");
+                    }
+                    if (made != null)
+                    {
+                        entries.Add(made);
+                        orders.Add((UnityEngine.Object)R.Get(made, "m_order"));
+                    }
+                    continue;
+                }
                 object found = null;
                 foreach (object e in BaseKitchens.RecipeEntries(kitchen))
                 {
@@ -73,6 +96,20 @@ namespace Swofty.Overcooked2.Core
             object freestyle = baseList == null ? null : R.Get(baseList, "m_freestyle");
             R.Set(list, "m_freestyle", freestyle ?? Array.CreateInstance(entryType, 0));
             R.Set(round, "m_recipes", list);
+            FieldInfo manual = AccessTools.Field(round.GetType(), "m_manualOrder");
+            if (manual != null)
+            {
+                manual.SetValue(round, Array.CreateInstance(entryType, 0));
+            }
+            FieldInfo phaseField = AccessTools.Field(round.GetType(), "Phases");
+            Array phases = phaseField == null ? null : phaseField.GetValue(round) as Array;
+            if (phases != null)
+            {
+                foreach (object phase in phases)
+                {
+                    R.Set(phase, "Recipes", list);
+                }
+            }
             ExtendMatching(config, orders);
             return config;
         }
@@ -90,7 +127,14 @@ namespace Swofty.Overcooked2.Core
             List<UnityEngine.Object> extra = new List<UnityEngine.Object>();
             foreach (UnityEngine.Object o in orders)
             {
-                if (!known.Contains(o) && !extra.Contains(o))
+                if (!Has(known, o) && !Has(extra, o))
+                {
+                    extra.Add(o);
+                }
+            }
+            foreach (UnityEngine.Object o in ContentKitchen.MatchingNodes())
+            {
+                if (!Has(known, o) && !Has(extra, o))
                 {
                     extra.Add(o);
                 }
@@ -116,6 +160,23 @@ namespace Swofty.Overcooked2.Core
             R.Set(fresh, "m_includeLists", matching == null ? Array.CreateInstance(R.Need("RecipeMatchList"), 0) : R.Get(matching, "m_includeLists"));
             R.Set(fresh, "m_cookingSteps", matching == null ? Array.CreateInstance(R.Need("CookingStepData"), 0) : R.Get(matching, "m_cookingSteps"));
             field.SetValue(config, fresh);
+        }
+
+        private static bool Has(List<UnityEngine.Object> list, UnityEngine.Object o)
+        {
+            return list.Exists(x => ReferenceEquals(x, o));
+        }
+
+        private static List<UnityEngine.Object> KitchenNodes(ScriptableObject config)
+        {
+            FieldInfo field = AccessTools.Field(config.GetType(), "m_recipeMatchingList");
+            ScriptableObject matching = field == null ? null : field.GetValue(config) as ScriptableObject;
+            List<UnityEngine.Object> nodes = new List<UnityEngine.Object>();
+            if (matching != null)
+            {
+                Collect(matching, nodes, new HashSet<UnityEngine.Object>());
+            }
+            return nodes;
         }
 
         private static void Collect(object list, List<UnityEngine.Object> into, HashSet<UnityEngine.Object> seen)

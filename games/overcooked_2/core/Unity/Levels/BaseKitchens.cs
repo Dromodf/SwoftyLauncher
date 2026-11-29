@@ -324,6 +324,15 @@ namespace Swofty.Overcooked2.Core
 
         internal static object RoundData(object config)
         {
+            MethodInfo get = HarmonyLib.AccessTools.Method(config.GetType(), "GetRoundData");
+            if (get != null)
+            {
+                object round = get.Invoke(config, null);
+                if (round != null)
+                {
+                    return round;
+                }
+            }
             FieldInfo rounds = HarmonyLib.AccessTools.Field(config.GetType(), "m_rounds");
             if (rounds == null)
             {

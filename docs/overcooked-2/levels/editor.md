@@ -10,7 +10,7 @@ description: Build a custom Overcooked 2 level on one of the game's kitchens, te
 Open it from the main menu: **MODS**, then **LEVEL EDITOR**. The launcher's **Open editor** does the same.
 
 1. Pick a base kitchen, or one of **YOUR LEVELS**: arrows and **Enter**, or click. **P** plays one of your levels.
-2. The kitchen loads with the round held. The palette is on the left, the inspector and the level panel on the right, the status bar at the bottom.
+2. The kitchen loads with the round held. The palette is on the left, the level settings on the right, the status bar at the bottom, and a card next to whatever you select.
 3. Build, pick the orders, set the time limit and the name.
 4. **TEST** (`F5`) plays it. When the round ends, or you quit from the pause menu, you are back in the editor.
 5. **SAVE** (`Ctrl+S`) writes the level to `levels/mine/<id>/`. **EXIT** (`Esc`) goes back to the main menu and asks first when there are unsaved changes.
@@ -19,11 +19,12 @@ Open it from the main menu: **MODS**, then **LEVEL EDITOR**. The launcher's **Op
 
 The cursor is the cell under the mouse, or the cell you moved to with the arrows. The ghost of the brush shows on it: green where it fits, amber where it replaces what is there, red where it can't go, with the reason next to it.
 
-- **Palette**: the objects the base kitchen has, in five categories: Counters, Crates (one per ingredient), Cooking, Washing & serving, Kit. Each slot shows its key, `1` to `9`.
-- **Inspector**: the selected object, or the one under the cursor. Its cell and facing with buttons to move and turn it, the crate's ingredient, what sits on it, and **MOVE**, **COPY**, **REMOVE**.
-- **Level**: name, description, base kitchen, players, time limit, recipes and checks.
-- **Status bar**: the cursor cell, the tool, saved or unsaved, the number of checks, and the keys that do something now.
-- **H** collapses the panels; the kitchen is then all yours.
+- **Palette**: every object at once, in sections you scroll: Counters, Crates (one per ingredient), Cooking, Washing & serving, Kit, then one section per addon with level content, marked **ADDON**. **F** filters by name. `Tab` moves between sections; the open section's tiles show their keys, `1` to `9`.
+- **Selection card**: click an object, or pick it up, and its card opens next to it: cell and facing with buttons to move and turn it, the crate's ingredient, what sits on it, and **PICK UP**, **COPY**, **REMOVE**. `I` hides or shows the card.
+- **Level settings**: always open on the right. Name, description, base kitchen, players, time limit, movement, addons, recipes and checks. `L` jumps to the name.
+- **Status bar**: the cursor cell, the tool, saved or unsaved, the number of checks (click it to see them), and the keys that do something now.
+- **HIDE PANELS** (`H`) in the top bar collapses both panels; the kitchen is then all yours.
+- Every button shows what it does and its key when you point at it.
 
 Every action has a key. **F1** shows them all in the editor:
 
@@ -48,13 +49,16 @@ Every action has a key. **F1** shows them all in the editor:
 |  | `Q` | Previous object in the category |
 |  | `E` | Next object in the category |
 |  | `V` | Select tool: drop the brush |
+|  | `F` | Filter the palette by name |
 | **Edit** | `Ctrl+Z` | Undo |
 |  | `Ctrl+Y`, `Ctrl+Shift+Z` | Redo |
 | **Level** | `Ctrl+S` | Save |
 |  | `F5`, `T` | Test-play; the end of the round comes back here |
-|  | `L` | Open the level panel: name, players, time, recipes |
-|  | `I` | Open the inspector |
-| **View** | `F1`, `?` | Show these keys |
+|  | `L` | Jump to the level settings: name, players, time, movement, addons, recipes |
+|  | `N` | Make a custom recipe |
+|  | `U` | Choose the level's addons |
+| **View** | `I` | Show or hide the card next to the selection |
+|  | `F1`, `?` | Show these keys |
 |  | `G` | Show or hide the grid |
 |  | `H` | Collapse or expand the panels |
 |  | `Esc` | Back out: close, drop, deselect, drop the brush, then leave |
@@ -64,7 +68,25 @@ Every action has a key. **F1** shows them all in the editor:
 
 Placing a station on a cell the kitchen already uses replaces what is there. Items such as pots and plates go on a counter or a station that holds them: a hob takes a pot, pan or basket, a mixer a bowl, and bins, sinks, plate returns and the serving hatch take nothing. Moving or turning a station takes what is on it along.
 
-**RECIPES**, in the level panel, starts with the base level's orders. **CHANGE THE ORDERS** makes them yours to add to, remove and weigh: every recipe of the base kitchen's world can be added. Each shows its ingredients, red when no crate gives one.
+**RECIPES** starts with the base level's orders. **+ ADD A RECIPE** opens the list of what can go on the menu: the recipes of the base kitchen's world, the recipes of your addons, and your own. Once the menu is yours, each recipe has **How often** (`-`, `+`) and **X** to take it off. Each shows its ingredients, and what's missing when the kitchen can't make it.
+
+### Your own recipes
+
+![The recipe builder](/screenshots/oc2-level-editor-recipe.png)
+
+**+ CUSTOM** (`N`) opens the recipe builder: a name, the dish it is served on, up to 6 parts, the score and how long the order waits. Each part is an ingredient (the kitchen's crates and your addons' foods) and its prep: raw, chopped, boiled, fried, baked, mixed, grilled, or an addon station's prep such as Taco Stand's toasted. The checks under it say what the kitchen still needs, such as a crate or the station for a prep. **SAVE RECIPE** (`Enter`) puts it on the menu; **EDIT** on its row changes it later.
+
+`Up`/`Down` picks a part, `Left`/`Right` changes its ingredient, `Shift+Left`/`Shift+Right` its prep, `Ins` adds a part and `Del` removes one.
+
+### Addons
+
+![Choosing the level's addons](/screenshots/oc2-level-editor-addons.png)
+
+Content from addons that have it (`"level_content": true`) shows in the palette, the recipe list and the movement picker. Placing it, or using it in a recipe, puts the addon on the level's list; **CHOOSE** (`U`) under **ADDONS** turns addons on and off by hand. An addon that is still in use can't be turned off.
+
+Players need the level's addons to play it. Opening a level whose addon you don't have says which one is missing and that it's in Discover in Swofty Launcher.
+
+**MOVEMENT** picks a level-wide movement type from an addon, or **Normal** for the game's own handling. Pickups and floors that change movement, such as Taco Stand's hot sauce and salsa spill, go in the palette.
 
 ### Checks
 
@@ -96,7 +118,7 @@ Custom Level
 
 ```json [levels/mine/5ca1ab1e0c02/level.json]
 {
-  "schema": 1,
+  "schema": 2,
   "game": "overcooked_2",
   "id": "5ca1ab1e0c02",
   "name": "Pass the Plates",
@@ -106,7 +128,10 @@ Custom Level
   "base": {"scene": "s_sushi_1_1", "title": "Sushi 1-1"},
   "players": {"min": 1, "max": 4},
   "time_limit": 180,
-  "core": ">=0.2.0",
+  "core": ">=0.3.0",
+  "addons": [
+    {"id": "swofty.taco-stand", "version": "1.0.0", "name": "Taco Stand"}
+  ],
   "layout": {
     "remove": [
       {"x": 2, "z": 1},
@@ -115,10 +140,27 @@ Custom Level
     "place": [
       {"kind": "hob", "x": 0, "z": 0, "rot": 90},
       {"kind": "pot", "x": 0, "z": 0, "rot": 0},
-      {"kind": "crate", "x": 1, "z": 0, "rot": 180, "item": "Onion"}
+      {"kind": "crate", "x": 1, "z": 0, "rot": 180, "item": "Onion"},
+      {"kind": "crate", "x": 2, "z": 0, "rot": 180, "item": "swofty.taco-stand/tortilla"},
+      {"kind": "swofty.taco-stand/comal", "x": 3, "z": 0, "rot": 0}
+    ],
+    "custom_recipes": [
+      {
+        "id": "fish-taco",
+        "name": "Fish Taco",
+        "container": "plate",
+        "parts": [
+          {"ingredient": "swofty.taco-stand/tortilla", "prep": "swofty.taco-stand/toasted"},
+          {"ingredient": "SushiFish", "prep": "chopped"}
+        ],
+        "score": 40,
+        "time": 70
+      }
     ],
     "recipes": [
-      {"order": "Sushi_Fish", "weight": 2, "score": 30}
+      {"order": "Sushi_Fish", "weight": 2, "score": 30},
+      {"recipe": "fish-taco"},
+      {"recipe": "swofty.taco-stand/taco", "weight": 0.5}
     ],
     "chefs": [
       {"x": 0, "z": -2}
@@ -135,7 +177,12 @@ Next to it is `thumbnail.png`, 1280×720, taken from the editor's camera on **SA
 - `x`, `z`: cells of the kitchen's grid, the same grid the game uses for counters.
 - `rot`: the object's facing, 0, 90, 180 or 270 degrees around the vertical axis, as the base kitchen's objects report it.
 - `remove`: `"layer": "all"` (the default) removes the station and what is on it, `"item"` only what is on it.
-- `recipes`: `order` is the game's order name. `weight` defaults to 1. `score` replaces the order's score.
+- `schema`: 2. The editor saves every level as schema 2; schema 1 files still load. `core` is `>=0.3.0` when the level uses addon content.
+- `addons`: the addons the level needs, at most 16, with the version the editor had loaded. A level plays with that version or a newer one with the same major version.
+- `place`: an addon's station, floor or pickup is placed by its content id, `<addon id>/<id>`; an addon food's crate is a `crate` whose `item` is the food's content id.
+- `custom_recipes`: the level's own recipes, in the same shape as an addon's `Content.Recipe`. `id` is local to the level, without a slash. 1 to 6 parts; `prep` left out means raw; `score` 0 to 1000; `time` 10 to 600 seconds.
+- `recipes`: each entry has `order`, the game's order name, or `recipe`, a custom recipe's id or an addon recipe's content id. `weight` defaults to 1. `score` replaces the order's score.
+- `movement`: optional, a level-wide movement type's content id, such as `"movement": "<addon id>/ice"`; its addon goes in `addons` too.
 - `chefs`: start cells for player 1 to 4. Players without one start where the base kitchen puts them.
 - `time_limit`: seconds, 30 to 1800.
 
@@ -150,7 +197,7 @@ A level is applied after the kitchen loads and before the game links its objects
 
 The editor lists the kinds the base kitchen has: it copies them from that kitchen. A level that places a kind its base kitchen lacks loads without it, with a warning in `core.log`.
 
-Refused levels: an unknown `kind`, a `crate` without `item`, an `item` on another kind, a `rot` that isn't a right angle, two stations or two items on one cell, a cell more than 40 from the centre, more than 600 placements, 30 recipes or 4 chefs, JSON over 512 KB.
+Refused levels: an unknown `kind`, a content id whose addon isn't in `addons`, a recipe entry with both or neither of `order` and `recipe`, a `recipe` that isn't a custom recipe or an addon's, a `crate` without `item`, an `item` on another kind, a `rot` that isn't a right angle, two stations or two items on one cell, a cell more than 40 from the centre, more than 600 placements, 30 recipes or 4 chefs, JSON over 512 KB.
 
 ## Levels in addons
 

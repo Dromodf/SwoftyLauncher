@@ -85,14 +85,18 @@ namespace Swofty.Overcooked2.Core
 
         private static GameObject Place(LevelPlacement p, KitchenScan scan, GameObject holder, GameObject station, List<string> problems, int n)
         {
+            if (LevelKinds.IsContent(p.Kind))
+            {
+                return ContentPlacer.Place(p, scan, holder, station, problems, n);
+            }
             KitchenObject template = scan.TemplateFor(p);
             if (template == null)
             {
                 problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Kind);
                 return null;
             }
-            GameObject ingredient = null;
-            if (p.Kind == "crate" && !scan.Ingredients.TryGetValue(p.Item, out ingredient))
+            GameObject ingredient = p.Kind == "crate" && p.Item != null && p.Item.IndexOf('/') >= 0 ? ContentKitchen.IngredientPrefab(p.Item) : null;
+            if (p.Kind == "crate" && ingredient == null && !scan.Ingredients.TryGetValue(p.Item, out ingredient))
             {
                 problems.Add("crate at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Item);
                 return null;

@@ -193,6 +193,9 @@ namespace Swofty.Overcooked2.Core
                         Dialogs.Message("Level Editor", "This level can't be opened.\n" + e.Message);
                     }
                     break;
+                case "load_addons":
+                    ContentInbox.LoadAddons(c, Send);
+                    break;
                 default:
                     host.Log.Warn("inbox " + c.File + ": unknown cmd " + c.Cmd);
                     break;
@@ -299,8 +302,40 @@ namespace Swofty.Overcooked2.Core
             return true;
         }
 
+        internal static bool AddonsReady(LevelFile level, bool edit)
+        {
+            List<MissingAddon> missing = LevelAddons.Missing(level, Runtime.Addons);
+            if (missing.Count == 0)
+            {
+                return true;
+            }
+            string reason = LevelAddons.Reason(level, missing);
+            host.Log.Warn("custom level " + level.Id + (edit ? " not opened: " : " refused: ") + reason);
+            if (!edit)
+            {
+                Send(LevelInbox.LevelRefused(level.Id, reason));
+            }
+            Send(LevelAddons.NeedAddons("level", level.Id, missing));
+            Dialogs.Message(edit ? "Level Editor" : "Custom Level", reason);
+            return false;
+        }
+
+        private static void EndCurrent()
+        {
+            LevelFile current = CustomLevels.Current;
+            if (current != null)
+            {
+                CustomLevels.SetCurrent(null);
+                host.Log.Info("custom level " + current.Id + " ended");
+            }
+        }
+
         internal static void Start(LevelFile level, bool edit)
         {
+            if (!AddonsReady(level, edit))
+            {
+                return;
+            }
             string reason = Check(level);
             if (reason != null)
             {
@@ -398,6 +433,7 @@ namespace Swofty.Overcooked2.Core
 
         internal static void ToMainMenu()
         {
+            EndCurrent();
             editing = null;
             TestReturn = null;
             TestDirty = false;
@@ -415,6 +451,7 @@ namespace Swofty.Overcooked2.Core
                 Refuse(level, "The base kitchen " + level.Base.Scene + " is missing.");
                 return;
             }
+            EndCurrent();
             editing = edit ? level : null;
             if (edit)
             {
@@ -478,6 +515,10 @@ namespace Swofty.Overcooked2.Core
             }
             try
             {
+                if (CustomLevels.Current != null && TestReturn == null && !(sceneName == MainMenuScene && setAtLoadingBegin.ToString() == "PartyLobby"))
+                {
+                    EndCurrent();
+                }
                 if (CustomLevels.Current != null && sceneName == MainMenuScene && setAtLoadingBegin.ToString() == "PartyLobby")
                 {
                     if (TestReturn != null)
@@ -672,12 +713,7 @@ namespace Swofty.Overcooked2.Core
             {
                 return;
             }
-            LevelFile current = CustomLevels.Current;
-            if (current != null)
-            {
-                CustomLevels.SetCurrent(null);
-                host.Log.Info("custom level " + current.Id + " ended");
-            }
+            EndCurrent();
             LevelEditor.OnSceneLeft();
             if (name.StartsWith(MainMenuScene, StringComparison.Ordinal))
             {
@@ -701,9 +737,17 @@ namespace Swofty.Overcooked2.Core
             {
                 return;
             }
+            if (!AddonsReady(armed, false))
+            {
+                CustomLevels.Disarm();
+                CoreBehaviour.Post(ToMainMenu);
+                return;
+            }
             try
             {
                 KitchenScan scan = KitchenScan.Run();
+                ContentRuntime.BeforeLayout(scan);
+                ContentRuntime.LevelMovement(armed.Layout.Movement);
                 List<string> problems = LayoutApplier.Apply(armed, scan);
                 host.Log.Info("custom level " + armed.Id + " built on " + name + ": " + armed.Layout.Place.Count + " placed, " + armed.Layout.Remove.Count + " removed, " + problems.Count + " problem(s)");
                 foreach (string p in problems)

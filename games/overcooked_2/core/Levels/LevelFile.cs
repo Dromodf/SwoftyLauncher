@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -61,8 +62,31 @@ namespace Swofty.Overcooked2.Core
     internal sealed class LevelRecipe
     {
         public string Order;
+        public string Recipe;
         public float Weight = 1f;
         public int Score;
+
+        public string Key
+        {
+            get { return Recipe ?? Order; }
+        }
+    }
+
+    internal sealed class LevelAddon
+    {
+        public string Id;
+        public string Version;
+        public string Name;
+
+        public LevelAddon Clone()
+        {
+            return (LevelAddon)MemberwiseClone();
+        }
+
+        public override string ToString()
+        {
+            return (string.IsNullOrEmpty(Name) ? Id : Name) + " " + Version;
+        }
     }
 
     internal sealed class LevelLayout
@@ -70,12 +94,22 @@ namespace Swofty.Overcooked2.Core
         public readonly List<LevelRemoval> Remove = new List<LevelRemoval>();
         public readonly List<LevelPlacement> Place = new List<LevelPlacement>();
         public readonly List<LevelRecipe> Recipes = new List<LevelRecipe>();
+        public readonly List<RecipeSpec> CustomRecipes = new List<RecipeSpec>();
         public readonly List<LevelCell> Chefs = new List<LevelCell>();
+        public string Movement;
+
+        public RecipeSpec FindCustom(string id)
+        {
+            return CustomRecipes.Find(r => r.Id == id);
+        }
     }
 
     internal sealed class LevelFile
     {
-        public const int SupportedSchema = 1;
+        public const int SupportedSchema = 2;
+        public const int MaxAddons = 16;
+        public const string CoreV1 = ">=0.2.0";
+        public const string CoreV2 = ">=0.3.0";
         public const string GameId = "overcooked_2";
         public const int MaxJsonBytes = 512 * 1024;
         public const int MaxThumbnailBytes = 2 * 1024 * 1024;
@@ -94,7 +128,8 @@ namespace Swofty.Overcooked2.Core
         public LevelBase Base = new LevelBase();
         public LevelPlayers Players = new LevelPlayers();
         public int TimeLimit = 180;
-        public string Core = ">=0.2.0";
+        public string Core = CoreV1;
+        public readonly List<LevelAddon> Addons = new List<LevelAddon>();
         public LevelLayout Layout = new LevelLayout();
         public string Dir;
 
@@ -127,6 +162,32 @@ namespace Swofty.Overcooked2.Core
         public LevelFile Copy()
         {
             return LevelJson.Parse(LevelJson.Write(this));
+        }
+
+        public bool UsesContent
+        {
+            get { return Addons.Count > 0 || Layout.CustomRecipes.Count > 0 || !string.IsNullOrEmpty(Layout.Movement); }
+        }
+
+        public void PrepareSave()
+        {
+            Schema = SupportedSchema;
+            Core = UsesContent ? CoreV2 : CoreV1;
+        }
+
+        public LevelAddon FindAddon(string id)
+        {
+            return Addons.Find(a => a.Id == id);
+        }
+
+        public static string AddonOf(string contentId)
+        {
+            if (contentId == null)
+            {
+                return null;
+            }
+            int slash = contentId.IndexOf('/');
+            return slash <= 0 ? null : contentId.Substring(0, slash);
         }
     }
 
@@ -210,7 +271,17 @@ namespace Swofty.Overcooked2.Core
             {
                 throw new FormatException("time_limit must be between " + LevelFile.MinTimeLimit + " and " + LevelFile.MaxTimeLimit + " seconds");
             }
-            level.Core = Str(obj, "core", ">=0.2.0");
+            level.Core = Str(obj, "core", LevelFile.CoreV1);
+            List<object> addons = TopArr(obj, "addons");
+            for (int i = 0; i < addons.Count; i++)
+            {
+                Dictionary<string, object> a = Item(addons, i, "addons");
+                LevelAddon addon = new LevelAddon();
+                addon.Id = Str(a, "id", null);
+                addon.Version = Str(a, "version", null);
+                addon.Name = Str(a, "name", null);
+                level.Addons.Add(addon);
+            }
             Dictionary<string, object> layout = Obj(obj, "layout", false);
             if (layout != null)
             {
@@ -249,15 +320,22 @@ namespace Swofty.Overcooked2.Core
                 placement.Item = Str(r, "item", null);
                 layout.Place.Add(placement);
             }
+            List<object> specs = Arr(obj, "custom_recipes");
+            for (int i = 0; i < specs.Count; i++)
+            {
+                layout.CustomRecipes.Add(ReadSpec(Item(specs, i, "custom_recipes"), "custom_recipes[" + i + "]"));
+            }
+            layout.Movement = Str(obj, "movement", null);
             List<object> recipes = Arr(obj, "recipes");
             for (int i = 0; i < recipes.Count; i++)
             {
                 Dictionary<string, object> r = Item(recipes, i, "recipes");
                 LevelRecipe recipe = new LevelRecipe();
                 recipe.Order = Str(r, "order", null);
-                if (string.IsNullOrEmpty(recipe.Order))
+                recipe.Recipe = Str(r, "recipe", null);
+                if (string.IsNullOrEmpty(recipe.Order) == string.IsNullOrEmpty(recipe.Recipe))
                 {
-                    throw new FormatException("recipes[" + i + "] has no order");
+                    throw new FormatException("recipes[" + i + "] needs either an order or a recipe");
                 }
                 recipe.Weight = (float)Num(r, "weight", 1.0);
                 recipe.Score = Int(r, "score", 0);
@@ -275,6 +353,52 @@ namespace Swofty.Overcooked2.Core
                 Cell(cell.X, cell.Z, "chefs[" + i + "]");
                 layout.Chefs.Add(cell);
             }
+        }
+
+        internal static RecipeSpec ReadSpec(Dictionary<string, object> r, string where)
+        {
+            RecipeSpec spec = new RecipeSpec();
+            spec.Id = Str(r, "id", null);
+            spec.Name = Str(r, "name", null);
+            spec.Container = Str(r, "container", RecipeSpec.DefaultContainer);
+            spec.Score = Int(r, "score", 20);
+            spec.Time = Int(r, "time", 60);
+            object partsValue;
+            List<object> parts = r.TryGetValue("parts", out partsValue) ? partsValue as List<object> : null;
+            if (parts == null)
+            {
+                throw new FormatException(where + " has no parts array");
+            }
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Dictionary<string, object> p = Item(parts, i, where + ".parts");
+                spec.Parts.Add(new RecipePart(Str(p, "ingredient", null), Str(p, "prep", null)));
+            }
+            return spec;
+        }
+
+        internal static void WriteSpec(PrettyJson w, RecipeSpec spec)
+        {
+            w.BeginObject();
+            w.Field("id", spec.Id);
+            w.Field("name", spec.Name ?? spec.Id);
+            w.Field("container", spec.Container ?? RecipeSpec.DefaultContainer);
+            w.Name("parts");
+            w.BeginArray();
+            foreach (RecipePart p in spec.Parts)
+            {
+                w.BeginObject(true);
+                w.Field("ingredient", p.Ingredient);
+                if (!string.IsNullOrEmpty(p.Prep))
+                {
+                    w.Field("prep", p.Prep);
+                }
+                w.EndObject();
+            }
+            w.EndArray();
+            w.Field("score", spec.Score);
+            w.Field("time", spec.Time);
+            w.EndObject();
         }
 
         private static void Cell(int x, int z, string where)
@@ -311,7 +435,21 @@ namespace Swofty.Overcooked2.Core
             w.Field("max", level.Players.Max);
             w.EndObject();
             w.Field("time_limit", level.TimeLimit);
-            w.Field("core", level.Core ?? ">=0.2.0");
+            w.Field("core", level.Core ?? LevelFile.CoreV1);
+            if (level.Schema >= 2)
+            {
+                w.Name("addons");
+                w.BeginArray();
+                foreach (LevelAddon a in level.Addons)
+                {
+                    w.BeginObject(true);
+                    w.Field("id", a.Id);
+                    w.Field("version", a.Version);
+                    w.Field("name", string.IsNullOrEmpty(a.Name) ? a.Id : a.Name);
+                    w.EndObject();
+                }
+                w.EndArray();
+            }
             w.Name("layout");
             w.BeginObject();
             w.Name("remove");
@@ -344,12 +482,33 @@ namespace Swofty.Overcooked2.Core
                 w.EndObject();
             }
             w.EndArray();
+            if (level.Layout.CustomRecipes.Count > 0)
+            {
+                w.Name("custom_recipes");
+                w.BeginArray();
+                foreach (RecipeSpec spec in level.Layout.CustomRecipes)
+                {
+                    WriteSpec(w, spec);
+                }
+                w.EndArray();
+            }
+            if (!string.IsNullOrEmpty(level.Layout.Movement))
+            {
+                w.Field("movement", level.Layout.Movement);
+            }
             w.Name("recipes");
             w.BeginArray();
             foreach (LevelRecipe r in level.Layout.Recipes)
             {
                 w.BeginObject(true);
-                w.Field("order", r.Order);
+                if (r.Recipe != null)
+                {
+                    w.Field("recipe", r.Recipe);
+                }
+                else
+                {
+                    w.Field("order", r.Order);
+                }
                 w.Field("weight", r.Weight);
                 if (r.Score > 0)
                 {
@@ -390,6 +549,21 @@ namespace Swofty.Overcooked2.Core
                 throw new FormatException("\"" + key + "\" is not an object");
             }
             return d;
+        }
+
+        private static List<object> TopArr(Dictionary<string, object> obj, string key)
+        {
+            object v;
+            if (!obj.TryGetValue(key, out v) || v == null)
+            {
+                return new List<object>();
+            }
+            List<object> list = v as List<object>;
+            if (list == null)
+            {
+                throw new FormatException("\"" + key + "\" is not an array");
+            }
+            return list;
         }
 
         private static List<object> Arr(Dictionary<string, object> obj, string key)

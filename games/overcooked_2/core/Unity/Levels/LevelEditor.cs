@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using Swofty.Overcooked2.Content;
 using UnityEngine;
 
 namespace Swofty.Overcooked2.Core
@@ -20,6 +21,9 @@ namespace Swofty.Overcooked2.Core
             None,
             Keys,
             Confirm,
+            Recipe,
+            Addons,
+            RecipeList,
         }
 
         private sealed class Slot
@@ -33,6 +37,7 @@ namespace Swofty.Overcooked2.Core
         private sealed class Category
         {
             internal string Name;
+            internal string Addon;
             internal readonly List<Slot> Slots = new List<Slot>();
         }
 
@@ -101,7 +106,12 @@ namespace Swofty.Overcooked2.Core
         private bool showGrid = true;
         private bool panelsOpen = true;
         private float panelT = 1f;
-        private string rightTab = "inspector";
+        private bool showCard = true;
+        private string filter = string.Empty;
+        private bool focusFilter;
+        private bool focusName;
+        private int scrollToCat = -1;
+        private List<ContentEntry> content = new List<ContentEntry>();
         private Modal modal;
         private float modalT;
         private string confirmTitle;
@@ -142,6 +152,10 @@ namespace Swofty.Overcooked2.Core
                 instance.shownAt = Time.realtimeSinceStartup + 1.5f;
                 instance.toastAt = instance.shownAt;
             }
+            if (instance != null && instance.view == View.Kitchen && instance.model != null)
+            {
+                instance.Rebuild();
+            }
         }
 
         private bool Shown
@@ -180,6 +194,10 @@ namespace Swofty.Overcooked2.Core
 
         internal static void Open(LevelFile level)
         {
+            if (!LevelRunner.AddonsReady(level, true))
+            {
+                return;
+            }
             Ensure().ClosePicker();
             LevelRunner.Start(level, true);
         }
@@ -257,6 +275,8 @@ namespace Swofty.Overcooked2.Core
         {
             ClosePicker();
             kitchen = BaseKitchens.Find(l.Base.Scene);
+            content = ContentSeam.All();
+            LevelKinds.ResetContent();
             try
             {
                 scan = KitchenScan.Run();
@@ -272,7 +292,20 @@ namespace Swofty.Overcooked2.Core
             {
                 things.Add(new BaseThing(o.Kind.Name, o.Item, o.X, o.Z, Yaw(o.Go.transform)));
             }
+            BuiltIns.Add(BuiltIns.Ingredients, scan.Ingredients.Keys);
+            if (content.Count > 0)
+            {
+                try
+                {
+                    ContentKitchen.Prepare(scan);
+                }
+                catch (Exception e)
+                {
+                    CoreHost.Instance.Log.Warn("level editor: addon content models: " + Events.Describe(e));
+                }
+            }
             model = new LevelEditModel(l, things, Facts());
+            model.AddonFor = AddonFor;
             model.Changed += OnModelChanged;
             if (LevelRunner.TestDirty)
             {
@@ -325,6 +358,14 @@ namespace Swofty.Overcooked2.Core
             }
             if (SceneDump.Enabled)
             {
+                foreach (KitchenObject o in scan.Objects)
+                {
+                    CoreHost.Instance.Log.Info("level editor: base " + o.Kind.Name + " " + (o.Item ?? "-") + " " + o.X + " " + o.Z + " " + Yaw(o.Go.transform));
+                }
+                foreach (Recipe r in recipes)
+                {
+                    CoreHost.Instance.Log.Info("level editor: recipe " + r.Order + " " + r.Title + " needs " + string.Join(",", r.Needs.ToArray()));
+                }
                 foreach (KeyValuePair<string, KitchenObject> t in scan.Templates)
                 {
                     CoreHost.Instance.Log.Info("level editor: template " + t.Key + " " + t.Value.Go.name + Ghosts.Describe(t.Value.Go));
@@ -360,6 +401,63 @@ namespace Swofty.Overcooked2.Core
             return ((Mathf.RoundToInt(t.eulerAngles.y / 90f) * 90) % 360 + 360) % 360;
         }
 
+        private LevelAddon AddonFor(string id)
+        {
+            LevelAddon a = new LevelAddon();
+            a.Id = id;
+            foreach (ContentEntry e in content)
+            {
+                if (e.Addon == id)
+                {
+                    a.Name = e.AddonName;
+                    a.Version = e.AddonVersion;
+                }
+            }
+            foreach (AddonInfo info in Runtime.Addons)
+            {
+                if (info.Id == id && info.Loaded)
+                {
+                    a.Name = a.Name ?? info.Name;
+                    a.Version = a.Version ?? info.Version;
+                }
+            }
+            return a.Version == null ? null : a;
+        }
+
+        private void ContentFacts(KitchenFacts f)
+        {
+            foreach (ContentEntry e in content)
+            {
+                f.Titles[e.Id] = e.Name;
+                if (e.Icon != null && !ingredientIcons.ContainsKey(e.Id))
+                {
+                    EditorIcon icon = new EditorIcon();
+                    icon.Texture = e.Icon;
+                    ingredientIcons[e.Id] = icon;
+                }
+                if (e.Kind == ContentKind.Ingredient)
+                {
+                    f.ContentIngredients.Add(e.Id);
+                }
+                else if (e.Kind == ContentKind.Recipe)
+                {
+                    f.ContentRecipes.Add(e.Id);
+                }
+                else if (e.Kind == ContentKind.Station && !string.IsNullOrEmpty(e.Prep))
+                {
+                    List<string> kinds;
+                    if (!f.PrepKinds.TryGetValue(e.Prep, out kinds))
+                    {
+                        kinds = new List<string>();
+                        f.PrepKinds[e.Prep] = kinds;
+                    }
+                    kinds.Add(e.Id);
+                    StationDefinition station = (StationDefinition)e.Item.Definition;
+                    f.Titles[e.Prep] = string.IsNullOrEmpty(station.PrepName) ? KitchenFacts.Pretty(e.Prep.Substring(e.Prep.IndexOf('/') + 1)) : station.PrepName;
+                }
+            }
+        }
+
         private KitchenFacts Facts()
         {
             KitchenFacts f = new KitchenFacts();
@@ -376,8 +474,9 @@ namespace Swofty.Overcooked2.Core
                 string id = node == null ? "item:" + kv.Key : node.name;
                 f.ItemIngredient[kv.Key] = id;
                 f.ItemMakes[kv.Key] = Makes(kv.Value, props);
-                f.Titles[kv.Key] = KitchenFacts.Pretty(kv.Key);
-                f.Titles[id] = KitchenFacts.Pretty(kv.Key);
+                string title = node == null ? KitchenFacts.Pretty(kv.Key) : RecipeTitle(node.name);
+                f.Titles[kv.Key] = title;
+                f.Titles[id] = title;
                 EditorIcon icon = node == null ? null : EditorIcon.Of(R.Get(node, "m_iconSprite") as Sprite);
                 if (icon != null)
                 {
@@ -401,6 +500,7 @@ namespace Swofty.Overcooked2.Core
                 f.Titles[r.Order] = r.Title;
                 f.RecipeNeeds[r.Order] = r.Needs;
             }
+            MatchLooseCrates(f);
             foreach (object e in BaseKitchens.BaseEntries(kitchen))
             {
                 string name = BaseKitchens.OrderName(e);
@@ -409,7 +509,39 @@ namespace Swofty.Overcooked2.Core
                     f.BaseRecipes.Add(name);
                 }
             }
+            ContentFacts(f);
             return f;
+        }
+
+        private void MatchLooseCrates(KitchenFacts f)
+        {
+            foreach (KeyValuePair<string, string> kv in new List<KeyValuePair<string, string>>(f.ItemIngredient))
+            {
+                List<string> makes = f.ItemMakes[kv.Key];
+                if (!kv.Value.StartsWith("item:", StringComparison.Ordinal) || makes.Count > 0)
+                {
+                    continue;
+                }
+                foreach (Recipe r in recipes)
+                {
+                    foreach (string need in r.Needs)
+                    {
+                        if (need.Length >= 3 && kv.Key.IndexOf(need, StringComparison.OrdinalIgnoreCase) >= 0 && !makes.Contains(need))
+                        {
+                            makes.Add(need);
+                        }
+                    }
+                }
+                if (makes.Count == 1)
+                {
+                    string title;
+                    if (f.Titles.TryGetValue(makes[0], out title))
+                    {
+                        f.Titles[kv.Key] = title;
+                        f.Titles[kv.Value] = title;
+                    }
+                }
+            }
         }
 
         private static List<string> Makes(GameObject prefab, Type props)
@@ -482,7 +614,7 @@ namespace Swofty.Overcooked2.Core
                     s = s.Substring(prefix.Length);
                 }
             }
-            foreach (string suffix in new[] { "_Order", "_Recipe", "_Ingredient" })
+            foreach (string suffix in new[] { "_Order", "_Recipe", "_Ingredient", "_New", "_Raw" })
             {
                 if (s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 {
@@ -520,6 +652,17 @@ namespace Swofty.Overcooked2.Core
                             {
                                 ingredientIcons.TryGetValue(node, out icon);
                             }
+                            List<string> makes;
+                            if (icon == null && model.Facts.ItemMakes.TryGetValue(crate.Key, out makes))
+                            {
+                                foreach (string m in makes)
+                                {
+                                    if (ingredientIcons.TryGetValue(m, out icon))
+                                    {
+                                        break;
+                                    }
+                                }
+                            }
                             s.Icon = icon ?? EditorIcons.Render(crate.Value.Go, 128);
                             c.Slots.Add(s);
                         }
@@ -536,6 +679,64 @@ namespace Swofty.Overcooked2.Core
                     palette.Add(c);
                 }
             }
+            ContentPalette();
+        }
+
+        private void ContentPalette()
+        {
+            List<ContentEntry> placeable = content.FindAll(e => e.Placeable);
+            foreach (ContentEntry e in placeable)
+            {
+                string name = e.Category ?? ContentCategory(e.Kind);
+                Category c = palette.Find(x => x.Addon == e.AddonName && x.Name == name);
+                if (c == null)
+                {
+                    c = new Category();
+                    c.Name = name;
+                    c.Addon = e.AddonName;
+                    palette.Add(c);
+                }
+                Slot s = new Slot();
+                if (e.Kind == ContentKind.Ingredient)
+                {
+                    s.Kind = "crate";
+                    s.Item = e.Id;
+                    s.Label = e.Name + " crate";
+                }
+                else
+                {
+                    s.Kind = e.Id;
+                    s.Label = e.Name;
+                }
+                if (e.Icon != null)
+                {
+                    s.Icon = new EditorIcon();
+                    s.Icon.Texture = e.Icon;
+                }
+                c.Slots.Add(s);
+            }
+        }
+
+        private static string ContentCategory(ContentKind kind)
+        {
+            switch (kind)
+            {
+                case ContentKind.Ingredient:
+                    return "Crates";
+                case ContentKind.Station:
+                    return "Stations";
+                case ContentKind.Surface:
+                    return "Floors";
+                case ContentKind.Pickup:
+                    return "Pickups";
+                default:
+                    return kind + "s";
+            }
+        }
+
+        private ContentEntry ContentOf(string id)
+        {
+            return id == null ? null : content.Find(e => e.Id == id);
         }
 
         private void PickSlot(int category, int index)
@@ -558,6 +759,7 @@ namespace Swofty.Overcooked2.Core
             brush.Rot = rot;
             carried = null;
             previewKey = null;
+            followBrush = true;
         }
 
         private void DropBrush()
@@ -781,8 +983,7 @@ namespace Swofty.Overcooked2.Core
                 {
                     if (Input.GetKeyDown(KeyCode.Escape) || ((Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Tab)) && GUI.GetNameOfFocusedControl() != "swofty.description"))
                     {
-                        GUIUtility.keyboardControl = 0;
-                        typing = false;
+                        dropFocus = true;
                     }
                 }
                 else if (Shown && Time.frameCount > quietUntil)
@@ -811,6 +1012,21 @@ namespace Swofty.Overcooked2.Core
 
         private void ModalKeys()
         {
+            if (modal == Modal.Recipe)
+            {
+                RecipeKeys();
+                return;
+            }
+            if (modal == Modal.Addons)
+            {
+                AddonKeys();
+                return;
+            }
+            if (modal == Modal.RecipeList)
+            {
+                RecipeListKeys();
+                return;
+            }
             if (modal == Modal.Keys)
             {
                 if (Pressed("keys") || Pressed("back") || Input.GetKeyDown(KeyCode.Return))
@@ -911,10 +1127,12 @@ namespace Swofty.Overcooked2.Core
             else if (Pressed("category_next"))
             {
                 PickSlot(cat + 1, 0);
+                scrollToCat = cat;
             }
             else if (Pressed("category_prev"))
             {
                 PickSlot(cat - 1, 0);
+                scrollToCat = cat;
             }
             else if (Pressed("item_next"))
             {
@@ -939,13 +1157,26 @@ namespace Swofty.Overcooked2.Core
             }
             else if (Pressed("level"))
             {
-                rightTab = "level";
                 panelsOpen = true;
+                focusName = true;
             }
             else if (Pressed("inspector"))
             {
-                rightTab = "inspector";
+                showCard = !showCard;
+                Toast(showCard ? "The selection card is on" : "The selection card is off. I brings it back", false);
+            }
+            else if (Pressed("filter"))
+            {
                 panelsOpen = true;
+                focusFilter = true;
+            }
+            else if (Pressed("new_recipe"))
+            {
+                OpenRecipe(null);
+            }
+            else if (Pressed("addons"))
+            {
+                OpenAddons();
             }
             else if (Pressed("center"))
             {
@@ -1277,10 +1508,6 @@ namespace Swofty.Overcooked2.Core
             selX = x;
             selZ = z;
             selLayer = layer;
-            if (rightTab != "level")
-            {
-                rightTab = "inspector";
-            }
         }
 
         private Thing Selected()
@@ -1773,10 +2000,31 @@ namespace Swofty.Overcooked2.Core
 
         private GameObject Ghost(LevelPlacement p, string name, Dictionary<string, Thing> stations)
         {
-            KitchenObject template = scan.TemplateFor(p);
+            ContentEntry from = LevelKinds.IsContent(p.Kind) ? ContentOf(p.Kind) : null;
+            GameObject proto = from == null ? null : ContentKitchen.Prototype(p.Kind);
+            if (proto != null)
+            {
+                GameObject made = Ghosts.Make(proto, name, true);
+                if (made.transform.childCount > 0)
+                {
+                    PlaceContentGhost(made, proto, p, stations);
+                    return made;
+                }
+                UnityEngine.Object.Destroy(made);
+            }
+            KitchenObject template = from == null ? scan.TemplateFor(p) : ContentTemplate(p, from);
             if (template == null)
             {
-                return null;
+                if (!LevelKinds.IsContent(p.Kind))
+                {
+                    return null;
+                }
+                EditorIcon icon;
+                ingredientIcons.TryGetValue(p.Kind, out icon);
+                GameObject marker = Ghosts.Marker(name, icon == null ? null : icon.Texture, scan.CellSize);
+                marker.transform.position = MarkerPosition(p, stations);
+                marker.transform.rotation = Quaternion.Euler(0f, p.Rot, 0f);
+                return marker;
             }
             GameObject g = Ghosts.Make(template.Go, name);
             Transform src = template.Go.transform;
@@ -1785,12 +2033,83 @@ namespace Swofty.Overcooked2.Core
             return g;
         }
 
+        private void PlaceContentGhost(GameObject g, GameObject proto, LevelPlacement p, Dictionary<string, Thing> stations)
+        {
+            ContentPrototype info = proto.GetComponent<ContentPrototype>();
+            Quaternion rot = Quaternion.Euler(0f, p.Rot, 0f);
+            if (info != null && info.HasTemplate)
+            {
+                g.transform.position = scan.PosOf(p.X, p.Z, info.Y);
+                g.transform.rotation = rot * Quaternion.Inverse(Quaternion.Euler(0f, info.Rotation.eulerAngles.y, 0f)) * info.Rotation;
+                g.transform.localScale = info.Scale;
+                return;
+            }
+            if (info != null && info.Floor)
+            {
+                Vector3 cell = scan.CellSize;
+                g.transform.position = scan.PosOf(p.X, p.Z, scan.FloorY + 0.02f);
+                g.transform.localScale = new Vector3(Mathf.Max(0.5f, cell.x) * 0.98f, 0.04f, Mathf.Max(0.5f, cell.z) * 0.98f);
+                g.transform.rotation = rot;
+                return;
+            }
+            g.transform.position = MarkerPosition(p, stations);
+            g.transform.rotation = rot;
+        }
+
+        private Vector3 ContentGhostPosition(LevelPlacement p, Dictionary<string, Thing> stations)
+        {
+            GameObject proto = ContentKitchen.Prototype(p.Kind);
+            ContentPrototype info = proto == null ? null : proto.GetComponent<ContentPrototype>();
+            if (info != null && info.HasTemplate)
+            {
+                return scan.PosOf(p.X, p.Z, info.Y);
+            }
+            if (info != null && info.Floor)
+            {
+                return scan.PosOf(p.X, p.Z, scan.FloorY + 0.02f);
+            }
+            return MarkerPosition(p, stations);
+        }
+
+        private KitchenObject ContentTemplate(LevelPlacement p, ContentEntry e)
+        {
+            if (e.Template == null)
+            {
+                return null;
+            }
+            LevelPlacement stand = p.Clone();
+            stand.Kind = e.Template;
+            if (e.Template == "crate")
+            {
+                foreach (KitchenObject o in scan.Objects)
+                {
+                    if (o.Kind.Name == "crate")
+                    {
+                        stand.Item = o.Item;
+                        break;
+                    }
+                }
+            }
+            return scan.TemplateFor(stand);
+        }
+
         private Vector3 GhostPosition(LevelPlacement p, KitchenObject template, Dictionary<string, Thing> stations)
         {
             if (template.Kind.Layer == KindLayer.Station)
             {
                 return scan.PosOf(p.X, p.Z, template.Go.transform.position.y);
             }
+            return ItemPosition(p, stations, template.Lift);
+        }
+
+        private Vector3 MarkerPosition(LevelPlacement p, Dictionary<string, Thing> stations)
+        {
+            LevelKind k = LevelKinds.Find(p.Kind);
+            return k != null && k.Layer == KindLayer.Item ? ItemPosition(p, stations, 0f) : scan.PosOf(p.X, p.Z, scan.FloorY);
+        }
+
+        private Vector3 ItemPosition(LevelPlacement p, Dictionary<string, Thing> stations, float lift)
+        {
             Thing station = null;
             if (stations != null)
             {
@@ -1806,7 +2125,7 @@ namespace Swofty.Overcooked2.Core
                 {
                     if (o.Kind.Layer == KindLayer.Station)
                     {
-                        return LayoutApplier.AttachPoint(o.Go) + Vector3.up * template.Lift;
+                        return LayoutApplier.AttachPoint(o.Go) + Vector3.up * lift;
                     }
                 }
             }
@@ -1818,7 +2137,7 @@ namespace Swofty.Overcooked2.Core
                     Transform t = st.Go.transform;
                     Vector3 offset = LayoutApplier.AttachPoint(st.Go) - t.position;
                     Quaternion turn = Quaternion.Euler(0f, station.Rot - t.eulerAngles.y, 0f);
-                    return scan.PosOf(p.X, p.Z, t.position.y) + turn * offset + Vector3.up * template.Lift;
+                    return scan.PosOf(p.X, p.Z, t.position.y) + turn * offset + Vector3.up * lift;
                 }
             }
             return scan.PosOf(p.X, p.Z, scan.FloorY + 1f);
@@ -1876,9 +2195,10 @@ namespace Swofty.Overcooked2.Core
             }
             if (preview != null && p != null)
             {
-                KitchenObject template = scan.TemplateFor(p);
+                ContentEntry from = LevelKinds.IsContent(p.Kind) ? ContentOf(p.Kind) : null;
+                KitchenObject template = from == null ? scan.TemplateFor(p) : ContentKitchen.Prototype(p.Kind) != null ? null : ContentTemplate(p, from);
                 float bob = 0.12f + Mathf.Sin(Time.realtimeSinceStartup * 5f) * 0.04f;
-                preview.transform.position = GhostPosition(p, template, null) + Vector3.up * bob;
+                preview.transform.position = (template == null ? ContentGhostPosition(p, null) : GhostPosition(p, template, null)) + Vector3.up * bob;
                 preview.SetActive(!capturing);
             }
         }
@@ -1892,6 +2212,10 @@ namespace Swofty.Overcooked2.Core
             panSaved = cam.transform.position;
             cam.transform.position = panSaved + pan;
             panApplied = true;
+            if (viewSize.x > 0f && viewSize.x <= Screen.width && viewSize.y <= Screen.height)
+            {
+                cam.rect = new Rect(0f, 1f - viewSize.y / Screen.height, viewSize.x / Screen.width, viewSize.y / Screen.height);
+            }
         }
 
         private void PostRender(Camera cam)
@@ -2027,6 +2351,8 @@ namespace Swofty.Overcooked2.Core
             RenderTexture previousTarget = cam.targetTexture;
             RenderTexture previousActive = RenderTexture.active;
             Vector3 position = cam.transform.position;
+            Rect previousRect = cam.rect;
+            cam.rect = new Rect(0f, 0f, 1f, 1f);
             Texture2D tex = new Texture2D(width, height, TextureFormat.RGB24, false);
             try
             {
@@ -2041,6 +2367,7 @@ namespace Swofty.Overcooked2.Core
             {
                 cam.transform.position = position;
                 cam.targetTexture = previousTarget;
+                cam.rect = previousRect;
                 RenderTexture.active = previousActive;
                 capturing(false);
                 UnityEngine.Object.Destroy(rt);
