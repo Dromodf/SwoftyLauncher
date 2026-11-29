@@ -1329,8 +1329,7 @@ namespace Swofty.Overcooked2.Core
                 List<string> needs = new List<string>();
                 foreach (RecipePart p in spec.Parts)
                 {
-                    string node;
-                    needs.Add(p.Ingredient != null && model.Facts.ItemIngredient.TryGetValue(p.Ingredient, out node) ? node : p.Ingredient);
+                    needs.Add(p.Ingredient);
                 }
                 return needs;
             }
