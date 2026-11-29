@@ -33,6 +33,7 @@ namespace Swofty.Overcooked2.Core
             SceneManager.sceneLoaded += OnSceneLoaded;
             MainMenu.AddButton("swofty.addons", "Addons", AddonsDialog.Show);
             LevelRunner.Install(harmony, host);
+            ContentRuntime.Install(harmony, host);
             MainMenu.Shown += LevelRunner.OnMainMenuShown;
         }
 
@@ -69,6 +70,7 @@ namespace Swofty.Overcooked2.Core
             {
                 try
                 {
+                    ContentRuntime.OnSceneLoaded(scene);
                     LevelRunner.OnSceneLoaded(scene);
                 }
                 catch (Exception e)
@@ -147,6 +149,7 @@ namespace Swofty.Overcooked2.Core
             DialogBackend.Pump();
             SceneDump.Tick();
             LevelRunner.Tick();
+            ContentRuntime.Tick();
             OnlinePresence.Tick();
         }
     }
