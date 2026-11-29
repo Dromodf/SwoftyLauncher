@@ -321,6 +321,30 @@ fn play_dry_run_on_windows_places_doorstop_next_to_the_exe() {
 }
 
 #[test]
+fn removing_the_steam_launch_option_says_when_there_is_nothing_to_take_out() {
+    let root = Root::new("remove-option");
+    let lib = root.library();
+    root.app(&lib, 728_880, "Overcooked! 2", "20236421", "Overcooked2.x86_64");
+    root.write(
+        "steam/userdata/1/config/localconfig.vdf",
+        "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t}\n}\n",
+    );
+    let out = root.ok(&["--game", "overcooked_2", "play", "--remove-steam-option"]);
+    assert!(
+        out.contains("Overcooked 2's Steam launch option has no part of the launcher in it"),
+        "{out}"
+    );
+    let e = root.fails(&[
+        "--game",
+        "overcooked_2",
+        "play",
+        "--remove-steam-option",
+        "--direct",
+    ]);
+    assert!(e.contains("cannot be used with"), "{e}");
+}
+
+#[test]
 #[cfg(not(windows))]
 fn the_steam_launch_option_puts_the_core_in_steam_s_command_and_becomes_it() {
     use std::os::unix::fs::PermissionsExt;

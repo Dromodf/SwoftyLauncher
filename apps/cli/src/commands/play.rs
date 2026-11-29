@@ -25,6 +25,12 @@ pub(crate) struct PlayArgs {
     dry_run: bool,
     #[arg(long, help = "Wait for the game to close, then print what the core reported")]
     wait: bool,
+    #[arg(
+        long,
+        conflicts_with_all = ["dry_run", "wait", "direct", "set_up_steam"],
+        help = "Take the launcher's part out of the game's Steam launch option instead of playing, as before uninstalling; Steam closes and starts again when it is running"
+    )]
+    remove_steam_option: bool,
     #[command(flatten)]
     how: HowArgs,
 }
@@ -111,6 +117,23 @@ impl Execute for PlayArgs {
             Some(dir) => dir,
             None => copy(invocation, game)?,
         };
+        if self.remove_steam_option {
+            if launcher.made_setup(root, &dir).is_none() {
+                println!(
+                    "{}'s Steam launch option has no part of the launcher in it",
+                    game.info.name
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            launcher
+                .undo_setup(root, &dir, &mut note)
+                .context("taking the launcher out of the Steam launch option")?;
+            println!(
+                "took the launcher out of {}'s Steam launch option",
+                game.info.name
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
         if self.dry_run {
             return dry_run(root, &dir).map(|()| ExitCode::SUCCESS);
         }
