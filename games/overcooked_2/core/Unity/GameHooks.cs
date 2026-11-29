@@ -29,6 +29,7 @@ namespace Swofty.Overcooked2.Core
             Dialogs.Backend = new DialogBackend();
             MainMenu.Backend = MenuInjector.Instance;
             MenuInjector.Install(harmony, host);
+            OnlinePresence.Install(harmony, host);
             SceneManager.sceneLoaded += OnSceneLoaded;
             MainMenu.AddButton("swofty.addons", "Addons", AddonsDialog.Show);
             LevelRunner.Install(harmony, host);
@@ -146,6 +147,7 @@ namespace Swofty.Overcooked2.Core
             DialogBackend.Pump();
             SceneDump.Tick();
             LevelRunner.Tick();
+            OnlinePresence.Tick();
         }
     }
 }
