@@ -121,7 +121,7 @@ namespace Swofty.Overcooked2.Core
             {
                 string path = Path.GetFullPath(Path.Combine(a.Dir, rel));
                 string root = Path.GetFullPath(a.Dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if (Path.IsPathRooted(rel) || !path.StartsWith(root, StringComparison.Ordinal))
+                if (Path.IsPathRooted(rel) || !path.StartsWith(root, HostPaths.Comparison))
                 {
                     return "assembly path " + rel + " is not inside the addon folder";
                 }

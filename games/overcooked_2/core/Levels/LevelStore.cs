@@ -43,7 +43,7 @@ namespace Swofty.Overcooked2.Core
                 return false;
             }
             string mine = Path.GetFullPath(MineDir(levelsDir)).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            return Path.GetFullPath(dir).StartsWith(mine, StringComparison.Ordinal);
+            return Path.GetFullPath(dir).StartsWith(mine, HostPaths.Comparison);
         }
 
         public static string Save(string levelsDir, LevelFile level, byte[] thumbnail, Random random)
@@ -113,13 +113,7 @@ namespace Swofty.Overcooked2.Core
 
         public static void WriteAtomic(string path, byte[] bytes)
         {
-            string tmp = path + ".tmp";
-            File.WriteAllBytes(tmp, bytes);
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-            File.Move(tmp, path);
+            AtomicFile.Write(path, bytes);
         }
     }
 
@@ -135,6 +129,7 @@ namespace Swofty.Overcooked2.Core
     {
         private readonly string inbox;
         private readonly string outbox;
+        private readonly HashSet<string> undeleted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int outCount;
 
         public LevelInbox(string inbox, string outbox)
@@ -165,6 +160,14 @@ namespace Swofty.Overcooked2.Core
             foreach (string file in files)
             {
                 string name = Path.GetFileName(file);
+                if (undeleted.Contains(name))
+                {
+                    if (TryDelete(file))
+                    {
+                        undeleted.Remove(name);
+                    }
+                    continue;
+                }
                 try
                 {
                     string text = System.IO.File.ReadAllText(file, Encoding.UTF8);
@@ -189,16 +192,35 @@ namespace Swofty.Overcooked2.Core
                 {
                     errors.Add(name + ": " + e.Message);
                 }
-                try
+                string why;
+                if (!TryDelete(file, out why))
                 {
-                    System.IO.File.Delete(file);
-                }
-                catch (Exception e)
-                {
-                    errors.Add(name + ": could not delete: " + e.Message);
+                    undeleted.Add(name);
+                    errors.Add(name + ": could not delete, so it is not handled again: " + why);
                 }
             }
             return commands;
+        }
+
+        private static bool TryDelete(string file)
+        {
+            string why;
+            return TryDelete(file, out why);
+        }
+
+        private static bool TryDelete(string file, out string why)
+        {
+            try
+            {
+                System.IO.File.Delete(file);
+                why = null;
+                return true;
+            }
+            catch (Exception e)
+            {
+                why = e.Message;
+                return false;
+            }
         }
 
         private static List<string> Strings(Dictionary<string, object> obj, string key)

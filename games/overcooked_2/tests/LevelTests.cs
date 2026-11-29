@@ -183,6 +183,43 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
+        public void AnInboxFileThatCannotBeDeletedIsHandledOnce()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return;
+            }
+            string inbox = Path.Combine(Root, "locked-inbox");
+            Directory.CreateDirectory(inbox);
+            File.WriteAllText(Path.Combine(inbox, "1700000000001-1.json"), "{\"cmd\": \"play_level\", \"dir\": \"/abs/level\"}");
+            LevelInbox box = new LevelInbox(inbox, Path.Combine(Root, "outbox"));
+            List<string> errors = new List<string>();
+            File.SetUnixFileMode(inbox, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                Assert.Single(box.Take(errors));
+                Assert.Contains("not handled again", Assert.Single(errors));
+                Assert.Empty(box.Take(errors));
+            }
+            finally
+            {
+                File.SetUnixFileMode(inbox, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            Assert.Empty(box.Take(errors));
+            Assert.Empty(Directory.GetFiles(inbox));
+        }
+
+        [Fact]
+        public void ALevelFolderIsTheEditorsWhateverTheCaseOnWindows()
+        {
+            string levels = Path.Combine(Root, "levels");
+            string mine = Path.Combine(levels, "mine", "5ca1ab1e0c02");
+            Assert.True(LevelStore.IsMine(levels, mine));
+            Assert.False(LevelStore.IsMine(levels, Path.Combine(levels, "downloaded", "5ca1ab1e0c02")));
+            Assert.Equal(Path.DirectorySeparatorChar == '\\', LevelStore.IsMine(levels, mine.ToUpperInvariant()));
+        }
+
+        [Fact]
         public void TheOutboxGetsWholeEventFiles()
         {
             string outbox = Path.Combine(Root, "session", "outbox");
