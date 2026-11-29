@@ -369,7 +369,7 @@ public sealed class " + className + @" : IAddon
             stock.Ingredients.Add("Cheese");
             stock.Preps.Add("chopped");
 
-            Assert.Equal(new[] { "no station in the kitchen makes it fried", "no crate gives Lettuce" }, RecipeCheck.Problems(Taco(), stock));
+            Assert.Equal(new[] { "no station in the kitchen makes Meat fried", "no crate gives Lettuce" }, RecipeCheck.Problems(Taco(), stock));
         }
 
         [Fact]
@@ -396,7 +396,7 @@ public sealed class " + className + @" : IAddon
             {
                 "Meat doesn't go on the toasted station",
                 "Tortilla can't be chopped",
-                "no station in the kitchen makes it chopped",
+                "no station in the kitchen makes Tortilla chopped",
                 "space/moon-cheese isn't loaded; it needs the addon space",
             }, RecipeCheck.Problems(bad, stock));
         }

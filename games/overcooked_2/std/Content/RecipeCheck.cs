@@ -78,7 +78,7 @@ namespace Swofty.Overcooked2.Content
                 }
                 if (stock != null && !stock.Preps.Contains(prep))
                 {
-                    p.Add("no station in the kitchen makes it " + PrepName(prep));
+                    p.Add("no station in the kitchen makes " + NameOf(part.Ingredient) + " " + PrepName(prep));
                 }
             }
             return p;

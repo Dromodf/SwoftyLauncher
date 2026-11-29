@@ -86,7 +86,7 @@ namespace Swofty.Overcooked2.Tests
             Assert.Empty(RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition, stock));
             Assert.Empty(RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/veggie-taco").Definition, stock));
             stock.Preps.Remove("swofty.taco-stand/toasted");
-            Assert.Contains("no station in the kitchen makes it toasted", RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition, stock));
+            Assert.Contains("no station in the kitchen makes Tortilla toasted", RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition, stock));
         }
 
         [Fact]
