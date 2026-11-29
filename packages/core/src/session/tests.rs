@@ -319,6 +319,18 @@ fn config_remembers_dismissed_cards() {
     assert!(back.dismissed_cards.contains("discord-banner"));
 }
 
+#[test]
+fn a_config_from_before_tours_has_seen_none_and_keeps_the_ones_finished() {
+    let old: Config = serde_json::from_str(r#"{"onboarding": 2, "game": "overcooked_2"}"#).unwrap();
+    assert!(old.tours_seen.is_empty());
+    assert!(!old.needs_onboarding());
+    assert!(!serde_json::to_string(&old).unwrap().contains("tours_seen"));
+    let mut config = old;
+    config.tours_seen.insert("game-picker".into());
+    let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+    assert!(back.tours_seen.contains("game-picker"));
+}
+
 fn strings(args: &[&str]) -> Vec<String> {
     args.iter().map(|a| (*a).to_owned()).collect()
 }

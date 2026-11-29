@@ -130,6 +130,9 @@ pub struct Config {
     pub news_seen: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub dismissed_cards: BTreeSet<String>,
+    /// The ids of the launcher's tours the player has finished, such as `game-picker`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub tours_seen: BTreeSet<String>,
     /// The career vault's size cap in MB; 500 when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vault_cap_mb: Option<u64>,
