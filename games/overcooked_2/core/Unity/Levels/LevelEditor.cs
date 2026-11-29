@@ -289,6 +289,17 @@ namespace Swofty.Overcooked2.Core
                 things.Add(new BaseThing(o.Kind.Name, o.Item, o.X, o.Z, Yaw(o.Go.transform)));
             }
             BuiltIns.Add(BuiltIns.Ingredients, scan.Ingredients.Keys);
+            if (content.Count > 0)
+            {
+                try
+                {
+                    ContentKitchen.Prepare(scan);
+                }
+                catch (Exception e)
+                {
+                    CoreHost.Instance.Log.Warn("level editor: addon content models: " + Events.Describe(e));
+                }
+            }
             model = new LevelEditModel(l, things, Facts());
             model.AddonFor = AddonFor;
             model.Changed += OnModelChanged;
@@ -1943,6 +1954,17 @@ namespace Swofty.Overcooked2.Core
         private GameObject Ghost(LevelPlacement p, string name, Dictionary<string, Thing> stations)
         {
             ContentEntry from = LevelKinds.IsContent(p.Kind) ? ContentOf(p.Kind) : null;
+            GameObject proto = from == null ? null : ContentKitchen.Prototype(p.Kind);
+            if (proto != null)
+            {
+                GameObject made = Ghosts.Make(proto, name, true);
+                if (made.transform.childCount > 0)
+                {
+                    PlaceContentGhost(made, proto, p, stations);
+                    return made;
+                }
+                UnityEngine.Object.Destroy(made);
+            }
             KitchenObject template = from == null ? scan.TemplateFor(p) : ContentTemplate(p, from);
             if (template == null)
             {
@@ -1953,7 +1975,7 @@ namespace Swofty.Overcooked2.Core
                 EditorIcon icon;
                 ingredientIcons.TryGetValue(p.Kind, out icon);
                 GameObject marker = Ghosts.Marker(name, icon == null ? null : icon.Texture, scan.CellSize);
-                marker.transform.position = scan.PosOf(p.X, p.Z, scan.FloorY);
+                marker.transform.position = MarkerPosition(p, stations);
                 marker.transform.rotation = Quaternion.Euler(0f, p.Rot, 0f);
                 return marker;
             }
@@ -1962,6 +1984,44 @@ namespace Swofty.Overcooked2.Core
             g.transform.position = GhostPosition(p, template, stations);
             g.transform.rotation = Quaternion.Euler(0f, p.Rot, 0f) * Quaternion.Inverse(Quaternion.Euler(0f, src.eulerAngles.y, 0f)) * src.rotation;
             return g;
+        }
+
+        private void PlaceContentGhost(GameObject g, GameObject proto, LevelPlacement p, Dictionary<string, Thing> stations)
+        {
+            ContentPrototype info = proto.GetComponent<ContentPrototype>();
+            Quaternion rot = Quaternion.Euler(0f, p.Rot, 0f);
+            if (info != null && info.HasTemplate)
+            {
+                g.transform.position = scan.PosOf(p.X, p.Z, info.Y);
+                g.transform.rotation = rot * Quaternion.Inverse(Quaternion.Euler(0f, info.Rotation.eulerAngles.y, 0f)) * info.Rotation;
+                g.transform.localScale = info.Scale;
+                return;
+            }
+            if (info != null && info.Floor)
+            {
+                Vector3 cell = scan.CellSize;
+                g.transform.position = scan.PosOf(p.X, p.Z, scan.FloorY + 0.02f);
+                g.transform.localScale = new Vector3(Mathf.Max(0.5f, cell.x) * 0.98f, 0.04f, Mathf.Max(0.5f, cell.z) * 0.98f);
+                g.transform.rotation = rot;
+                return;
+            }
+            g.transform.position = MarkerPosition(p, stations);
+            g.transform.rotation = rot;
+        }
+
+        private Vector3 ContentGhostPosition(LevelPlacement p, Dictionary<string, Thing> stations)
+        {
+            GameObject proto = ContentKitchen.Prototype(p.Kind);
+            ContentPrototype info = proto == null ? null : proto.GetComponent<ContentPrototype>();
+            if (info != null && info.HasTemplate)
+            {
+                return scan.PosOf(p.X, p.Z, info.Y);
+            }
+            if (info != null && info.Floor)
+            {
+                return scan.PosOf(p.X, p.Z, scan.FloorY + 0.02f);
+            }
+            return MarkerPosition(p, stations);
         }
 
         private KitchenObject ContentTemplate(LevelPlacement p, ContentEntry e)
@@ -1992,6 +2052,17 @@ namespace Swofty.Overcooked2.Core
             {
                 return scan.PosOf(p.X, p.Z, template.Go.transform.position.y);
             }
+            return ItemPosition(p, stations, template.Lift);
+        }
+
+        private Vector3 MarkerPosition(LevelPlacement p, Dictionary<string, Thing> stations)
+        {
+            LevelKind k = LevelKinds.Find(p.Kind);
+            return k != null && k.Layer == KindLayer.Item ? ItemPosition(p, stations, 0f) : scan.PosOf(p.X, p.Z, scan.FloorY);
+        }
+
+        private Vector3 ItemPosition(LevelPlacement p, Dictionary<string, Thing> stations, float lift)
+        {
             Thing station = null;
             if (stations != null)
             {
@@ -2007,7 +2078,7 @@ namespace Swofty.Overcooked2.Core
                 {
                     if (o.Kind.Layer == KindLayer.Station)
                     {
-                        return LayoutApplier.AttachPoint(o.Go) + Vector3.up * template.Lift;
+                        return LayoutApplier.AttachPoint(o.Go) + Vector3.up * lift;
                     }
                 }
             }
@@ -2019,7 +2090,7 @@ namespace Swofty.Overcooked2.Core
                     Transform t = st.Go.transform;
                     Vector3 offset = LayoutApplier.AttachPoint(st.Go) - t.position;
                     Quaternion turn = Quaternion.Euler(0f, station.Rot - t.eulerAngles.y, 0f);
-                    return scan.PosOf(p.X, p.Z, t.position.y) + turn * offset + Vector3.up * template.Lift;
+                    return scan.PosOf(p.X, p.Z, t.position.y) + turn * offset + Vector3.up * lift;
                 }
             }
             return scan.PosOf(p.X, p.Z, scan.FloorY + 1f);
@@ -2078,9 +2149,9 @@ namespace Swofty.Overcooked2.Core
             if (preview != null && p != null)
             {
                 ContentEntry from = LevelKinds.IsContent(p.Kind) ? ContentOf(p.Kind) : null;
-                KitchenObject template = from == null ? scan.TemplateFor(p) : ContentTemplate(p, from);
+                KitchenObject template = from == null ? scan.TemplateFor(p) : ContentKitchen.Prototype(p.Kind) != null ? null : ContentTemplate(p, from);
                 float bob = 0.12f + Mathf.Sin(Time.realtimeSinceStartup * 5f) * 0.04f;
-                preview.transform.position = (template == null ? scan.PosOf(p.X, p.Z, scan.FloorY) : GhostPosition(p, template, null)) + Vector3.up * bob;
+                preview.transform.position = (template == null ? ContentGhostPosition(p, null) : GhostPosition(p, template, null)) + Vector3.up * bob;
                 preview.SetActive(!capturing);
             }
         }
