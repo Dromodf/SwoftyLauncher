@@ -622,6 +622,7 @@ fn commands_go_to_the_inbox_in_order_and_answers_come_from_the_outbox_once() {
     assert!(inbox::take(&session).is_empty());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_running_game_is_found_by_the_session_its_process_was_given() {
     use std::os::unix::process::CommandExt;
