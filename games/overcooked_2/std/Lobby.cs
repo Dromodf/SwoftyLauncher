@@ -51,6 +51,28 @@ namespace Swofty.Overcooked2
         /// <summary>Someone joined or left, a member's Swofty status changed, or the game went online or offline.</summary>
         public static event Action Changed;
 
+        /// <summary>A message another Swofty player in the lobby sent with <see cref="Send"/>.</summary>
+        public static event Action<LobbyMessage> Received;
+
+        internal static Func<string, string, bool> SendBackend;
+
+        /// <summary>Sends a small message (up to about 4 KB) to every other Swofty player in the lobby over Steam P2P.
+        /// Prefix the kind with your addon id. False when not in an online lobby.</summary>
+        public static bool Send(string kind, string data)
+        {
+            if (string.IsNullOrEmpty(kind) || kind.IndexOf('\n') >= 0)
+            {
+                throw new ArgumentException("kind must be one line, for example \"my.addon/emote\"", "kind");
+            }
+            Func<string, string, bool> backend = SendBackend;
+            return backend != null && backend(kind, data ?? string.Empty);
+        }
+
+        internal static void RaiseReceived(LobbyMessage message)
+        {
+            Events.Raise(Received, message, "Lobby.Received");
+        }
+
         internal static bool Set(bool nowOnline, bool nowHost, List<LobbyMember> nowMembers)
         {
             lock (gate)
@@ -70,6 +92,7 @@ namespace Swofty.Overcooked2
         internal static void RemoveHandlersOwnedBy(string owner)
         {
             Changed = Events.Without(Changed, owner);
+            Received = Events.Without(Received, owner);
         }
 
         internal static void ResetForTests()
@@ -81,6 +104,8 @@ namespace Swofty.Overcooked2
                 isHost = false;
             }
             Changed = null;
+            Received = null;
+            SendBackend = null;
         }
 
         private static bool Same(List<LobbyMember> a, List<LobbyMember> b)
@@ -135,5 +160,25 @@ namespace Swofty.Overcooked2
         {
             return other != null && SteamId == other.SteamId && Name == other.Name && IsLocal == other.IsLocal && IsHost == other.IsHost && CoreVersion == other.CoreVersion;
         }
+    }
+
+    /// <summary>A message from another Swofty player in the lobby.</summary>
+    public sealed class LobbyMessage
+    {
+        internal LobbyMessage(string kind, string data, ulong fromSteamId, string fromName)
+        {
+            Kind = kind;
+            Data = data ?? string.Empty;
+            FromSteamId = fromSteamId;
+            FromName = fromName ?? string.Empty;
+        }
+
+        public string Kind { get; private set; }
+
+        public string Data { get; private set; }
+
+        public ulong FromSteamId { get; private set; }
+
+        public string FromName { get; private set; }
     }
 }

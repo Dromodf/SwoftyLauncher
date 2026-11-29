@@ -12,12 +12,14 @@ namespace Swofty.Overcooked2.Core
         internal const string OnLabel = "On Swofty\nLauncher";
         internal const string OffLabel = "Not Using\nSwofty Launcher";
         internal const string OffWarning = "Things may break";
+        internal const string MissingLine = "Missing addons";
         private const string BadgeName = "SwoftyPresence";
         private const float MessageShift = 34f;
 
         private static readonly Color Green = new Color(0.36f, 0.86f, 0.42f, 1f);
         private static readonly Color Red = new Color(0.95f, 0.33f, 0.30f, 1f);
         private static readonly Color Warning = new Color(1f, 0.72f, 0.68f, 1f);
+        private static readonly Color Amber = new Color(1f, 0.78f, 0.32f, 1f);
 
         private static CoreHost host;
         private static Type slotType;
@@ -101,11 +103,21 @@ namespace Swofty.Overcooked2.Core
             IList users = Users();
             object user = index < users.Count ? users[index] : null;
             SlotStatus status = SlotStatus.None;
+            bool missing = false;
             List<FakeMember> fakes = OnlinePresence.Fakes;
             int fake = index - users.Count;
             if (user != null)
             {
                 status = StatusOfUser(user, users);
+                if ((bool)Traverse.Create(user).Property("IsLocal").GetValue())
+                {
+                    missing = OnlineLevels.HasMissing(OnlinePresence.LocalAddons, true);
+                }
+                else
+                {
+                    MemberInfo member = MemberOf(user, users);
+                    missing = member != null && OnlineLevels.HasMissing(member.Addons, member.Core != null);
+                }
             }
             else if (fake >= 0 && fake < fakes.Count)
             {
@@ -114,8 +126,10 @@ namespace Swofty.Overcooked2.Core
                     setSlotForUser.Invoke(slot, new[] { FakeUser(fakes[fake].Name, index) });
                 }
                 status = fakes[fake].OnSwofty ? SlotStatus.OnSwofty : SlotStatus.NotOnSwofty;
+                MemberInfo member = OnlinePresence.FakeMember(fake);
+                missing = member != null && OnlineLevels.HasMissing(member.Addons, member.Core != null);
             }
-            Show(slot, status);
+            Show(slot, status, missing);
         }
 
         private static IList Users()
@@ -156,6 +170,11 @@ namespace Swofty.Overcooked2.Core
             {
                 return SlotStatus.OnSwofty;
             }
+            return OnlinePresence.StatusOf(MemberOf(user, users));
+        }
+
+        private static MemberInfo MemberOf(object user, IList users)
+        {
             ulong id = SteamIdOf(user);
             MemberInfo member = id == 0 ? null : OnlinePresence.Find(id);
             if (member == null)
@@ -174,7 +193,7 @@ namespace Swofty.Overcooked2.Core
                     }
                 }
             }
-            return OnlinePresence.StatusOf(member);
+            return member;
         }
 
         private static ulong SteamIdOf(object user)
@@ -221,7 +240,7 @@ namespace Swofty.Overcooked2.Core
             return ctor.Invoke(args);
         }
 
-        private static void Show(MonoBehaviour slot, SlotStatus status)
+        private static void Show(MonoBehaviour slot, SlotStatus status, bool missing)
         {
             Transform existing = slot.transform.Find(BadgeName);
             bool visible = status == SlotStatus.OnSwofty || status == SlotStatus.NotOnSwofty;
@@ -240,7 +259,7 @@ namespace Swofty.Overcooked2.Core
                 return;
             }
             badge.gameObject.SetActive(true);
-            badge.Set(status == SlotStatus.OnSwofty);
+            badge.Set(status == SlotStatus.OnSwofty, missing);
             ShiftMessage(slot);
         }
 
@@ -416,9 +435,9 @@ namespace Swofty.Overcooked2.Core
             internal Component Text;
             private int state = -1;
 
-            internal void Set(bool on)
+            internal void Set(bool on, bool missing)
             {
-                int now = on ? 1 : 0;
+                int now = (on ? 1 : 0) | (on && missing ? 2 : 0);
                 if (now == state)
                 {
                     return;
@@ -426,6 +445,10 @@ namespace Swofty.Overcooked2.Core
                 state = now;
                 string label = on ? OnLabel : OffLabel;
                 string body = on ? label : label + "\n<size=14><color=#" + Hex(Warning) + ">" + OffWarning + "</color></size>";
+                if (on && missing)
+                {
+                    body += "\n<size=14><color=#" + Hex(Amber) + ">" + MissingLine + "</color></size>";
+                }
                 SetProperty(Text, "text", body);
                 SetProperty(Text, "color", on ? Green : Red);
                 SetProperty(DotImage, "color", on ? Green : Red);

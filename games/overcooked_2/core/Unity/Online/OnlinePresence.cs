@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text;
 using HarmonyLib;
 using UnityEngine;
 
@@ -24,6 +25,7 @@ namespace Swofty.Overcooked2.Core
         internal string Ack;
         internal float Since;
         internal bool Fake;
+        internal List<AddonRef> Addons = new List<AddonRef>();
     }
 
     internal static class OnlinePresence
@@ -40,6 +42,10 @@ namespace Swofty.Overcooked2.Core
         private static ulong localId;
         private static bool isHost;
         private static string presence;
+        private static string presenceSet;
+        private static List<AddonRef> localAddons = new List<AddonRef>();
+        private static string addonsKey;
+        private static readonly Dictionary<string, string> hashes = new Dictionary<string, string>();
         private static readonly Dictionary<ulong, string> names = new Dictionary<ulong, string>();
         private static readonly Dictionary<ulong, float> firstSeen = new Dictionary<ulong, float>();
         private static List<MemberInfo> members = new List<MemberInfo>();
@@ -68,10 +74,22 @@ namespace Swofty.Overcooked2.Core
             get { return fakes; }
         }
 
+        internal static ulong LocalId
+        {
+            get { return localId; }
+        }
+
+        internal static List<AddonRef> LocalAddons
+        {
+            get { return localAddons; }
+        }
+
+        internal static event Action AddonsChanged;
+
         internal static void Install(Harmony harmony, CoreHost coreHost)
         {
             host = coreHost;
-            presence = LevelShare.PresenceValue(Runtime.CoreVersion);
+            RefreshAddons();
             Type status = AccessTools.TypeByName("ConnectionStatus");
             coordinatorField = status == null ? null : AccessTools.Field(status, "m_iOnlineMultiplayerSessionCoordinator");
             Type steamCoordinator = AccessTools.TypeByName("Team17.Online.SteamOnlineMultiplayerSessionCoordinator");
@@ -88,6 +106,7 @@ namespace Swofty.Overcooked2.Core
             }
             Chalkboard.Install(harmony, host);
             OnlineLevels.Install(harmony, host);
+            LobbyMessages.Install(host);
             Publish();
         }
 
@@ -101,6 +120,7 @@ namespace Swofty.Overcooked2.Core
             nextTick = now + Interval;
             try
             {
+                RefreshAddons();
                 Refresh(now);
             }
             catch (Exception e)
@@ -112,7 +132,85 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             OnlineLevels.Tick(now);
+            LobbyMessages.Tick();
             Chalkboard.RefreshAll();
+        }
+
+        private static void RefreshAddons()
+        {
+            IList<AddonInfo> infos = Runtime.Addons;
+            StringBuilder key = new StringBuilder();
+            foreach (AddonInfo a in infos)
+            {
+                key.Append(a.Id).Append('@').Append(a.Version).Append(a.Loaded ? '+' : '-').Append(';');
+            }
+            if (key.ToString() == addonsKey)
+            {
+                return;
+            }
+            bool first = addonsKey == null;
+            addonsKey = key.ToString();
+            List<AddonRef> list = new List<AddonRef>();
+            foreach (AddonInfo a in infos)
+            {
+                if (!a.Loaded)
+                {
+                    continue;
+                }
+                AddonRef r = new AddonRef();
+                r.Id = a.Id;
+                r.Version = a.Version;
+                r.Name = a.Name;
+                r.Sha = HashOf(a.Id, a.Version);
+                list.Add(r);
+            }
+            localAddons = list;
+            presence = Presence.Value(Runtime.CoreVersion, list);
+            presenceSets = 0;
+            if (!first)
+            {
+                host.Log.Info("loaded addons changed: " + list.Count + " loaded");
+                Events.Raise(AddonsChanged, "OnlinePresence.AddonsChanged");
+            }
+        }
+
+        private static string HashOf(string id, string version)
+        {
+            string dir = AddonDir(id);
+            string cacheKey = id + "@" + version + "@" + dir;
+            string sha;
+            if (hashes.TryGetValue(cacheKey, out sha))
+            {
+                return sha;
+            }
+            try
+            {
+                sha = AddonHash.Of(dir);
+            }
+            catch (Exception e)
+            {
+                host.Log.Warn("could not hash the files of " + id + ": " + e.Message);
+                sha = null;
+            }
+            hashes[cacheKey] = sha;
+            return sha;
+        }
+
+        private static string AddonDir(string id)
+        {
+            Session s = host.Session;
+            if (s == null)
+            {
+                return null;
+            }
+            foreach (SessionAddon a in s.Addons)
+            {
+                if (a.Id == id && !string.IsNullOrEmpty(a.Dir))
+                {
+                    return a.Dir;
+                }
+            }
+            return string.IsNullOrEmpty(s.DataDir) ? null : System.IO.Path.Combine(System.IO.Path.Combine(s.DataDir, "addons"), id);
         }
 
         private static ulong CurrentLobby()
@@ -142,6 +240,7 @@ namespace Swofty.Overcooked2.Core
                 firstSeen.Clear();
                 presenceSetAt = float.MinValue;
                 presenceSets = 0;
+                presenceSet = null;
                 if (current != 0)
                 {
                     localId = Steam.LocalId();
@@ -151,8 +250,9 @@ namespace Swofty.Overcooked2.Core
             List<MemberInfo> now2 = new List<MemberInfo>();
             if (lobby != 0)
             {
-                if (now - presenceSetAt > 5f && Steam.MemberData(lobby, localId, LevelShare.PresenceKey) != presence)
+                if (presence != presenceSet || now - presenceSetAt > 5f && Steam.MemberData(lobby, localId, LevelShare.PresenceKey) != presence)
                 {
+                    presenceSet = presence;
                     Steam.SetMemberData(lobby, LevelShare.PresenceKey, presence);
                     presenceSetAt = now;
                     if (presenceSets++ < 3)
@@ -169,7 +269,17 @@ namespace Swofty.Overcooked2.Core
                     m.IsLocal = id == localId;
                     m.IsHost = id == owner;
                     m.Name = NameOf(id, m.IsLocal);
-                    m.Core = m.IsLocal ? Runtime.CoreVersion : LevelShare.PresenceCore(Steam.MemberData(lobby, id, LevelShare.PresenceKey));
+                    if (m.IsLocal)
+                    {
+                        m.Core = Runtime.CoreVersion;
+                        m.Addons = localAddons;
+                    }
+                    else
+                    {
+                        PresenceInfo info = Presence.Parse(Steam.MemberData(lobby, id, LevelShare.PresenceKey));
+                        m.Core = info.Core;
+                        m.Addons = info.Addons;
+                    }
                     m.Ack = m.IsLocal ? null : Steam.MemberData(lobby, id, LevelShare.AckKey);
                     float seen;
                     if (!firstSeen.TryGetValue(id, out seen))
@@ -193,6 +303,7 @@ namespace Swofty.Overcooked2.Core
                 f.Core = fakes[i].OnSwofty ? Runtime.CoreVersion : null;
                 f.Since = -UnknownGrace;
                 f.Fake = true;
+                f.Addons = fakes[i].OnSwofty && !fakes[i].NoAddons ? localAddons : new List<AddonRef>();
                 now2.Add(f);
             }
             members = now2;
@@ -263,6 +374,42 @@ namespace Swofty.Overcooked2.Core
                 list.Add(g);
             }
             return list;
+        }
+
+        internal static List<AddonPlayer> AddonPlayers()
+        {
+            List<AddonPlayer> list = new List<AddonPlayer>();
+            foreach (MemberInfo m in members)
+            {
+                if (m.Fake && lobby != 0)
+                {
+                    continue;
+                }
+                AddonPlayer p = new AddonPlayer();
+                p.Name = string.IsNullOrEmpty(m.Name) ? "A player" : m.Name;
+                p.IsLocal = m.IsLocal;
+                p.OnSwofty = m.IsLocal || m.Core != null;
+                p.Addons = m.Addons;
+                list.Add(p);
+            }
+            return list;
+        }
+
+        internal static MemberInfo FakeMember(int index)
+        {
+            return Find(FakeIdBase + (ulong)(index + 1));
+        }
+
+        internal static MemberInfo Host()
+        {
+            foreach (MemberInfo m in members)
+            {
+                if (m.IsHost)
+                {
+                    return m;
+                }
+            }
+            return null;
         }
 
         internal static void SetAck(string value)
