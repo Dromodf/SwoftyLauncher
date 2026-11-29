@@ -142,6 +142,7 @@ namespace Swofty.Overcooked2.Core
         private bool typing;
         private bool capturing;
         private int quietUntil;
+        private int dialogUntil = -1;
         private float shownAt;
         private bool pointerReset;
 
@@ -976,7 +977,15 @@ namespace Swofty.Overcooked2.Core
                 Cursor.visible = true;
                 Cursor.lockState = CursorLockMode.None;
                 panelT = Mathf.MoveTowards(panelT, panelsOpen ? 1f : 0f, dt * 5f);
-                if (modal != Modal.None)
+                if (GameDialogs.AnyOpen())
+                {
+                    dialogUntil = Time.frameCount + 2;
+                }
+                if (Time.frameCount <= dialogUntil)
+                {
+                    pointerReset = false;
+                }
+                else if (modal != Modal.None)
                 {
                     ModalKeys();
                 }
