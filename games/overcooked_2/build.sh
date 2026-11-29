@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Swofty Core for Overcooked 2 into games/overcooked_2/dist/, the example addons into
-# games/overcooked_2/examples/<name>/dist/, checks that templates/overcooked-2-addon builds against it, and runs
-# the host tests.
+# games/overcooked_2/examples/<name>/dist/ (Taco Stand also as a publishable zip there), checks that the templates
+# build against it, and runs the host tests.
 #
 #   games/overcooked_2/build.sh [--no-tests] [--debug]
 #
@@ -55,6 +55,7 @@ fetch "doorstop_LICENSE_$doorstop_version" "$doorstop_license_sha256" "https://r
 
 dotnet build core/Swofty.Overcooked2.Core.csproj -c "$config" -nologo -v quiet
 dotnet build examples/hello-kitchen/HelloKitchen.csproj -c "$config" -nologo -v quiet
+dotnet build examples/taco-stand/TacoStand.csproj -c "$config" -nologo -v quiet
 
 prop() {
   sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" Directory.Build.props | head -n1
@@ -76,6 +77,24 @@ example=examples/hello-kitchen
 rm -rf "$example/dist"
 mkdir -p "$example/dist"
 cp "$example/swofty.json" "$example/bin/$config/HelloKitchen.dll" "$example/dist/"
+
+sample=examples/taco-stand
+sample_version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$sample/swofty.json" | head -n1)
+rm -rf "$sample/dist"
+mkdir -p "$sample/dist/swofty.taco-stand"
+cp -r "$sample/swofty.json" "$sample/icon.png" "$sample/models" "$sample/textures" "$sample/icons" "$sample/bin/$config/TacoStand.dll" "$sample/dist/swofty.taco-stand/"
+python3 - "$sample/dist/swofty.taco-stand" "$sample/dist/swofty.taco-stand-$sample_version.zip" <<'PY'
+import os, sys, zipfile
+src, dest = sys.argv[1], sys.argv[2]
+files = sorted(os.path.relpath(os.path.join(d, f), src) for d, _, fs in os.walk(src) for f in fs)
+with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+    for rel in files:
+        info = zipfile.ZipInfo(rel.replace(os.sep, "/"), (2026, 1, 1, 0, 0, 0))
+        info.external_attr = 0o644 << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
+        with open(os.path.join(src, rel), "rb") as fh:
+            z.writestr(info, fh.read())
+PY
 
 template=../../templates/overcooked-2-addon
 dotnet build "$template/MyKitchen.csproj" -c "$config" -nologo -v quiet -p:SwoftyCoreDir="$here/dist"
