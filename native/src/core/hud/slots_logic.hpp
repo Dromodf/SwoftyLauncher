@@ -211,7 +211,8 @@ struct Pick {
 };
 
 template <class Mem>
-Pick pick(const Reader<Mem> &r, uintptr_t data, uintptr_t ctrl, const std::string &slot_key, const Default &def, bool allow_fallback)
+Pick pick(const Reader<Mem> &r, uintptr_t data, uintptr_t ctrl, const std::string &slot_key, const Default &def,
+          bool allow_fallback)
 {
     Pick p;
     const char *current = nullptr;
