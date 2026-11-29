@@ -41,6 +41,7 @@ The comments are for this page; `swofty.json` is plain JSON.
 - **`assemblies`**: paths relative to the addon folder. Swofty Core loads them in this order and fails the addon when one is missing or outside the folder.
 - **`icon`**: a png in the addon folder. Optional.
 - **`requires`**: other addons that must be installed, as `[{ "id", "version" }]`, the same as [F1 25's `requires`](/reference/addons/manifest#requires-conflicts-load-after). Optional.
+- **`level_content`**: `true` for an addon whose content custom levels use, such as new foods, stations or recipes. The Library and Discover show it with a **Level content** badge, and how many of your levels use it. See [Levels that need addons](/overcooked-2/levels/#levels-that-need-addons). Optional.
 - **`kind`**: ignored for Overcooked 2.
 
 ## Errors in core.log

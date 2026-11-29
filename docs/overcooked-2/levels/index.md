@@ -19,7 +19,33 @@ The search matches a level's name, description, author, kitchen and id. The sort
 
 Each card shows the level's thumbnail, its name, who made it, the kitchen it is built on, how many players it takes, its time limit, and how often it was played and downloaded. A level you made shows **Not uploaded**, **Update to upload** or **Made by you**. A downloaded level shows **Downloaded**, or **Update ready** when the server has a newer version.
 
+A level that needs addons shows each one as a chip under its tags: just the addon's name when it is installed and on, else its name and what is wrong, such as **Taco Stand · Not installed**.
+
 Select a card to open the level's page, with a larger thumbnail, the description and the details. **Back**, Escape or the mouse's back button returns to the list.
+
+## Levels that need addons
+
+A level can use content from addons, such as new foods, stations, recipes, movement and animations. The level lists those addons by id and version, and never carries them itself: you install them from **Discover**, where every addon is reviewed.
+
+A level doesn't play until every addon it lists is installed and on. Until then, its **Play in game** button reads **Needs 1 addon** or **Needs 2 addons** and can't be pressed. The level's page lists each addon under **Addons this level needs**, with its state:
+
+| State | What to do |
+|---|---|
+| **Installed** | Nothing. It is installed and on. |
+| **Not installed** | **Install** installs the version Discover offers. |
+| **Off** | **Turn on** turns it on. |
+| **1.0.0 installed** | The installed version doesn't fit the level. **Update** installs the version Discover offers. |
+| **Unavailable** | Discover has no version that fits, and the reason is shown. For example, the addon was unlisted, or Discover has only a newer major version. |
+
+**Discover**, beside each addon, opens its page in Discover.
+
+The level plays with the version it was saved with, or a newer one with the same major version: a level saved with Taco Stand 1.0.0 plays with 1.2.0, but not with 2.0.0. Online, every player needs the host's exact versions.
+
+When you install or turn on an addon while Overcooked 2 is running, the launcher asks the game to load it, so you don't have to restart it. The game reports **Loaded Taco Stand 1.0.0 in the game.**, or the reason it couldn't.
+
+When the game refuses a level because an addon is missing, for example when the host of your lobby starts a level whose addons you don't have, the launcher shows a notice that names them, with **Open in Discover**.
+
+In the Library, an addon whose content levels use has a **Level content** badge, and shows **Used by N of your levels** when levels on this computer list it. Uninstalling one of those asks first, because those levels won't play without it. Discover shows the badge too, and the addon's page shows how many of your levels use it.
 
 ## Play in game
 
@@ -28,7 +54,7 @@ Select a card to open the level's page, with a larger thumbnail, the description
 - When Overcooked 2 is running with Swofty Core, the launcher sends the level to the game, and the game starts it from the main menu.
 - When the game isn't running, the launcher starts it with Swofty Core and the level, and the game goes straight into it. This works like **Play**: the play bar shows the game running, and **Stop** closes it.
 
-A level from the server downloads first, to `levels/downloaded/<id>/`, then plays. A level you already downloaded plays without the server, unless the server has a newer version.
+A level from the server downloads first, to `levels/downloaded/<id>/`, then plays. A level you already downloaded plays without the server, unless the server has a newer version. **Get level**, on the page of a level you haven't downloaded, downloads it without playing it; it doesn't install the level's addons.
 
 The game reports back, and the launcher shows each report:
 
@@ -65,6 +91,7 @@ The server refuses an upload when:
 | another player has uploaded a level with this id | The id belongs to another player's level. |
 | an admin removed this level from the server | The level can't be uploaded again. |
 | the level is bigger than the levels server takes | A level upload is at most 3 MB: `level.json` at most 512 KB and `thumbnail.png` at most 2 MB. |
+| Taco Stand 1.0.0 isn't published in the registry | Every addon a level lists has to be published in Discover at that version. The launcher checks this before it sends the level. |
 
 A level needs its `thumbnail.png`. The editor saves one with the level. If a level folder has none, save it in the editor again.
 
@@ -79,9 +106,9 @@ swofty --game overcooked_2 levels play <id or folder> [--game-dir <folder>]
 swofty --game overcooked_2 levels delete <id>
 ```
 
-- `mine` lists the levels on this computer: yours first, then the downloaded ones, and any folder that can't be used, with the reason.
-- `upload` and `delete` use the launcher's Discord sign-in, so sign in in the launcher first.
-- `play` sends the level to the running game, or starts the game with it, and downloads it first when you give only its id.
+- `list` and `mine` show the addons each level needs under it. `mine` lists the levels on this computer: yours first, then the downloaded ones, and any folder that can't be used, with the reason.
+- `upload` and `delete` use the launcher's Discord sign-in, so sign in in the launcher first. `upload` refuses a level whose addons aren't published in the registry at the versions it lists.
+- `play` sends the level to the running game, or starts the game with it, and downloads it first when you give only its id. It refuses a level whose addons aren't installed and on, and names them. `swofty --game overcooked_2 addons enable <id>` turns one on.
 
 ## Where the files are
 
