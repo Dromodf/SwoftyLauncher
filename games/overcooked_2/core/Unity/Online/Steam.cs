@@ -24,6 +24,7 @@ namespace Swofty.Overcooked2.Core
         private static MethodInfo packetAvailable;
         private static MethodInfo readPacket;
         private static object reliable;
+        private static MethodInfo overlayEnabled;
 
         internal static bool Ready
         {
@@ -68,6 +69,8 @@ namespace Swofty.Overcooked2.Core
                 getFriendName = AccessTools.Method(friends, "GetFriendPersonaName", new[] { steamIdType });
                 getPersonaName = AccessTools.Method(friends, "GetPersonaName");
             }
+            Type utils = steamworks.GetType("Steamworks.SteamUtils");
+            overlayEnabled = utils == null ? null : AccessTools.Method(utils, "IsOverlayEnabled");
             Type networking = steamworks.GetType("Steamworks.SteamNetworking");
             Type sendType = steamworks.GetType("Steamworks.EP2PSend");
             if (networking != null && sendType != null)
@@ -172,6 +175,22 @@ namespace Swofty.Overcooked2.Core
                 return exact;
             }
             return buffer;
+        }
+
+        internal static bool? OverlayEnabled()
+        {
+            if (overlayEnabled == null)
+            {
+                return null;
+            }
+            try
+            {
+                return (bool)overlayEnabled.Invoke(null, null);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         internal static string Name(ulong member, bool local)
