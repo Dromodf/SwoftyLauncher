@@ -31,6 +31,8 @@ namespace Swofty.Overcooked2.Core
         private static string blockedSeen;
         private static string ackSet;
         private static List<AddonRef> required = new List<AddonRef>();
+        private static LevelFile pendingSeen;
+        private static LevelEnvelope pendingEnvelope;
 
         private sealed class Blocked
         {
@@ -477,7 +479,16 @@ namespace Swofty.Overcooked2.Core
             if (OnlinePresence.LobbyId == 0 || OnlinePresence.IsHost)
             {
                 LevelFile pending = CustomLevels.Pending;
-                LevelEnvelope env = pending == null ? null : SafeEnvelope(CustomLevels.ToJson(pending));
+                if (pending != pendingSeen)
+                {
+                    pendingSeen = pending;
+                    pendingEnvelope = pending == null ? null : SafeEnvelope(CustomLevels.ToJson(pending));
+                }
+                LevelEnvelope env = pendingEnvelope;
+                if (env != null && blocked != null && blocked.Envelope.Id != env.Id)
+                {
+                    blocked = null;
+                }
                 if (env != null && env.Addons.Count > 0)
                 {
                     now = AddonCheck.Required(env.Addons, OnlinePresence.LocalAddons);
