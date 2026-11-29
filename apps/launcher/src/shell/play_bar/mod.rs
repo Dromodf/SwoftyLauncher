@@ -18,7 +18,7 @@ use swofty_core::install::Source;
 
 mod button;
 mod game_info;
-mod picker;
+pub(crate) mod picker;
 mod side;
 mod status;
 

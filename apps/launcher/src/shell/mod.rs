@@ -85,6 +85,8 @@ pub struct Shell {
     pub(crate) navigation: crate::shell::nav::Navigation,
     /// The game shown, picked in the bottom left, and every other game's own state.
     pub(crate) games: crate::shell::games::Games,
+    /// The stacked cards of the game picker in the bottom left.
+    pub(crate) picker: crate::shell::play_bar::picker::Stack,
 }
 
 pub struct SliderSlot {

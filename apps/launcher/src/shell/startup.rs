@@ -165,6 +165,7 @@ impl Shell {
             },
             overlays: super::overlays::Overlays::default(),
             games,
+            picker: Default::default(),
             navigation: crate::shell::nav::Navigation {
                 page: Page::News,
                 cursor: None,
