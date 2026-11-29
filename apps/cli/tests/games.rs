@@ -476,9 +476,16 @@ fn levels_list_and_download_read_the_levels_server() {
         "{out}"
     );
     let out = run(&["levels", "download", "a1b2c3d4e5f6"]);
-    let dir = root
-        .0
-        .join("data/games/overcooked_2/levels/downloaded/a1b2c3d4e5f6");
+    let dir = [
+        "data",
+        "games",
+        "overcooked_2",
+        "levels",
+        "downloaded",
+        "a1b2c3d4e5f6",
+    ]
+    .iter()
+    .fold(root.0.clone(), |dir, part| dir.join(part));
     assert_eq!(out, format!("downloaded a1b2c3d4e5f6 v3 to {}\n", dir.display()));
     assert!(dir.join("level.json").is_file() && dir.join("thumbnail.png").is_file());
     assert!(run(&["levels", "mine"]).contains("downloaded"));
