@@ -33,6 +33,7 @@ public sealed class RecipeBuilder
 }
 ```
 
+- `Container`: a kitchen without that container serves the recipe on a plate.
 - `Part`: one to six parts. `prep` is `null` or `"raw"` for the food as it comes from the crate.
 - `Time`: seconds before the order runs out.
 

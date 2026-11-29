@@ -363,6 +363,14 @@ namespace Swofty.Overcooked2.Core
                 mods.Add(mod);
             }
             object plating = Plating(spec.Container, kitchen);
+            if (plating == null && !string.Equals(spec.Container, RecipeSpec.DefaultContainer, StringComparison.OrdinalIgnoreCase))
+            {
+                plating = Plating(RecipeSpec.DefaultContainer, kitchen);
+                if (plating != null)
+                {
+                    log.Warn("content: " + spec.Id + " is served on a plate: this kitchen has no " + spec.Container + "s");
+                }
+            }
             if (plating == null)
             {
                 problems.Add(spec.Id + ": the kitchen has no " + spec.Container);
