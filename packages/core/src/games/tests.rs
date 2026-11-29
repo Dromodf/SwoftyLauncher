@@ -439,3 +439,42 @@ fn detection_starts_no_process_and_opens_no_connection() {
         }
     }
 }
+
+#[test]
+fn an_exit_gives_the_session_end_usage_reports() {
+    use crate::session::Ending;
+    let ends = |exit: Exit, stopped: Option<&str>| {
+        let end = exit.session_end("Overcooked 2", stopped);
+        (end.end, end.exit_code, end.crash_code)
+    };
+    assert_eq!(ends(Exit::Code(0), None), (Ending::Quit, Some(0), None));
+    assert_eq!(
+        ends(Exit::Code(0xc000_0005), None),
+        (Ending::Crash, Some(0xc000_0005u32 as i32), Some(0xc000_0005))
+    );
+    assert_eq!(ends(Exit::Code(1), None), (Ending::Unknown, Some(1), None));
+    assert_eq!(ends(Exit::Gone, None), (Ending::Unknown, None, None));
+    assert_eq!(
+        ends(Exit::Code(1), Some("Stop in the launcher closed Overcooked 2")),
+        (Ending::Stopped, Some(1), None)
+    );
+    assert_eq!(ends(Exit::Gone, Some("Stop")), (Ending::Stopped, None, None));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_game_that_dies_of_a_crash_signal_crashed_and_one_killed_ended_unknown() {
+    use std::os::unix::process::ExitStatusExt;
+
+    use crate::session::Ending;
+    let signalled = |signal: i32| Exit::Status(std::process::ExitStatus::from_raw(signal));
+    let end = signalled(libc::SIGSEGV).session_end("Overcooked 2", None);
+    assert_eq!(
+        (end.end, end.exit_code, end.crash_code),
+        (Ending::Crash, None, None)
+    );
+    let end = signalled(libc::SIGKILL).session_end("Overcooked 2", None);
+    assert_eq!((end.end, end.exit_code), (Ending::Unknown, None));
+    let end = Exit::Status(std::process::ExitStatus::from_raw(0)).session_end("Overcooked 2", None);
+    assert_eq!((end.end, end.exit_code), (Ending::Quit, Some(0)));
+}

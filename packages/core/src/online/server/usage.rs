@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 use crate::game::{GameId, StoreId};
-use crate::games::Probe;
+use crate::games::{Exit, Probe};
 use crate::install::Source;
 use crate::session::SessionEnd;
 
@@ -314,6 +314,47 @@ impl Session {
     }
 }
 
+impl Drop for Session {
+    /// A session dropped before its end stops reporting that it runs; the server takes it as lost.
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// How often [`follow`] looks for the process it follows.
+const FOLLOW_POLL: Duration = Duration::from_secs(1);
+
+/// Reports the session of `game`'s copy in `dir` that the process `pid` plays, for a start that nothing waits on
+/// (a Steam launch option that becomes the game, a CLI start that returns), until the process exits. The exit
+/// code is read where the system keeps it for a process this one didn't start (Windows); elsewhere the end is
+/// unknown.
+pub fn follow(data: &Path, game: GameId, dir: &Path, pid: u32) {
+    let probe = crate::platform::process::ExitProbe::open(pid).ok();
+    let Some(born) = crate::platform::process::started_at(pid) else {
+        return;
+    };
+    let Some(session) = Session::start(data, game, dir) else {
+        return;
+    };
+    while runs(pid, born, probe.as_ref()) {
+        std::thread::sleep(FOLLOW_POLL);
+    }
+    let exit = probe.and_then(|p| p.exit_code()).map_or(Exit::Gone, Exit::Code);
+    session.end(&exit.session_end(game.info().name, None));
+}
+
+/// Whether `pid` still runs the process that started at `born`, not one that took its pid after it exited.
+fn runs(pid: u32, born: SystemTime, probe: Option<&crate::platform::process::ExitProbe>) -> bool {
+    if let Some(probe) = probe {
+        return probe.exit_code().is_none();
+    }
+    let Some(now) = crate::platform::process::started_at(pid) else {
+        return false;
+    };
+    let apart = now.duration_since(born).unwrap_or_else(|e| e.duration());
+    apart < Duration::from_secs(2) && crate::platform::process::alive(pid)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
@@ -441,6 +482,28 @@ mod tests {
         assert_eq!(store_platform(Some(StoreId::Steam { app_id: 728_880 })), "steam");
         assert_eq!(store_platform(None), "unknown");
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_followed_process_runs_until_it_exits_and_only_while_the_pid_is_still_its_own() {
+        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        let born = crate::platform::process::started_at(pid).unwrap();
+        assert!(runs(pid, born, None));
+        let earlier = born.checked_sub(Duration::from_secs(60)).unwrap();
+        assert!(!runs(pid, earlier, None), "another process took the pid");
+        child.kill().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while runs(pid, born, None) {
+            assert!(
+                Instant::now() < deadline,
+                "a killed process waiting to be reaped still runs"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        child.wait().unwrap();
+        assert!(!runs(pid, born, None));
     }
 
     #[test]
