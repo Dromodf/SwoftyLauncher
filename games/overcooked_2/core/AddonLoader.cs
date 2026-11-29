@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -51,6 +52,57 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             return infos;
+        }
+
+        internal HotLoadResult LoadMore(IList<string> dirs, Session session, IList<AddonInfo> current)
+        {
+            HotLoadResult result = new HotLoadResult();
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string dir in dirs ?? new string[0])
+            {
+                SessionAddon a = AddonManifest.Read(dir);
+                string name = string.IsNullOrEmpty(a.Name) ? a.Id : a.Name;
+                string version = string.IsNullOrEmpty(a.Version) ? "0.0.0" : a.Version;
+                string error = a.Error;
+                AddonInfo have = null;
+                foreach (AddonInfo info in current)
+                {
+                    if (info.Id == a.Id)
+                    {
+                        have = info;
+                    }
+                }
+                if (error == null && !seen.Add(a.Id))
+                {
+                    error = "load_addons lists " + a.Id + " more than once";
+                }
+                if (error == null && have != null && have.Loaded)
+                {
+                    if (have.Version == version)
+                    {
+                        result.Loaded.Add(have);
+                        log.Info("hot load: " + a.Id + " " + version + " is loaded already");
+                        continue;
+                    }
+                    error = "version " + have.Version + " is loaded; restart the game to switch to " + version;
+                }
+                if (error == null)
+                {
+                    error = LoadOne(a, session);
+                }
+                AddonInfo done = new AddonInfo(a.Id, name, version, error == null, error);
+                if (error == null)
+                {
+                    log.Info("hot load: loaded " + a.Id + " " + version);
+                    result.Loaded.Add(done);
+                }
+                else
+                {
+                    log.Error("hot load: " + a.Id + " failed: " + error);
+                    result.Failed.Add(done);
+                }
+            }
+            return result;
         }
 
         private string LoadOne(SessionAddon a, Session session)
@@ -133,16 +185,33 @@ namespace Swofty.Overcooked2.Core
                     }
                 }
             }
+            try
+            {
+                List<ContentItem> items = ContentRegistry.Commit(ctx.Id, ctx.Name, ctx.Version, a.Dir);
+                if (items.Count > 0)
+                {
+                    log.Info(a.Id + " registered " + items.Count + " content item" + (items.Count == 1 ? string.Empty : "s"));
+                }
+            }
+            catch (ContentException e)
+            {
+                log.Write(LogLevel.Error, a.Id, "content: " + e.Message);
+                RollBack(ctx);
+                return "content: " + e.Message;
+            }
             return null;
         }
 
         private void RollBack(AddonContext ctx)
         {
+            ContentRegistry.Discard(ctx.Id);
+            Content.Content.RemoveHandlersOwnedBy(ctx.Id);
             MainMenu.RemoveOwnedBy(ctx.Id);
             MainMenu.RemoveHandlersOwnedBy(ctx.Id);
             Game.RemoveHandlersOwnedBy(ctx.Id);
             Levels.RemoveHandlersOwnedBy(ctx.Id);
             Lobby.RemoveHandlersOwnedBy(ctx.Id);
+            Runtime.RemoveHandlersOwnedBy(ctx.Id);
             if (ctx.HasHarmony)
             {
                 try

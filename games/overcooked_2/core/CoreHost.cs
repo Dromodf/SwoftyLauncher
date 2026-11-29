@@ -152,6 +152,56 @@ namespace Swofty.Overcooked2.Core
             WriteStatus();
         }
 
+        internal HotLoadResult LoadMoreAddons(IList<string> dirs)
+        {
+            AddonLoader loader = new AddonLoader(Log);
+            loader.AddProbeDir = Boot.AddProbeDir;
+            List<AddonInfo> current;
+            lock (gate)
+            {
+                current = new List<AddonInfo>(addons);
+            }
+            HotLoadResult result = loader.LoadMore(dirs, Session, current);
+            List<AddonInfo> fresh = new List<AddonInfo>();
+            lock (gate)
+            {
+                foreach (AddonInfo a in result.Loaded)
+                {
+                    int i = addons.FindIndex(x => x.Id == a.Id);
+                    if (i < 0)
+                    {
+                        addons.Add(a);
+                        fresh.Add(a);
+                    }
+                    else if (!addons[i].Loaded)
+                    {
+                        addons[i] = a;
+                        fresh.Add(a);
+                    }
+                }
+                foreach (AddonInfo a in result.Failed)
+                {
+                    int i = addons.FindIndex(x => x.Id == a.Id);
+                    if (i < 0)
+                    {
+                        addons.Add(a);
+                    }
+                    else if (!addons[i].Loaded)
+                    {
+                        addons[i] = a;
+                    }
+                }
+                Runtime.SetAddons(addons);
+            }
+            Log.Info("hot load: " + AddonHotLoad.Count(result));
+            WriteStatus();
+            if (fresh.Count > 0)
+            {
+                Runtime.RaiseAddonsLoaded(fresh);
+            }
+            return result;
+        }
+
         internal void OnMainMenuShown()
         {
             bool first = false;

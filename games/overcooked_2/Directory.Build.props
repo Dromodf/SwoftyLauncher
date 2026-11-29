@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <SwoftyCoreVersion>0.2.0</SwoftyCoreVersion>
-    <SwoftyStdVersion>0.2.0</SwoftyStdVersion>
+    <SwoftyCoreVersion>0.3.0</SwoftyCoreVersion>
+    <SwoftyStdVersion>0.3.0</SwoftyStdVersion>
     <HarmonyVersion>2.3.6</HarmonyVersion>
     <UnityEngineRefVersion>5.6.1</UnityEngineRefVersion>
     <OC2_DIR Condition="'$(OC2_DIR)' == ''">/mnt/gaming/SteamLibrary/steamapps/common/Overcooked! 2</OC2_DIR>
