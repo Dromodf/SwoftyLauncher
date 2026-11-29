@@ -200,7 +200,26 @@ namespace Swofty.Overcooked2.Core
                     log.Error("content " + item.Id + " could not be built: " + Events.Describe(e));
                 }
             }
-            log.Info("content: built " + prefabs.Count + " ingredient prefab(s) and " + prototypes.Count + " placeable(s) for " + key);
+            List<KeyValuePair<ScriptableObject, GameObject>> plated = new List<KeyValuePair<ScriptableObject, GameObject>>();
+            foreach (KeyValuePair<string, GameObject> f in prefabs)
+            {
+                ContentItemTag tag = f.Value == null || f.Key.EndsWith("|crate", StringComparison.Ordinal) ? null : f.Value.GetComponent<ContentItemTag>();
+                ScriptableObject node = tag == null ? null : Node(tag.Id, tag.Prep);
+                if (node != null && f.Value.GetComponent(R.Need("IngredientPropertiesComponent")) != null)
+                {
+                    plated.Add(new KeyValuePair<ScriptableObject, GameObject>(node, f.Value));
+                }
+            }
+            int lookups = 0;
+            try
+            {
+                lookups = ContentPlates.Add(plated, root.transform);
+            }
+            catch (Exception e)
+            {
+                log.Warn("content: plate looks: " + Events.Describe(e));
+            }
+            log.Info("content: built " + prefabs.Count + " ingredient prefab(s) and " + prototypes.Count + " placeable(s) for " + key + "; " + plated.Count + " plated look(s) in " + lookups + " meal lookup(s)");
         }
 
         internal static GameObject IngredientPrefab(string id)
