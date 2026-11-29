@@ -24,7 +24,6 @@ namespace DungeonWorks
         private CartLeg lastLeg = CartLeg.AtA;
         private float lastAlong;
         private float spin;
-        private float rescueAt;
         private readonly float size = 1f;
 
         internal Cart(Works works, GameObject go, Cell cell)
@@ -151,11 +150,8 @@ namespace DungeonWorks
                     Solid(true);
                 }
             }
-            if (Kitchen.IsHost && t >= rescueAt)
-            {
-                rescueAt = t + 0.25f;
-                Kitchen.ClearCell(rails, new Vector3(-axis.z, 0f, axis.x), 3f);
-            }
+            Kitchen.ClearItems(docks[leg == CartLeg.ToB || leg == CartLeg.AtB ? 1 : 0], axis);
+            Kitchen.ClearItems(rails, new Vector3(-axis.z, 0f, axis.x));
         }
 
         private void Solid(bool on)
