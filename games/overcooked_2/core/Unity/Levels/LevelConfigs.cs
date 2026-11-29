@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Swofty.Overcooked2.Core;
 using Xunit;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Tests
 {

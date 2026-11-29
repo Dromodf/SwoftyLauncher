@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -85,50 +86,6 @@ namespace Swofty.Overcooked2.Core
         public override string ToString()
         {
             return (string.IsNullOrEmpty(Name) ? Id : Name) + " " + Version;
-        }
-    }
-
-    internal sealed class RecipePart
-    {
-        public string Ingredient;
-        public string Prep;
-
-        public RecipePart()
-        {
-        }
-
-        public RecipePart(string ingredient, string prep)
-        {
-            Ingredient = ingredient;
-            Prep = prep;
-        }
-    }
-
-    internal sealed class RecipeSpec
-    {
-        public const int MaxParts = 6;
-        public const string DefaultContainer = "plate";
-
-        public string Id;
-        public string Name;
-        public string Container = DefaultContainer;
-        public readonly List<RecipePart> Parts = new List<RecipePart>();
-        public int Score = 20;
-        public int Time = 60;
-
-        public RecipeSpec Clone()
-        {
-            RecipeSpec c = new RecipeSpec();
-            c.Id = Id;
-            c.Name = Name;
-            c.Container = Container;
-            c.Score = Score;
-            c.Time = Time;
-            foreach (RecipePart p in Parts)
-            {
-                c.Parts.Add(new RecipePart(p.Ingredient, p.Prep));
-            }
-            return c;
         }
     }
 

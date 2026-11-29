@@ -1,63 +1,74 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using Swofty.Overcooked2.Content;
 using UnityEngine;
 
 namespace Swofty.Overcooked2.Core
 {
+    using Content = Swofty.Overcooked2.Content.Content;
+
     internal sealed class ContentEntry
     {
-        internal string Id;
-        internal string Addon;
-        internal string AddonVersion;
+        internal ContentItem Item;
         internal string AddonName;
-        internal string Name;
-        internal string Category;
-        internal string Kind;
         internal string Prep;
-        internal bool Placeable;
-        internal Texture2D Icon;
+        internal string Template;
 
-        internal bool Is(string kind)
+        internal string Id
         {
-            return string.Equals(Kind, kind, StringComparison.OrdinalIgnoreCase);
+            get { return Item.Id; }
+        }
+
+        internal string Addon
+        {
+            get { return Item.Addon; }
+        }
+
+        internal string AddonVersion
+        {
+            get { return Item.AddonVersion; }
+        }
+
+        internal string Name
+        {
+            get { return string.IsNullOrEmpty(Item.Name) ? KitchenFacts.Pretty(Item.LocalId) : Item.Name; }
+        }
+
+        internal ContentKind Kind
+        {
+            get { return Item.Kind; }
+        }
+
+        internal bool Placeable
+        {
+            get { return Item.Placeable; }
+        }
+
+        internal Texture2D Icon
+        {
+            get { return Item.Icon; }
+        }
+
+        internal string Category
+        {
+            get { return string.IsNullOrEmpty(Item.Category) || Item.Category == AddonName || Item.Category == Item.Addon ? null : Item.Category; }
         }
     }
 
     internal static class ContentSeam
     {
-        private const string ApiType = "Swofty.Overcooked2.Content.Content";
         private const string RuntimeType = "Swofty.Overcooked2.Core.ContentRuntime";
-
-        internal static bool Available
-        {
-            get { return Api() != null; }
-        }
 
         internal static List<ContentEntry> All()
         {
             List<ContentEntry> list = new List<ContentEntry>();
-            Type api = Api();
-            if (api == null)
-            {
-                return list;
-            }
             try
             {
-                IEnumerable items = R.SGet(api, "All") as IEnumerable;
-                if (items == null)
+                foreach (ContentItem item in Content.All)
                 {
-                    return list;
-                }
-                foreach (object o in items)
-                {
-                    ContentEntry e = Entry(o);
-                    if (e != null)
-                    {
-                        list.Add(e);
-                    }
+                    list.Add(Entry(item));
                 }
             }
             catch (Exception e)
@@ -67,27 +78,15 @@ namespace Swofty.Overcooked2.Core
             return list;
         }
 
-        internal static ContentEntry Find(string id)
-        {
-            foreach (ContentEntry e in All())
-            {
-                if (e.Id == id)
-                {
-                    return e;
-                }
-            }
-            return null;
-        }
-
         internal static LevelKind Kind(string id)
         {
-            ContentEntry e = Find(id);
-            if (e == null)
+            ContentItem item = Content.Find(id);
+            if (item == null)
             {
                 return null;
             }
-            KindLayer layer = e.Is("Pickup") ? KindLayer.Item : KindLayer.Station;
-            return new LevelKind(id, layer, e.Name, false);
+            KindLayer layer = item.Kind == ContentKind.Pickup ? KindLayer.Item : KindLayer.Station;
+            return new LevelKind(id, layer, Entry(item).Name, false);
         }
 
         internal static GameObject Spawn(string id, Vector3 position, Quaternion rotation)
@@ -102,20 +101,15 @@ namespace Swofty.Overcooked2.Core
 
         internal static UnityEngine.Object BuildOrder(RecipeSpec spec)
         {
-            MethodInfo m = RuntimeMethod("BuildOrder", typeof(string));
-            if (m == null)
-            {
-                return null;
-            }
-            PrettyJson w = new PrettyJson();
-            LevelJson.WriteSpec(w, spec);
-            return m.Invoke(null, new object[] { w.ToString() }) as UnityEngine.Object;
+            MethodInfo m = RuntimeMethod("BuildOrder", typeof(RecipeSpec));
+            return m == null ? null : m.Invoke(null, new object[] { spec }) as UnityEngine.Object;
         }
 
         internal static UnityEngine.Object Order(string recipeId)
         {
-            MethodInfo m = RuntimeMethod("Order", typeof(string));
-            return m == null ? null : m.Invoke(null, new object[] { recipeId }) as UnityEngine.Object;
+            ContentItem item = Content.Find(recipeId);
+            RecipeSpec spec = item == null ? null : item.Definition as RecipeSpec;
+            return spec == null ? null : BuildOrder(spec);
         }
 
         internal static bool CanSpawn
@@ -125,12 +119,7 @@ namespace Swofty.Overcooked2.Core
 
         internal static bool CanBuildOrders
         {
-            get { return RuntimeMethod("BuildOrder", typeof(string)) != null; }
-        }
-
-        private static Type Api()
-        {
-            return typeof(Runtime).Assembly.GetType(ApiType);
+            get { return RuntimeMethod("BuildOrder", typeof(RecipeSpec)) != null; }
         }
 
         private static MethodInfo RuntimeMethod(string name, params Type[] args)
@@ -139,61 +128,48 @@ namespace Swofty.Overcooked2.Core
             return t == null ? null : AccessTools.Method(t, name, args);
         }
 
-        private static ContentEntry Entry(object o)
+        private static ContentEntry Entry(ContentItem item)
         {
-            if (o == null)
-            {
-                return null;
-            }
             ContentEntry e = new ContentEntry();
-            e.Id = Str(o, "Id");
-            if (string.IsNullOrEmpty(e.Id))
-            {
-                return null;
-            }
-            e.Addon = Str(o, "Addon") ?? LevelFile.AddonOf(e.Id);
-            e.AddonVersion = Str(o, "AddonVersion");
-            e.Name = Str(o, "Name") ?? KitchenFacts.Pretty(e.Id.Substring(e.Id.IndexOf('/') + 1));
-            e.Category = Str(o, "Category");
-            e.Kind = Str(o, "Kind");
-            e.Prep = Str(o, "Prep");
-            object placeable = Value(o, "Placeable");
-            e.Placeable = placeable is bool && (bool)placeable;
-            e.Icon = Value(o, "Icon") as Texture2D;
+            e.Item = item;
+            e.AddonName = item.Addon;
             foreach (AddonInfo a in Runtime.Addons)
             {
-                if (a.Id == e.Addon)
+                if (a.Id == item.Addon && !string.IsNullOrEmpty(a.Name))
                 {
                     e.AddonName = a.Name;
-                    if (string.IsNullOrEmpty(e.AddonVersion))
-                    {
-                        e.AddonVersion = a.Version;
-                    }
                 }
             }
-            if (string.IsNullOrEmpty(e.AddonName))
+            StationDefinition station = item.Definition as StationDefinition;
+            if (station != null)
             {
-                e.AddonName = e.Addon;
+                e.Prep = station.Prep;
+                e.Template = TemplateKind(station.Base);
+            }
+            else if (item.Kind == ContentKind.Ingredient)
+            {
+                e.Template = "crate";
             }
             return e;
         }
 
-        private static string Str(object o, string name)
+        private static string TemplateKind(StationBase b)
         {
-            object v = Value(o, name);
-            return v == null ? null : v.ToString();
-        }
-
-        private static object Value(object o, string name)
-        {
-            Type t = o.GetType();
-            FieldInfo f = AccessTools.Field(t, name);
-            if (f != null)
+            switch (b)
             {
-                return f.GetValue(o);
+                case StationBase.Board:
+                    return "chopping_board";
+                case StationBase.Hob:
+                    return "hob";
+                case StationBase.Oven:
+                    return "oven";
+                case StationBase.Fryer:
+                    return "fryer";
+                case StationBase.Mixer:
+                    return "mixer";
+                default:
+                    return "counter";
             }
-            PropertyInfo p = AccessTools.Property(t, name);
-            return p == null ? null : p.GetValue(o, null);
         }
     }
 }

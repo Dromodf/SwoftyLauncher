@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -108,9 +109,9 @@ namespace Swofty.Overcooked2.Core
         {
             new[] { "chopped", "chopping_board" },
             new[] { "boiled", "pot" },
-            new[] { "fried", "pan", "basket" },
+            new[] { "fried", "pan", "basket", "fryer" },
             new[] { "baked", "oven" },
-            new[] { "mixed", "bowl", "mixer" },
+            new[] { "mixed", "mixer", "bowl" },
             new[] { "grilled", "grill" },
         };
 
@@ -129,14 +130,14 @@ namespace Swofty.Overcooked2.Core
 
         internal List<string> Preps()
         {
-            List<string> preps = new List<string> { string.Empty };
+            List<string> preps = new List<string> { "raw" };
             preps.AddRange(PrepKinds.Keys);
             return preps;
         }
 
         internal string PrepTitle(string prep)
         {
-            return string.IsNullOrEmpty(prep) ? "Raw" : Title(prep);
+            return string.IsNullOrEmpty(prep) || prep == "raw" ? "Raw" : Title(prep);
         }
 
         internal string Title(string name)
@@ -959,62 +960,46 @@ namespace Swofty.Overcooked2.Core
             return have;
         }
 
-        internal bool HasIngredient(string ingredient)
+        internal KitchenStock Stock()
         {
+            KitchenStock stock = new KitchenStock();
+            stock.Preps.Add("raw");
             foreach (Thing t in All())
             {
-                if (t.Kind.Name == ingredient || (t.Kind.Name == "crate" && t.Item == ingredient))
+                if (t.Kind.Name == "crate" && !string.IsNullOrEmpty(t.Item))
                 {
-                    return true;
+                    stock.Ingredients.Add(t.Item);
+                }
+                else if (Facts.ContentIngredients.Contains(t.Kind.Name))
+                {
+                    stock.Ingredients.Add(t.Kind.Name);
+                }
+                foreach (KeyValuePair<string, List<string>> prep in Facts.PrepKinds)
+                {
+                    if (prep.Value.Contains(t.Kind.Name))
+                    {
+                        stock.Preps.Add(prep.Key);
+                    }
                 }
             }
-            string node;
-            return Facts.ItemIngredient.TryGetValue(ingredient, out node) && Ingredients().Contains(node);
-        }
-
-        internal bool HasPrep(string prep)
-        {
-            if (string.IsNullOrEmpty(prep))
-            {
-                return true;
-            }
-            List<string> kinds;
-            if (!Facts.PrepKinds.TryGetValue(prep, out kinds))
-            {
-                return false;
-            }
-            foreach (Thing t in All())
-            {
-                if (kinds.Contains(t.Kind.Name))
-                {
-                    return true;
-                }
-            }
-            return false;
+            return stock;
         }
 
         internal List<string> SpecMissing(RecipeSpec spec)
         {
+            const string noStation = "no station in the kitchen makes it ";
             List<string> missing = new List<string>();
-            foreach (RecipePart part in spec.Parts)
+            foreach (string problem in RecipeCheck.Problems(spec, Stock()))
             {
-                if (!HasIngredient(part.Ingredient))
+                string m = problem;
+                List<string> kinds;
+                if (m.StartsWith(noStation, StringComparison.Ordinal) && Facts.PrepKinds.TryGetValue(m.Substring(noStation.Length), out kinds) && kinds.Count > 0)
                 {
-                    string m = "no " + Facts.Title(part.Ingredient) + " crate";
-                    if (!missing.Contains(m))
-                    {
-                        missing.Add(m);
-                    }
+                    m += " (place a " + Label(kinds[0], null, Facts).ToLowerInvariant() + ")";
                 }
-                if (!HasPrep(part.Prep))
+                if (!missing.Contains(m))
                 {
-                    List<string> kinds;
-                    string where = Facts.PrepKinds.TryGetValue(part.Prep, out kinds) && kinds.Count > 0 ? Label(kinds[0], null, Facts).ToLowerInvariant() : "station";
-                    string m = "nothing makes it " + Facts.PrepTitle(part.Prep).ToLowerInvariant() + " (needs a " + where + ")";
-                    if (!missing.Contains(m))
-                    {
-                        missing.Add(m);
-                    }
+                    missing.Add(m);
                 }
             }
             return missing;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Core
 {
@@ -283,13 +284,13 @@ namespace Swofty.Overcooked2.Core
                     NeedListed(level, r.Parts[j].Ingredient, where + ".parts[" + j + "]");
                     NeedListed(level, r.Parts[j].Prep, where + ".parts[" + j + "]");
                 }
-                if (r.Score < 0 || r.Score > 1000)
+                if (r.Score < RecipeSpec.MinScore || r.Score > RecipeSpec.MaxScore)
                 {
-                    throw new FormatException(where + " (" + r.Id + ") needs a score from 0 to 1000");
+                    throw new FormatException(where + " (" + r.Id + ") needs a score from " + RecipeSpec.MinScore + " to " + RecipeSpec.MaxScore);
                 }
-                if (r.Time < 10 || r.Time > 600)
+                if (r.Time < RecipeSpec.MinTime || r.Time > RecipeSpec.MaxTime)
                 {
-                    throw new FormatException(where + " (" + r.Id + ") needs a time from 10 to 600 seconds");
+                    throw new FormatException(where + " (" + r.Id + ") needs a time from " + RecipeSpec.MinTime + " to " + RecipeSpec.MaxTime + " seconds");
                 }
             }
         }

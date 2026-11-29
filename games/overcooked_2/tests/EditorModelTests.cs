@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Swofty.Overcooked2.Core;
 using Xunit;
+using Swofty.Overcooked2.Content;
 
 namespace Swofty.Overcooked2.Tests
 {
@@ -255,8 +256,8 @@ namespace Swofty.Overcooked2.Tests
                 return true;
             });
 
-            Assert.Equal(new[] { "nothing makes it chopped (needs a chopping board)" }, m.Missing("fish-soup"));
-            Assert.Contains(m.Check(), p => p.Serious && p.Text.StartsWith("Fish Soup: nothing makes it chopped"));
+            Assert.Equal(new[] { "no station in the kitchen makes it chopped (place a chopping board)" }, m.Missing("fish-soup"));
+            Assert.Contains(m.Check(), p => p.Serious && p.Text.StartsWith("Fish Soup: no station in the kitchen makes it chopped"));
             m.Place(P("chopping_board", 1, 1));
             Assert.Empty(m.Missing("fish-soup"));
             Assert.True(m.Undo());
