@@ -156,6 +156,17 @@ namespace Swofty.Overcooked2.Core
             {
                 return icon;
             }
+            List<string> makes;
+            if (food != null && model.Facts.ItemMakes.TryGetValue(food, out makes))
+            {
+                foreach (string m in makes)
+                {
+                    if (ingredientIcons.TryGetValue(m, out icon))
+                    {
+                        return icon;
+                    }
+                }
+            }
             return food != null && ingredientIcons.TryGetValue(food, out icon) ? icon : IconFor("crate", food);
         }
 
