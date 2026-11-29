@@ -2,9 +2,11 @@
 //!
 //! Release builds report, every five minutes while the launcher is open and
 //! during each modded session, which launcher version is running on which
-//! kind of system, which store the game copy is from (Steam, the EA app or
-//! unknown), and how each session ended: quit, crash, stopped by the player,
-//! or unknown, with the exit code when the session could read it.
+//! kind of system, which game it is for (the one picked in the launcher, or
+//! the one the session plays), which store the game copy is from (Steam, the
+//! EA app, the Epic Games Launcher or unknown), and how each session ended:
+//! quit, crash, stopped by the player, or unknown, with the exit code when
+//! the session could read it.
 //! A report carries a random id
 //! made for this install and nothing that identifies the player. Nothing is
 //! sent until the offline play terms, which say so, are accepted; builds from
@@ -18,6 +20,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::game::{GameId, StoreId};
+use crate::games::Probe;
 use crate::install::Source;
 use crate::session::SessionEnd;
 
@@ -104,15 +108,45 @@ pub fn platform(source: Source) -> &'static str {
     }
 }
 
-/// The store of the copy Play uses, or unknown when no copy is found.
-pub fn active_platform(data: &Path) -> &'static str {
-    crate::game_folder::copies::find_active(&crate::store::Store::new(data).config())
-        .map_or("unknown", |c| platform(c.source))
+fn store_platform(store: Option<StoreId>) -> &'static str {
+    store.map_or("unknown", |s| s.id())
 }
+
+/// The store of the copy Play uses for `game`, or unknown when no copy is found.
+pub fn play_platform(data: &Path, game: GameId) -> &'static str {
+    let config = crate::store::Store::new(data).config();
+    match game {
+        GameId::F1_25 => {
+            crate::game_folder::copies::find_active(&config).map_or("unknown", |c| platform(c.source))
+        }
+        _ => crate::games::def(game)
+            .play_copy(&config)
+            .map_or("unknown", |c| store_platform(c.store)),
+    }
+}
+
+/// The store of `game`'s copy in `dir`, or unknown when it is none the launcher finds in a store.
+pub fn copy_platform(data: &Path, game: GameId, dir: &Path) -> &'static str {
+    if game == GameId::F1_25 {
+        return platform(Source::detect(dir));
+    }
+    let config = crate::store::Store::new(data).config();
+    crate::games::def(game)
+        .find(&Probe::here(&config))
+        .into_iter()
+        .find(|c| crate::game_folder::copies::same_dir(&c.dir, dir))
+        .map_or("unknown", |c| store_platform(c.store))
+}
+
+/// The ids of the games the usage server takes events for (`KNOWN_GAMES` in its `games.py`); it turns away every
+/// event that names another.
+#[cfg(test)]
+const SERVER_GAMES: [&str; 2] = ["f1_25", "overcooked_2"];
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Event {
     pub kind: &'static str,
+    pub game: &'static str,
     pub install: String,
     pub version: String,
     pub os: &'static str,
@@ -130,9 +164,10 @@ pub struct Event {
 }
 
 impl Event {
-    pub fn new(kind: &'static str, install: &str, platform: &'static str) -> Self {
+    pub fn new(kind: &'static str, game: GameId, install: &str, platform: &'static str) -> Self {
         Self {
             kind,
+            game: game.id(),
             install: install.to_owned(),
             version: crate::updates::release::current_version().to_string(),
             os: os(),
@@ -149,6 +184,7 @@ impl Event {
     /// integer exit code, so a code the session could not read goes as -1,
     /// the value they always had for it.
     pub fn session_end(
+        game: GameId,
         install: &str,
         platform: &'static str,
         session: &str,
@@ -161,7 +197,7 @@ impl Event {
             seconds: Some(seconds),
             end: Some(end.end.as_str()),
             crash_code: end.crash_code,
-            ..Self::new("session_end", install, platform)
+            ..Self::new("session_end", game, install, platform)
         }
     }
 }
@@ -186,8 +222,8 @@ pub fn send(url: &str, event: &Event, timeout: Duration) -> bool {
 }
 
 /// Report that the launcher is open, now and every [INTERVAL] while the
-/// process runs. Each report checks the terms first, so accepting them later
-/// starts reporting without a restart.
+/// process runs, for the game picked in it then. Each report checks the terms
+/// first, so accepting them later starts reporting without a restart.
 pub fn launcher_heartbeats(data: PathBuf) {
     if endpoint().is_none() {
         return;
@@ -199,7 +235,8 @@ pub fn launcher_heartbeats(data: PathBuf) {
                 if let (Some(url), true) = (endpoint(), crate::offline::is_accepted(&data))
                     && let Some(id) = install_id(&data)
                 {
-                    let event = Event::new("launcher", &id, active_platform(&data));
+                    let game = crate::store::Store::new(&data).config().picked_game();
+                    let event = Event::new("launcher", game, &id, play_platform(&data, game));
                     send(&url, &event, TIMEOUT);
                 }
                 std::thread::sleep(INTERVAL);
@@ -208,11 +245,12 @@ pub fn launcher_heartbeats(data: PathBuf) {
         .ok();
 }
 
-/// One modded session of the copy in `game`: reported when it starts, every
-/// [INTERVAL] while it runs, and when the game exits.
+/// One modded session of a game: reported when it starts, every [INTERVAL]
+/// while it runs, and when the game exits.
 pub struct Session {
     url: String,
     install: String,
+    game: GameId,
     platform: &'static str,
     id: String,
     started: Instant,
@@ -220,14 +258,16 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(data: &Path, game: &Path) -> Option<Self> {
+    /// A session of `game`'s copy in `dir`.
+    pub fn start(data: &Path, game: GameId, dir: &Path) -> Option<Self> {
         if !enabled(data) {
             return None;
         }
         let session = Self {
             url: endpoint()?,
             install: install_id(data)?,
-            platform: platform(Source::detect(game)),
+            game,
+            platform: copy_platform(data, game, dir),
             id: random_hex(1),
             started: Instant::now(),
             stop: Arc::new(AtomicBool::new(false)),
@@ -244,7 +284,7 @@ impl Session {
             .spawn(move || {
                 let event = |kind| Event {
                     session: Some(id.clone()),
-                    ..Event::new(kind, &install, platform)
+                    ..Event::new(kind, game, &install, platform)
                 };
                 send(&url, &event("session_start"), TIMEOUT);
                 let mut last = Instant::now();
@@ -263,6 +303,7 @@ impl Session {
     pub fn end(self, end: &SessionEnd) {
         self.stop.store(true, Ordering::Relaxed);
         let event = Event::session_end(
+            self.game,
             &self.install,
             self.platform,
             &self.id,
@@ -314,7 +355,14 @@ mod tests {
             crash_code: Some(0xc000_0005),
             reason: "the mod loader saw an unhandled exception".into(),
         };
-        let event = Event::session_end(&"a".repeat(32), "ea", "0123456789abcdef", 42, &crash);
+        let event = Event::session_end(
+            GameId::F1_25,
+            &"a".repeat(32),
+            "ea",
+            "0123456789abcdef",
+            42,
+            &crash,
+        );
         let json: serde_json::Value = serde_json::to_value(&event).unwrap();
         let mut keys: Vec<&str> = json.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
@@ -324,6 +372,7 @@ mod tests {
                 "crash_code",
                 "end",
                 "exit_code",
+                "game",
                 "install",
                 "kind",
                 "os",
@@ -338,10 +387,60 @@ mod tests {
             (&"crash".into(), &(-1).into(), &0xc000_0005u32.into())
         );
         assert_eq!(json["platform"], "ea");
-        let launcher = serde_json::to_value(Event::new("launcher", &"b".repeat(32), "steam")).unwrap();
-        assert_eq!(launcher.as_object().unwrap().len(), 5);
+        assert_eq!(json["game"], "f1_25");
+        let launcher = serde_json::to_value(Event::new(
+            "launcher",
+            GameId::Overcooked2,
+            &"b".repeat(32),
+            "steam",
+        ))
+        .unwrap();
+        assert_eq!(launcher.as_object().unwrap().len(), 6);
         assert_eq!(launcher["os"], os());
         assert_eq!(launcher["platform"], "steam");
+        assert_eq!(launcher["game"], "overcooked_2");
+    }
+
+    #[test]
+    fn every_game_is_one_the_server_takes_events_for() {
+        for game in GameId::ALL {
+            assert!(
+                SERVER_GAMES.contains(&game.id()),
+                "the usage server turns away every event for a game its games.py KNOWN_GAMES doesn't list: add {} \
+                 there and deploy the server before a launcher sends it, then add it to SERVER_GAMES",
+                game.id()
+            );
+        }
+    }
+
+    #[test]
+    fn the_launcher_reports_the_game_picked_in_it_and_the_store_of_its_copy() {
+        let d = temp("picked");
+        let store = crate::store::Store::new(&d);
+        assert_eq!(store.config().picked_game(), GameId::F1_25);
+        for (picked, want) in [
+            ("overcooked_2", GameId::Overcooked2),
+            ("f1_25", GameId::F1_25),
+            ("minecraft", GameId::F1_25),
+        ] {
+            let mut config = store.config();
+            config.game = Some(picked.into());
+            store.save_config(&config).unwrap();
+            assert_eq!(store.config().picked_game(), want);
+        }
+        assert_eq!(
+            copy_platform(&d, GameId::Overcooked2, &d.join("no copy")),
+            "unknown"
+        );
+        assert_eq!(
+            store_platform(Some(StoreId::Epic {
+                exe: "Overcooked2.exe"
+            })),
+            "epic"
+        );
+        assert_eq!(store_platform(Some(StoreId::Steam { app_id: 728_880 })), "steam");
+        assert_eq!(store_platform(None), "unknown");
+        std::fs::remove_dir_all(&d).ok();
     }
 
     #[test]
@@ -353,6 +452,7 @@ mod tests {
             reason: "the EA app started F1 25".into(),
         };
         let json = serde_json::to_value(Event::session_end(
+            GameId::F1_25,
             &"a".repeat(32),
             "unknown",
             "0123456789abcdef",
@@ -372,6 +472,7 @@ mod tests {
             ..unknown
         };
         let json = serde_json::to_value(Event::session_end(
+            GameId::F1_25,
             &"a".repeat(32),
             "unknown",
             "0123456789abcdef",
@@ -386,7 +487,9 @@ mod tests {
     fn nothing_is_sent_before_the_terms_are_accepted() {
         let d = temp("terms");
         assert!(!enabled(&d));
-        assert!(Session::start(&d, &d).is_none());
+        for game in GameId::ALL {
+            assert!(Session::start(&d, game, &d).is_none());
+        }
         std::fs::remove_dir_all(&d).ok();
     }
 
@@ -426,7 +529,7 @@ mod tests {
         });
         assert!(send(
             &url,
-            &Event::new("launcher", &"c".repeat(32), "ea"),
+            &Event::new("launcher", GameId::Overcooked2, &"c".repeat(32), "ea"),
             TIMEOUT
         ));
         let request = server.join().unwrap();
@@ -436,6 +539,7 @@ mod tests {
         assert_eq!(body["kind"], "launcher");
         assert_eq!(body["install"], "c".repeat(32));
         assert_eq!(body["platform"], "ea");
+        assert_eq!(body["game"], "overcooked_2");
     }
 
     #[test]
@@ -461,7 +565,8 @@ mod tests {
             let mut config = store.config();
             crate::game_folder::copies::add(&mut config, dir).unwrap();
             store.save_config(&config).unwrap();
-            assert_eq!(active_platform(&data), want);
+            assert_eq!(play_platform(&data, GameId::F1_25), want);
+            assert_eq!(copy_platform(&data, GameId::F1_25, dir), want);
         }
         std::fs::remove_dir_all(&d).ok();
     }
