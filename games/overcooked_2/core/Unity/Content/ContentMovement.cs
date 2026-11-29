@@ -176,20 +176,32 @@ namespace Swofty.Overcooked2.Core
             R.Set(m, "MaxSpeed", Math.Max((float)R.Get(b, "MaxSpeed"), (float)R.Get(b, "DashSpeed") * dash + 1f));
         }
 
+        private const float ChefRescan = 0.25f;
+        private static readonly List<Component> knownChefs = new List<Component>();
+        private static float chefsScanned = float.NegativeInfinity;
+
         internal static List<Component> Chefs()
         {
-            List<Component> chefs = new List<Component>();
-            Type controls = R.T("PlayerControls");
-            if (controls == null)
+            bool stale = Time.realtimeSinceStartup - chefsScanned >= ChefRescan || Time.realtimeSinceStartup < chefsScanned;
+            foreach (Component c in knownChefs)
             {
-                return chefs;
+                stale |= c == null;
             }
-            foreach (UnityEngine.Object o in UnityEngine.Object.FindObjectsOfType(controls))
+            if (stale)
             {
-                chefs.Add((Component)o);
+                knownChefs.Clear();
+                chefsScanned = Time.realtimeSinceStartup;
+                Type controls = R.T("PlayerControls");
+                if (controls != null)
+                {
+                    foreach (UnityEngine.Object o in UnityEngine.Object.FindObjectsOfType(controls))
+                    {
+                        knownChefs.Add((Component)o);
+                    }
+                    knownChefs.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+                }
             }
-            chefs.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
-            return chefs;
+            return new List<Component>(knownChefs);
         }
     }
 

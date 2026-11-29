@@ -152,6 +152,11 @@ namespace Swofty.Overcooked2.Tests
                 ["Game"] = new[] { "SceneLoaded", "Version" },
                 ["Runtime"] = new[] { "Addons", "AddonsLoaded", "CoreVersion", "LauncherVersion", "StdVersion" },
                 ["AddonInfo"] = new[] { "Error", "Id", "Loaded", "Name", "Version" },
+                ["Decisions"] = new[]
+                {
+                    "Asked", "Boolean Decide(System.String, System.String)", "Boolean TryGet(System.String, System.String ByRef)", "Count", "Decided", "IsHost", "Kind",
+                    "Void Ask(System.String, System.String)", "Void Dispose()", "Void Tick(Single)",
+                },
                 ["Levels"] = new[] { "Boolean Picks(System.String)", "Current", "LevelEnded", "LevelStarted" },
                 ["LevelInfo"] = new[] { "Addons", "Author", "BaseScene", "BaseTitle", "Boolean Picks(System.String)", "Description", "Id", "Name", "Version" },
                 ["Lobby"] = new[] { "Boolean Send(System.String, System.String)", "Changed", "IsHost", "Members", "Online", "Received" },
@@ -174,11 +179,11 @@ namespace Swofty.Overcooked2.Tests
         {
             string[] types =
             {
-                "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Assets", "Cell", "Content", "ContentBuilder`1",
-                "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "IngredientBuilder", "IngredientDefinition", "InstructionsBuilder", "InstructionsDefinition",
-                "InstructionsPage", "Kitchen", "KitchenStock",
+                "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Assets", "Cell", "ChefButton", "Content", "ContentBuilder`1",
+                "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "Gloom", "GloomLight", "IngredientBuilder", "IngredientDefinition", "InstructionsBuilder",
+                "InstructionsDefinition", "InstructionsPage", "Kitchen", "KitchenStock",
                 "ModelRef", "MovementBuilder", "MovementDefinition", "MovementUse", "PropBuilder", "PropDefinition", "RecipeBuilder", "RecipeCheck", "RecipePart", "RecipeSpec",
-                "StationBase", "StationBuilder", "StationDefinition",
+                "Rig", "RigClip", "Route", "Scenery", "StationBase", "StationBuilder", "StationDefinition",
             };
             Type[] exported = typeof(IAddon).Assembly.GetExportedTypes().Where(t => t.Namespace == "Swofty.Overcooked2.Content").ToArray();
             Assert.Equal(types, exported.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));

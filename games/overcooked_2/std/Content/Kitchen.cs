@@ -149,6 +149,135 @@ namespace Swofty.Overcooked2.Content
             get { return Need().Camera; }
         }
 
+        /// <summary>
+        /// This machine decides what happens to items: true offline and for the host of an online game. Only the host
+        /// can <see cref="TakeAway"/> an item; guests see it go when the host's game tells theirs.
+        /// </summary>
+        public static bool IsHost
+        {
+            get { return Backend == null || Backend.IsHost; }
+        }
+
+        /// <summary>The item on a counter, station or crate (a plate, a pot, some food), or null.</summary>
+        public static GameObject ItemOn(GameObject station)
+        {
+            return Need().ItemOn(station);
+        }
+
+        /// <summary>
+        /// Takes an item away the way the bin does: off the counter it is on, then food is gone and plates, pots and
+        /// pans come back where the game returns them. Host only (see <see cref="IsHost"/>): false on a guest, for an
+        /// item a chef is holding, and for anything that isn't an item.
+        /// </summary>
+        public static bool TakeAway(GameObject item)
+        {
+            return Need().TakeAway(item);
+        }
+
+        /// <summary>This machine moves the chef: one of its players' chefs, the one being played or not.</summary>
+        public static bool IsLocal(GameObject chef)
+        {
+            return Need().IsLocal(chef);
+        }
+
+        /// <summary>
+        /// Knocks a chef this machine moves, like a thrown item does: it slides at <paramref name="velocity"/> (metres
+        /// a second, sideways only) for <paramref name="seconds"/>, then its player has it back. False for other
+        /// machines' chefs: run the same gimmick on every machine and each pushes its own.
+        /// </summary>
+        public static bool Shove(GameObject chef, Vector3 velocity, float seconds = 0.25f)
+        {
+            if (float.IsNaN(seconds) || seconds < 0.05f || seconds > 2f)
+            {
+                throw new ArgumentException("a shove lasts 0.05 to 2 seconds");
+            }
+            return Need().Shove(chef, velocity, seconds);
+        }
+
+        /// <summary>
+        /// Pushes this machine's chefs out of a cell along <paramref name="axis"/>, each to the side it is nearer, or to
+        /// the side a chef can stand in (see <see cref="Walkable"/>). On the host, loose items lying in the cell move to
+        /// that side, or to the nearest cell a chef can reach. True once none of this machine's chefs stands in the
+        /// cell: call it every frame while a gate or a moving station takes the cell, and make the cell solid only once
+        /// it returns true. Each machine clears its own chefs.
+        /// </summary>
+        public static bool ClearCell(Cell cell, Vector3 axis, float speed = 5f)
+        {
+            return Need().ClearCell(cell, axis, speed);
+        }
+
+        /// <summary>
+        /// Moves the loose items lying in a cell out along <paramref name="axis"/>, as <see cref="ClearCell"/> does, without
+        /// pushing chefs: for a cell something will take soon, such as the dock a cart is on its way to. Host only, and at
+        /// most five times a second for a cell. Returns the number of items it moved: 0 on a guest and between sweeps.
+        /// </summary>
+        public static int ClearItems(Cell cell, Vector3 axis)
+        {
+            return Need().ClearItems(cell, axis);
+        }
+
+        /// <summary>The chef's player pressed this button this frame. Only ever true for chefs this machine moves.</summary>
+        public static bool Pressed(GameObject chef, ChefButton button)
+        {
+            return Need().Pressed(chef, button);
+        }
+
+        /// <summary>
+        /// Plays one of the game's own sounds by name, such as "ShutterOpen" or "Chew". False when this kitchen has no
+        /// recording for it (<see cref="Sounds"/> lists the ones it has); a name the game doesn't know throws. Sounds play
+        /// on this machine: play them from the same event everywhere.
+        /// </summary>
+        public static bool PlaySound(string name)
+        {
+            return Need().PlaySound(name);
+        }
+
+        /// <summary>The sounds this kitchen has recordings for, the names <see cref="PlaySound"/> plays; empty outside a kitchen.</summary>
+        public static IList<string> Sounds
+        {
+            get { return new ReadOnlyCollection<string>(Backend == null ? new List<string>() : Backend.Sounds()); }
+        }
+
+        /// <summary>
+        /// A chef could stand in the cell: inside the kitchen, no station on it and nothing solid in the way (a wall, a
+        /// blocking prop, a closed gate). Chefs and items in the cell don't count. False outside a kitchen.
+        /// </summary>
+        public static bool Walkable(Cell cell)
+        {
+            return Backend != null && Backend.Active && Backend.Walkable(cell);
+        }
+
+        internal static Cell? Nearest(Cell from, Func<Cell, bool> ok, int radius)
+        {
+            for (int d = 1; d <= radius; d++)
+            {
+                for (int dx = -d; dx <= d; dx++)
+                {
+                    int rest = d - Math.Abs(dx);
+                    Cell a = new Cell(from.X + dx, from.Z + rest);
+                    if (ok(a))
+                    {
+                        return a;
+                    }
+                    Cell b = new Cell(from.X + dx, from.Z - rest);
+                    if (rest != 0 && ok(b))
+                    {
+                        return b;
+                    }
+                }
+            }
+            return null;
+        }
+
+        internal static int PushSide(float along, bool plusFree, bool minusFree)
+        {
+            if (plusFree != minusFree)
+            {
+                return plusFree ? 1 : -1;
+            }
+            return along >= 0f ? 1 : -1;
+        }
+
         internal static IKitchenRuntime Backend;
 
         private static IKitchenRuntime Need()
@@ -184,5 +313,39 @@ namespace Swofty.Overcooked2.Content
         float TimeLimit { get; }
 
         Camera Camera { get; }
+
+        bool IsHost { get; }
+
+        GameObject ItemOn(GameObject station);
+
+        bool TakeAway(GameObject item);
+
+        bool IsLocal(GameObject chef);
+
+        bool Shove(GameObject chef, Vector3 velocity, float seconds);
+
+        bool ClearCell(Cell cell, Vector3 axis, float speed);
+
+        int ClearItems(Cell cell, Vector3 axis);
+
+        bool Walkable(Cell cell);
+
+        bool Pressed(GameObject chef, ChefButton button);
+
+        bool PlaySound(string name);
+
+        List<string> Sounds();
+    }
+
+    /// <summary>A chef's buttons, for <see cref="Kitchen.Pressed"/>.</summary>
+    public enum ChefButton
+    {
+        /// <summary>Pick up and put down.</summary>
+        PickUp,
+
+        /// <summary>Chop, wash, throw.</summary>
+        Use,
+
+        Dash,
     }
 }

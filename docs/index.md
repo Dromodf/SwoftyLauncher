@@ -108,9 +108,9 @@ featureGames:
         details: Share levels on the launcher's <em>Levels</em> tab and press <em>Play in game</em> to jump straight into one.
         link: /overcooked-2/levels/
       - icon: flag
-        title: Themed maps
-        details: <em>Haunted Larder</em> goes dark while a ghost moves the crates; <em>Carousel Cafe</em> spins its kitchen.
-        link: /overcooked-2/levels/haunted-larder
+        title: Rat Run
+        details: A dungeon kitchen split by a wall. The <em>portcullis slams</em> every 40 seconds and a <em>rat</em> steals from the middle lane.
+        link: /overcooked-2/levels/rat-run
       - icon: play
         title: Play together
         details: The host's custom level loads for <em>every player on Swofty Launcher</em>, and the lobby shows who is missing an addon.
