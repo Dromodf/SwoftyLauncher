@@ -13,8 +13,28 @@ namespace Swofty.Overcooked2.Core
         public List<string> VariantPreps = new List<string>();
         public List<GameObject> Variants = new List<GameObject>();
 
+        private static readonly Dictionary<string, ContentItemTag> byName = new Dictionary<string, ContentItemTag>(StringComparer.Ordinal);
+
+        internal static void Remember(ContentItemTag tag)
+        {
+            byName[tag.gameObject.name] = tag;
+        }
+
+        internal static void Forget()
+        {
+            byName.Clear();
+        }
+
         private void Awake()
         {
+            ContentItemTag from;
+            if (string.IsNullOrEmpty(Id) && byName.TryGetValue(gameObject.name.Replace("(Clone)", string.Empty).Trim(), out from) && from != null && from != this)
+            {
+                Id = from.Id;
+                Prep = from.Prep;
+                VariantPreps = new List<string>(from.VariantPreps);
+                Variants = new List<GameObject>(from.Variants);
+            }
             Type net = R.T("NetworkUtils");
             for (int i = 0; i < Variants.Count; i++)
             {
@@ -162,6 +182,7 @@ namespace Swofty.Overcooked2.Core
             }
             prefabs.Clear();
             prototypes.Clear();
+            ContentItemTag.Forget();
             root = new GameObject("Swofty content");
             root.SetActive(false);
             UnityEngine.Object.DontDestroyOnLoad(root);
@@ -316,6 +337,7 @@ namespace Swofty.Overcooked2.Core
             ContentItemTag tag = go.AddComponent<ContentItemTag>();
             tag.Id = item.Id;
             tag.Prep = prep;
+            ContentItemTag.Remember(tag);
             prefabs[item.Id + "|" + prep] = go;
             return go;
         }
