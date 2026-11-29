@@ -398,6 +398,12 @@ namespace Swofty.Overcooked2.Core
                 problems.Add(spec.Id + ": the kitchen has no " + spec.Container);
                 return null;
             }
+            GameObject platingPrefab = PlatingPrefab(plating, kitchen);
+            if (platingPrefab == null)
+            {
+                problems.Add(spec.Id + ": the kitchen has no dish on a " + spec.Container + " to show it with");
+                return null;
+            }
             ScriptableObject order = ScriptableObject.CreateInstance(R.Need("CompositeOrderNode"));
             order.name = spec.Name ?? spec.Id;
             order.hideFlags = HideFlags.DontUnloadUnusedAsset;
@@ -409,6 +415,7 @@ namespace Swofty.Overcooked2.Core
             R.Set(order, "m_composition", composition);
             R.Set(order, "m_optional", Array.CreateInstance(nodeType, 0));
             R.Set(order, "m_platingStep", plating);
+            R.Set(order, "m_platingPrefab", platingPrefab);
             R.Set(order, "m_uID", uid);
             ContentItem recipeItem = Content.Content.Find(spec.Id);
             Sprite head = recipeItem != null ? IconFor(recipeItem) : null;
@@ -419,6 +426,7 @@ namespace Swofty.Overcooked2.Core
             R.Set(twin, "m_composition", Array.CreateInstance(nodeType, 0));
             R.Set(twin, "m_optional", composition);
             R.Set(twin, "m_platingStep", plating);
+            R.Set(twin, "m_platingPrefab", platingPrefab);
             R.Set(twin, "m_uID", uid + 1);
             R.Set(twin, "m_orderGuiDescription", Array.CreateInstance(R.Need("RecipeWidgetUIController+RecipeTileData"), 0));
             orders[key] = order;
@@ -569,6 +577,40 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             return any;
+        }
+
+        private static GameObject PlatingPrefab(object plating, IList<UnityEngine.Object> kitchen)
+        {
+            Type node = R.Need("OrderDefinitionNode");
+            Type overlap = R.T("OverlapModelsMealDecisions");
+            GameObject subclass = null;
+            GameObject any = null;
+            foreach (UnityEngine.Object o in kitchen)
+            {
+                if (o == null || !node.IsInstanceOfType(o) || !ReferenceEquals(R.Get(o, "m_platingStep"), plating))
+                {
+                    continue;
+                }
+                GameObject prefab = R.Get(o, "m_platingPrefab") as GameObject;
+                if (prefab == null)
+                {
+                    continue;
+                }
+                Component meal = overlap == null ? null : prefab.GetComponentInChildren(overlap, true);
+                if (meal != null && meal.GetType() == overlap)
+                {
+                    return prefab;
+                }
+                if (meal != null && subclass == null)
+                {
+                    subclass = prefab;
+                }
+                if (any == null)
+                {
+                    any = prefab;
+                }
+            }
+            return subclass ?? any;
         }
 
         private static Array Tiles(Sprite head, List<Sprite> icons, List<Sprite> mods)
