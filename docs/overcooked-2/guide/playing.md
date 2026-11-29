@@ -42,7 +42,7 @@ swofty games                                                     # every game, w
 
 **Play** writes the session file and starts Overcooked 2 with Swofty Core. Steam must be running. While the game runs, the play bar shows **Running · 2 addons on · pid 41234** and **Stop**, which closes the game. After it closes, the play bar shows **2 addons on · 1 failed to load last time** when an addon failed, and **Core log** opens that session's `core.log`.
 
-On Linux, the launcher plays the native Linux build. The Windows build under Proton is not supported yet.
+On Linux, the launcher plays the native Linux build. A game folder with only the Windows build (`Overcooked2.exe`) plays under Proton, the one Steam is set to run Overcooked 2 with. On Windows, and under Proton, Play puts Doorstop's `winhttp.dll` in the game folder for the session and takes it back out after, even if the game or the launcher crashed. See [the launch](/overcooked-2/core#the-launch).
 
 In the game, the main menu has a **MODS** tab after **SETTINGS**, with **ADDONS** and the buttons your addons add. **ADDONS** opens a dialog with Swofty Core's version, the game's build and every addon that is on:
 

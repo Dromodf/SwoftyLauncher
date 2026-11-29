@@ -25,14 +25,19 @@ public sealed class HelloKitchen : IAddon
 ## What works today
 
 - **The native Linux build** from Steam (`Overcooked2.x86_64`). The launcher finds it, Play starts it with Swofty Core, and Stop closes it.
+- **The Windows build** (`Overcooked2.exe`), on Windows and under Proton on Linux. Play starts it with Swofty Core the same way, but it has not run in game yet: see [Windows](#windows).
 - **The Library**: install addons from a zip or a folder, turn them on and off, uninstall them.
 - **The Addon Browser** for Overcooked 2. It lists addons once the registry opens to the game.
 - **Swofty Core** 0.1.0: the **MODS** tab with the **Addons** dialog, `core.log` and `status.json` for every session.
 - **The standard library** 0.1.0: [buttons on the MODS tab](/overcooked-2/std/main-menu), [dialogs](/overcooked-2/std/dialogs), [scene events](/overcooked-2/std/game), [versions and the addon list](/overcooked-2/std/runtime), a [log and a data folder per addon](/overcooked-2/std/addon-context), and [Harmony](/overcooked-2/std/harmony).
 
-The Windows build (`Overcooked2.exe`) has a launch path that is not tested yet. The Windows build under Proton on Linux is not supported yet.
-
 F1 25's addons, profiles and data stay as they are. Overcooked 2 keeps its own under `$DATA/games/overcooked_2/`.
+
+## Windows
+
+On Windows, Play copies Doorstop's `winhttp.dll` into the game folder and turns Doorstop on from the game's command line. Starting the game from Steam stays vanilla, even with the dll left there. The launcher takes the dll out when the game closes, or at its next start if the game or the launcher crashed.
+
+Tested so far, under Wine and on Linux: the launch, the clean-up after a crash, the running-game check, and Doorstop staying off without the launcher's arguments. The game itself has not run under Proton yet, and a run on a real Windows PC is still to come.
 
 ## Get started
 
