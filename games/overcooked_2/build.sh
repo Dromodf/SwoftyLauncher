@@ -5,11 +5,12 @@
 #
 #   games/overcooked_2/build.sh [--no-tests] [--debug]
 #
-# Needs the .NET 8 SDK (`nix develop` has it). Unity Doorstop (LGPL-2.1, shipped unmodified with its licence) is
+# Needs the .NET 8 SDK, curl and Python 3 (`nix develop` has them; on Windows, run it from Git Bash). Unity Doorstop (LGPL-2.1, shipped unmodified with its licence) is
 # downloaded from its GitHub release and checked against the sha256 sums below; it is never committed.
 set -euo pipefail
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# `pwd -W` gives Git Bash on Windows a path dotnet reads too.
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && { pwd -W 2>/dev/null || pwd; })
 cd "$here"
 
 doorstop_version=4.5.0
@@ -32,6 +33,29 @@ if ! command -v dotnet >/dev/null; then
   exit 1
 fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+
+# Windows has `python` and often a `python3` that only points at the Microsoft Store.
+python=
+for candidate in python3 python; do
+  if "$candidate" -c 'import zipfile' >/dev/null 2>&1; then
+    python=$candidate
+    break
+  fi
+done
+if [ -z "$python" ]; then
+  echo "build.sh: python 3 not found" >&2
+  exit 1
+fi
+
+unzip_one() {
+  "$python" - "$1" "$2" "$3" <<'PY'
+import os, sys, zipfile
+src, member, dest = sys.argv[1:]
+os.makedirs(dest, exist_ok=True)
+with zipfile.ZipFile(src) as z, open(os.path.join(dest, os.path.basename(member)), "wb") as out:
+    out.write(z.read(member))
+PY
+}
 
 fetch() {
   local name=$1 sha=$2 url=$3 out=".downloads/$1"
@@ -69,9 +93,9 @@ harmony_version=$(prop HarmonyVersion)
 rm -rf dist
 mkdir -p dist/core dist/doorstop/linux_x64 dist/doorstop/windows_x86 dist/doorstop/windows_x64
 cp "core/bin/$config/Swofty.Overcooked2.Core.dll" "core/bin/$config/Swofty.Overcooked2.dll" "core/bin/$config/0Harmony.dll" dist/core/
-unzip -q -o -j ".downloads/doorstop_linux_release_$doorstop_version.zip" x64/libdoorstop.so -d dist/doorstop/linux_x64
-unzip -q -o -j ".downloads/doorstop_win_release_$doorstop_version.zip" x86/winhttp.dll -d dist/doorstop/windows_x86
-unzip -q -o -j ".downloads/doorstop_win_release_$doorstop_version.zip" x64/winhttp.dll -d dist/doorstop/windows_x64
+unzip_one ".downloads/doorstop_linux_release_$doorstop_version.zip" x64/libdoorstop.so dist/doorstop/linux_x64
+unzip_one ".downloads/doorstop_win_release_$doorstop_version.zip" x86/winhttp.dll dist/doorstop/windows_x86
+unzip_one ".downloads/doorstop_win_release_$doorstop_version.zip" x64/winhttp.dll dist/doorstop/windows_x64
 cp ".downloads/doorstop_LICENSE_$doorstop_version" dist/doorstop/LICENSE
 printf '{"core": "%s", "std": "%s", "harmony": "%s", "doorstop": "%s"}\n' \
   "$core_version" "$std_version" "$harmony_version" "$doorstop_version" > dist/core.json
@@ -82,7 +106,7 @@ mkdir -p "$example/dist"
 cp "$example/swofty.json" "$example/bin/$config/HelloKitchen.dll" "$example/dist/"
 
 zip_addon() {
-  python3 - "$1" "$2" <<'PY'
+  "$python" - "$1" "$2" <<'PY'
 import os, sys, zipfile
 src, dest = sys.argv[1], sys.argv[2]
 files = sorted(os.path.relpath(os.path.join(d, f), src) for d, _, fs in os.walk(src) for f in fs)
