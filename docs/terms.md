@@ -5,7 +5,7 @@ description: The terms that cover Swofty Launcher, its addon registry and its we
 
 # Terms of Service
 
-Last updated: 14 November 2026
+Last updated: 29 November 2026
 
 These terms cover Swofty Launcher, its addon registry and its websites (together, "the launcher"), which are provided by Swofty. By installing or using the launcher you agree to them.
 
