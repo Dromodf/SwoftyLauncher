@@ -7,7 +7,7 @@ description: Pick Overcooked 2 in the bottom-left of the launcher, install and t
 
 ## Picking the game
 
-The **Game** picker is in the bottom-left of the launcher, on the game art. Select it and pick **Overcooked 2**. Each game shows **Found**, **Found · 2 copies** or **Not found**.
+The **Game** picker is in the bottom-left of the launcher: the art of the game you play, with the next game's card behind it. Select it and pick **Overcooked 2**. Each game shows **Found**, **Found · 2 copies** or **Not found**.
 
 With Overcooked 2 picked, the launcher has four tabs: **Home** with the news, **Library** with your Overcooked 2 addons, **Discover** with the Overcooked 2 Addon Browser, and **Donate**. **Online** and the F1 25 pages, such as Shaders, the DB Editor and Saves, show with F1 25 picked. The launcher remembers the game you picked.
 
