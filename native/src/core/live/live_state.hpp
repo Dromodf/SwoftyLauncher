@@ -403,7 +403,6 @@ private:
     uint32_t slot_count_ = 0;
     int n_cars_ = 0;
     CarRef refs_[MAX_CARS];
-    bool field_ers_ = false;
     size_t entrants_ = 0;
 
     Slot c_results_, c_spectator_, c_timing_, c_pit_, c_sc_, c_log_, c_s1_, c_tyres_, c_marshal_, c_red_, c_mode_, c_teams_;
@@ -491,7 +490,6 @@ private:
             return;
         n_cars_ = 0;
         slot_count_ = 0;
-        field_ers_ = false;
         entrants_ = 0;
         cls_ok_ = false;
         clock_ok_ = laps_ok_ = false;
@@ -718,7 +716,7 @@ private:
     bool racer(unsigned id) const
     {
         const CarRef *r = ref_of(id);
-        return r && (r->es || (!field_ers_ && id < entrants_));
+        return r && (r->es || id < entrants_);
     }
 
     const CarRef *ref_of(unsigned id) const
@@ -734,13 +732,10 @@ private:
         slot_count_ = count;
         std::memcpy(slots_, slots, count * sizeof(uintptr_t));
         n_cars_ = 0;
-        field_ers_ = false;
         for (uint32_t i = 0; i < count; i++) {
             CarRef c;
-            if (read_ref(slots_[i], i, c)) {
+            if (read_ref(slots_[i], i, c))
                 refs_[n_cars_++] = c;
-                field_ers_ = field_ers_ || c.es;
-            }
         }
     }
 

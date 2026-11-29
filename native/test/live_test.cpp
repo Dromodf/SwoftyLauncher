@@ -327,6 +327,22 @@ struct World {
     Mem mem() { return Mem{arena_read, &a}; }
 };
 
+static void test_racers_without_ers()
+{
+    World w;
+    w.a.put<uintptr_t>(w.cars[1] + L::car::ers, 0);
+    Live live(w.mem(), w.s, Gates::all());
+    live.update(0.0);
+    const SwoftyLiveSession &s = live.ses;
+    CHECK(s.cars == 4 && s.racers == 3);
+    CHECK(s.classified == 3 && s.order[0] == 1 && s.order[1] == 0 && s.order[2] == 2);
+    CHECK(s.on_track == 3);
+    for (int i = 0; i < 3; i++)
+        CHECK(live.cars[i].flags & SWOFTY_LIVE_CAR_RACER);
+    CHECK(live.cars[1].ers_class == 0 && live.cars[0].ers_class == 1);
+    CHECK(!(live.cars[3].flags & SWOFTY_LIVE_CAR_RACER));
+}
+
 static void test_order_gaps_cars()
 {
     World w;
@@ -1712,6 +1728,7 @@ static void test_readiness_rows()
 int main()
 {
     test_order_gaps_cars();
+    test_racers_without_ers();
     test_inert_and_gates();
     test_player_watched();
     test_events();
