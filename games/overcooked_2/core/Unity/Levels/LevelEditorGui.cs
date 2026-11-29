@@ -465,7 +465,7 @@ namespace Swofty.Overcooked2.Core
                 typing = false;
             }
             unfocusCheck = Event.current.type == EventType.MouseDown && !string.IsNullOrEmpty(GUI.GetNameOfFocusedControl());
-            bool live = modal == Modal.None;
+            bool live = modal == Modal.None && Time.frameCount > dialogUntil;
             GUI.enabled = live;
             float e = Ease(panelT);
             float bottom = H - StatusHeight - 24f;

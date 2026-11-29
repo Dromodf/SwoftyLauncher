@@ -172,9 +172,11 @@ namespace Swofty.Overcooked2.Core
             switch (c.Cmd)
             {
                 case "play_level":
+                    GameDialogs.CloseShown();
                     PlayDir(c.Dir, "inbox " + c.File);
                     break;
                 case "open_editor":
+                    GameDialogs.CloseShown();
                     if (string.IsNullOrEmpty(c.Dir))
                     {
                         host.Log.Info("inbox " + c.File + ": open_editor (new level)");
