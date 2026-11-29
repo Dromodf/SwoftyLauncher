@@ -507,7 +507,7 @@
   "Driver Manager is on in {profile}. When you play, its Game drivers changes replace these values from this addon:": "Driver Manager está activado en {profile}. Al jugar, sus cambios de «Game drivers» sustituyen estos valores de este complemento:",
   "Play anyway": "Jugar de todos modos",
   "RivaTuner Statistics Server is running": "RivaTuner Statistics Server se está ejecutando",
-  "RivaTuner Statistics Server is running, and while it is, {addons} can't draw over the game. Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play.": "RivaTuner Statistics Server se está ejecutando y, mientras lo haga, {addons} no pueden dibujar sobre el juego. Cierra RivaTuner Statistics Server y MSI Afterburner desde la bandeja del sistema y pulsa Jugar.",
+  "RivaTuner Statistics Server is running, and while it is, {addons} can't draw over the game. Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play. To keep them running, add F1_25.exe in RivaTuner Statistics Server and set its Application detection level to None.": "RivaTuner Statistics Server se está ejecutando y, mientras lo haga, {addons} no pueden dibujar sobre el juego. Cierra RivaTuner Statistics Server y MSI Afterburner desde la bandeja del sistema y pulsa Jugar. Para mantenerlos en ejecución, añade F1_25.exe en RivaTuner Statistics Server y establece su Application detection level en None.",
   "To use this addon's values, open Driver Manager, go to Game drivers and press Use the stock head and helmet on the driver.": "Para usar los valores de este complemento, abre Driver Manager, ve a «Game drivers» y pulsa «Use the stock head and helmet» en el piloto.",
   "Head": "Cabeza",
   "Helmet": "Casco",

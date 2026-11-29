@@ -1054,7 +1054,7 @@ fn a_board_another_addon_hides_in_the_editor_preview_still_takes_a_screen_record
 }
 
 #[test]
-fn another_addons_own_tower_on_the_board_stops_the_build_naming_both() {
+fn another_addons_own_tower_on_the_board_composes_through_wrapper_nulls() {
     let Some(game) = real() else { return };
     let f = Fixture::new("two-towers", &game);
     f.replacing("b.tower", &game, dials::TEMPLATE, &|bytes| {
@@ -1069,16 +1069,12 @@ fn another_addons_own_tower_on_the_board_stops_the_build_naming_both() {
         .unwrap()
     });
     f.screen_addon("s.tower");
-    let err = build(&f.store, "default", &f.game).unwrap_err().to_string();
+    let built = build(&f.store, "default", &f.game).unwrap();
     assert!(
-        err.contains(
-            "the HUD elements do not compose: b.tower and s.tower both replace the Track Position list"
-        ),
-        "{err}"
+        built.lines.iter().any(|l| l.contains("s_tower: screen standings")
+            && l.contains(&format!("{STANDINGS}.tt_ctl.tt_mask"))
+            && l.contains("masks the stock board too, so this record masks it through wrapper nulls")),
+        "{:#?}",
+        built.lines
     );
-    assert!(
-        err.contains("turn b.tower or s.tower off in this profile"),
-        "{err}"
-    );
-    assert!(err.contains(&format!("{STANDINGS}.tt_ctl.tt_mask")), "{err}");
 }

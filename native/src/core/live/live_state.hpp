@@ -226,6 +226,8 @@ public:
             job_mode();
         if (g_[G_TRACK] && due(t_track_, 1.0))
             job_track();
+        if ((g_[G_SESSION_CLOCK] || g_[G_RACE_LAPS]) && due(t_clock_, 0.1))
+            job_clock();
         read_car_systems(changed);
         compose();
         ++seq;
@@ -412,7 +414,8 @@ private:
     Gates g_;
     double now_ = 0, last_now_ = -1e18;
     double t_scan_ = -1e9, t_ctrl_ = -1e9, t_cls_ = -1e9, t_prog_ = -1e9, t_timing_ = -1e9, t_pit_ = -1e9, t_pen_ = -1e9,
-           t_tyre_ = -1e9, t_flags_ = -1e9, t_mode_ = -1e9, t_track_ = -1e9, t_cars_ = -1e9, t_laps_ = -1e9, t_best_ = -1e9;
+           t_tyre_ = -1e9, t_flags_ = -1e9, t_mode_ = -1e9, t_track_ = -1e9, t_cars_ = -1e9, t_laps_ = -1e9, t_best_ = -1e9,
+           t_clock_ = -1e9;
     const char *stop_ = "";
 
     uintptr_t slots_[MAX_CARS] = {};
@@ -441,6 +444,9 @@ private:
     Tyre tyre_[MAX_CARS];
     Laps laps_[MAX_CARS];
     float sector_end_[8] = {};
+    bool clock_ok_ = false, laps_ok_ = false;
+    float time_left_ = 0, time_limit_ = 0;
+    uint32_t race_laps_ = 0;
     int sector_count_ = 0;
     float sector_track_ = 0;
     bool sectors_ok_ = false;
@@ -487,7 +493,7 @@ private:
     void reset_timers()
     {
         t_scan_ = t_ctrl_ = t_cls_ = t_prog_ = t_timing_ = t_pit_ = t_pen_ = t_tyre_ = t_flags_ = t_mode_ = t_track_ = t_cars_ =
-            t_laps_ = t_best_ = -1e9;
+            t_laps_ = t_best_ = t_clock_ = -1e9;
     }
 
     bool due(double &t, double period)
@@ -507,6 +513,7 @@ private:
         field_ers_ = false;
         entrants_ = 0;
         cls_ok_ = false;
+        clock_ok_ = laps_ok_ = false;
         classified_ = 0;
         observed_valid_ = false;
         events_.clear();
@@ -1399,6 +1406,41 @@ private:
                                                           : SWOFTY_LIVE_MODE_UNKNOWN;
     }
 
+    bool in_image(uintptr_t p) const { return !(p & 7) && p && (!s_.image_hi || (p >= s_.image_lo && p < s_.image_hi)); }
+
+    void job_clock()
+    {
+        clock_ok_ = laps_ok_ = false;
+        uintptr_t rf = find(c_red_, s_.key_red_flag), owner = 0, rs = 0, vt = 0, clock = 0, copy = 0;
+        if (!rf || !m_.get(rf + L::red_flag::ruleset_owner, owner) || !owner || (owner & 7) ||
+            !m_.get(owner + L::ruleset::object, rs) || !rs || (rs & 7) || !m_.get(rs, vt) || !in_image(vt) ||
+            !m_.get(rs + L::ruleset::clock, clock) || !clock || (clock & 7) || !m_.get(rf + L::red_flag::clock, copy) ||
+            copy != clock)
+            return;
+        uint32_t a = 0, b = 0;
+        double elapsed = 0;
+        uint8_t running = 1;
+        if (g_[G_SESSION_CLOCK] && m_.get(rs + L::ruleset::limit_a, a) && m_.get(rs + L::ruleset::limit_b, b) &&
+            m_.get(clock + L::ruleset::clock_elapsed, elapsed) && m_.get(clock + L::ruleset::clock_running, running) &&
+            running == 0) {
+            uint32_t bits = a ^ b;
+            float limit;
+            std::memcpy(&limit, &bits, sizeof limit);
+            if (within(limit, 1.f, L::ruleset::max_limit_s) && std::isfinite(elapsed) && elapsed >= 0 &&
+                elapsed < double(L::ruleset::max_limit_s) * 4) {
+                time_limit_ = limit;
+                time_left_ = elapsed >= limit ? 0.f : float(double(limit) - elapsed);
+                clock_ok_ = true;
+            }
+        }
+        uint32_t laps = 0;
+        if (g_[G_RACE_LAPS] && s_.vt_race_ruleset && vt == s_.vt_race_ruleset && m_.get(rs + L::ruleset::total_laps, laps) &&
+            laps >= 1 && laps <= L::ruleset::max_laps) {
+            race_laps_ = laps;
+            laps_ok_ = true;
+        }
+    }
+
     void job_track()
     {
         float len = 0;
@@ -1669,6 +1711,15 @@ private:
         if (game_mode_ok_) {
             ses.game_mode = game_mode_;
             ses.have |= SWOFTY_LIVE_SHAVE_GAME_MODE;
+        }
+        if (clock_ok_) {
+            ses.time_left_s = time_left_;
+            ses.duration_s = time_limit_;
+            ses.have |= SWOFTY_LIVE_SHAVE_TIME_LEFT;
+        }
+        if (laps_ok_) {
+            ses.total_laps = race_laps_;
+            ses.have |= SWOFTY_LIVE_SHAVE_TOTAL_LAPS;
         }
         if (sectors_ok_) {
             ses.sector_count = uint32_t(sector_count_);
