@@ -85,6 +85,8 @@ pub struct Shell {
     pub(crate) navigation: crate::shell::nav::Navigation,
     /// The game shown, picked in the bottom left, and every other game's own state.
     pub(crate) games: crate::shell::games::Games,
+    /// The tours, which one is due and where their targets are.
+    pub(crate) tours: crate::features::tour::Tours,
     /// The stacked cards of the game picker in the bottom left.
     pub(crate) picker: crate::shell::play_bar::picker::Stack,
 }

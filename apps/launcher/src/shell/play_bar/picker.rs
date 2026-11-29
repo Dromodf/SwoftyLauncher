@@ -15,6 +15,7 @@ use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_i18n::{tr, trn};
 
+use crate::features::tour::GAME_PICKER;
 use crate::shell::Shell;
 use crate::ui::theme::Palette;
 
@@ -400,7 +401,17 @@ impl Shell {
                 }
                 menu
             });
-        button.into_any_element()
+        div()
+            .relative()
+            .flex_shrink_0()
+            .capture_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                if ev.button == MouseButton::Left {
+                    this.tour_target_pressed(GAME_PICKER.target, window, cx);
+                }
+            }))
+            .child(button)
+            .child(self.tours.target(GAME_PICKER.target))
+            .into_any_element()
     }
 }
 
