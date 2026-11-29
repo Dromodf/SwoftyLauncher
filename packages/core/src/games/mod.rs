@@ -35,18 +35,103 @@ pub trait Loader: Sync {
     }
 }
 
+/// How a start brings the game up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct How {
+    /// Start the game's exe itself, even for a store's copy: the store's overlay isn't in a game it didn't start.
+    pub direct: bool,
+    /// The store's client may be started when it is closed (`launch.start_store`).
+    pub start_store: bool,
+}
+
+impl Default for How {
+    fn default() -> Self {
+        Self {
+            direct: false,
+            start_store: true,
+        }
+    }
+}
+
+/// What a start reports on its way: lines for the log, and the stage for the launcher's status line.
+pub type Note<'a> = &'a mut dyn FnMut(crate::platform::ClientNote);
+
+/// A change on this computer Play makes once, with the player's go-ahead, before it can start a game the way it
+/// should.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Setup {
+    /// The game's Steam launch option, which has Steam start the game through the launcher so Steam's overlay
+    /// works. Steam keeps its settings in memory, so it closes while the option is set and, when `restarts`, opens
+    /// again after.
+    SteamLaunchOption { restarts: bool },
+}
+
+/// A program for the caller to run in its own place: what Steam's launch option turns Steam's launch into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exec {
+    pub program: String,
+    pub args: Vec<String>,
+    /// Variables set on top of the environment the caller has.
+    pub env: Vec<(String, String)>,
+    /// Where the program's output goes, when it has its own file.
+    pub output: Option<PathBuf>,
+    /// What the start did, for its log.
+    pub notes: Vec<String>,
+}
+
 /// Starts the game. F1 25's arrives when its launching is split by game.
 pub trait Launch: Sync {
     /// Starts the copy in `game_dir` with the in-game core and the addons on in `root`'s data folder.
-    fn start(&self, _root: &Path, _game_dir: &Path) -> crate::Result<Started> {
+    fn start(&self, _root: &Path, _game_dir: &Path, _how: How, _note: Note<'_>) -> crate::Result<Started> {
         Err(crate::Error::Other(
             "this game is started through its own Play".into(),
         ))
     }
 
     /// [`Launch::start`], with the core playing the custom level in the folder `level` once the main menu shows.
-    fn start_level(&self, _root: &Path, _game_dir: &Path, _level: &Path) -> crate::Result<Started> {
+    fn start_level(
+        &self,
+        _root: &Path,
+        _game_dir: &Path,
+        _level: &Path,
+        _how: How,
+        _note: Note<'_>,
+    ) -> crate::Result<Started> {
         Err(crate::Error::Other("this game has no custom levels".into()))
+    }
+
+    /// The change [`Launch::start`] needs made first to start the copy in `game_dir` the way it should, when it
+    /// needs one.
+    fn setup(&self, _root: &Path, _game_dir: &Path) -> Option<Setup> {
+        None
+    }
+
+    /// Makes the change [`Launch::setup`] names.
+    fn set_up(&self, _root: &Path, _game_dir: &Path, _note: Note<'_>) -> crate::Result<()> {
+        Ok(())
+    }
+
+    /// The change Play made for the copy in `game_dir` that is still there and can be taken back.
+    fn made_setup(&self, _root: &Path, _game_dir: &Path) -> Option<Setup> {
+        None
+    }
+
+    /// Takes back the change [`Launch::made_setup`] names; Play makes it again when it needs it.
+    fn undo_setup(&self, _root: &Path, _game_dir: &Path, _note: Note<'_>) -> crate::Result<()> {
+        Ok(())
+    }
+
+    /// What the game's Steam launch option runs when Steam starts the game: Steam's launch `command`
+    /// (`%command%`) turned into the game's start with the core, given the environment Steam set (`env`).
+    fn wrap_steam(
+        &self,
+        _root: &Path,
+        _command: &[String],
+        _env: &dyn Fn(&str) -> Option<String>,
+    ) -> crate::Result<Exec> {
+        Err(crate::Error::Other(
+            "this game has no Steam launch option of its own".into(),
+        ))
     }
 
     /// The session folder of the game running now that this data folder started, when one is.
@@ -61,10 +146,63 @@ pub trait Launch: Sync {
     }
 }
 
-/// A game [`Launch::start`] started: the process the launcher spawned and the session it plays.
+/// The game process a start follows.
+#[derive(Debug)]
+pub enum Process {
+    /// The process the launcher spawned itself.
+    Spawned(std::process::Child),
+    /// A game its store started, followed by its pid.
+    Found(Followed),
+}
+
+/// A game process the launcher didn't spawn, followed by its pid and exe file name. On Windows its handle is kept
+/// open so its exit code can still be read once it has exited.
+#[derive(Debug)]
+pub struct Followed {
+    pub pid: u32,
+    /// The exe file name the game runs as, such as `Overcooked2.exe`.
+    pub exe: String,
+    probe: Option<crate::platform::process::ExitProbe>,
+}
+
+impl Followed {
+    pub fn new(pid: u32, exe: &str) -> Self {
+        Self {
+            pid,
+            exe: exe.to_owned(),
+            probe: crate::platform::process::ExitProbe::open(pid).ok(),
+        }
+    }
+
+    pub fn running(&self) -> bool {
+        crate::platform::process::running_named(&self.exe).contains(&self.pid)
+    }
+}
+
+/// How a game the launcher followed ended.
+#[derive(Debug)]
+pub enum Exit {
+    Status(std::process::ExitStatus),
+    /// The exit code of a game its store started (Windows).
+    Code(u32),
+    /// A game its store started is gone; the system keeps no exit code for it.
+    Gone,
+}
+
+impl std::fmt::Display for Exit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Status(status) => write!(f, "{status}"),
+            Self::Code(code) => write!(f, "exit code {code}"),
+            Self::Gone => f.write_str("exited"),
+        }
+    }
+}
+
+/// A game [`Launch::start`] started: the process it follows and the session it plays.
 #[derive(Debug)]
 pub struct Started {
-    pub child: std::process::Child,
+    pub process: Process,
     /// The session folder: `session.json`, the core's log and status, and the game's own output.
     pub session: PathBuf,
     /// The exe the game runs as, to find its pid when a wrapper started it.
@@ -76,13 +214,49 @@ pub struct Started {
 }
 
 impl Started {
+    /// The process the start follows: the one it spawned, or the game its store started.
     pub fn pid(&self) -> u32 {
-        self.child.id()
+        match &self.process {
+            Process::Spawned(child) => child.id(),
+            Process::Found(game) => game.pid,
+        }
     }
 
     /// The pid of the game itself: the spawned process, or the one it started that runs [`Started::exe`].
     pub fn game_pid(&self) -> u32 {
-        crate::platform::process::descendant_running(self.pid(), &self.exe).unwrap_or(self.pid())
+        match &self.process {
+            Process::Spawned(_) => {
+                crate::platform::process::descendant_running(self.pid(), &self.exe).unwrap_or(self.pid())
+            }
+            Process::Found(game) => game.pid,
+        }
+    }
+
+    /// How the game ended, once it has; None while it runs.
+    pub fn exited(&mut self) -> Option<Exit> {
+        match &mut self.process {
+            Process::Spawned(child) => child.try_wait().ok().flatten().map(Exit::Status),
+            Process::Found(game) if game.running() => None,
+            Process::Found(game) => Some(
+                game.probe
+                    .as_ref()
+                    .and_then(|p| p.exit_code())
+                    .map_or(Exit::Gone, Exit::Code),
+            ),
+        }
+    }
+
+    /// Waits for the game to end.
+    pub fn wait(&mut self) -> std::io::Result<Exit> {
+        if let Process::Spawned(child) = &mut self.process {
+            return child.wait().map(Exit::Status);
+        }
+        loop {
+            if let Some(exit) = self.exited() {
+                return Ok(exit);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
     }
 
     /// Takes the files placed for this session back out of the game folder, and their record once they are out;

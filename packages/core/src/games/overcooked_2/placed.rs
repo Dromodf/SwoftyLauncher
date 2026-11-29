@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::addons::Store;
-use super::launch::Plan;
+use super::launch::{Place, Plan};
 use crate::Result;
 
 pub const RECORD_FILE: &str = "placed.json";
@@ -40,8 +40,12 @@ pub fn record_path(session: &Path) -> PathBuf {
 impl Record {
     /// The record of what `plan` places.
     pub fn of(plan: &Plan) -> Result<Self> {
-        let files = plan
-            .place
+        Self::new(&plan.cwd, plan.build.exe(), &plan.place)
+    }
+
+    /// The record of `place`, put in the game folder `game_dir` for a game that runs as the exe `exe`.
+    pub fn new(game_dir: &Path, exe: &str, place: &[Place]) -> Result<Self> {
+        let files = place
             .iter()
             .map(|p| {
                 Ok(PlacedFile {
@@ -51,8 +55,8 @@ impl Record {
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
-            game_dir: plan.cwd.clone(),
-            exe: plan.build.exe().to_owned(),
+            game_dir: game_dir.to_path_buf(),
+            exe: exe.to_owned(),
             pid: None,
             files,
         })
@@ -152,8 +156,9 @@ pub fn sweep(store: &Store, running: impl Fn(&Path, &Record) -> bool) -> Swept {
     swept
 }
 
-/// How long a record without a process is taken for a launch still starting its game.
-pub const STARTING: Duration = Duration::from_secs(60);
+/// How long a record without a process is taken for a launch still starting its game: longer than a start
+/// through Steam waits for the game.
+pub const STARTING: Duration = Duration::from_secs(120);
 
 /// [`sweep`] with the games running on this computer. A record that names no process yet belongs to a launch
 /// that is still starting, until [`STARTING`] has passed.

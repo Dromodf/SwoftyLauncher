@@ -1,6 +1,7 @@
 //! Overcooked 2: found on Steam and the Epic Games Launcher, its own addon store under
-//! `<data>/games/overcooked_2/`, Play that starts it with the Swofty Core for Overcooked 2, and custom levels the
-//! launcher lists, shares and sends to the running core.
+//! `<data>/games/overcooked_2/`, Play that starts it with the Swofty Core for Overcooked 2 (through Steam for a
+//! Steam copy, so Steam's overlay works), and custom levels the launcher lists, shares and sends to the running
+//! core.
 
 pub mod addons;
 pub mod core_dir;
@@ -12,17 +13,21 @@ pub mod manifest;
 pub mod placed;
 pub mod proton;
 pub mod session;
+pub mod steam;
 
+#[cfg(test)]
+mod steam_tests;
 #[cfg(test)]
 mod tests;
 
 use std::path::{Path, PathBuf};
 
 use super::detect::ByStores;
-use super::{Addons, GameDef, Installed, Launch, Listing, Loader, Started};
+use super::{Addons, Exec, GameDef, How, Installed, Launch, Listing, Loader, Note, Process, Setup, Started};
 use crate::catalog::requires::Event;
 use crate::catalog::{self, Addon, Version};
 use crate::manifest::AddonManifest;
+use crate::platform::ClientNote;
 use crate::{Error, Result};
 
 pub static DEF: GameDef = GameDef {
@@ -34,7 +39,7 @@ pub static DEF: GameDef = GameDef {
     detect: &ByStores,
     build: None,
     loader: Some(&Doorstop),
-    launch: Some(&Direct),
+    launch: Some(&Play),
     addons: Some(&Shelf),
 };
 
@@ -47,28 +52,55 @@ impl Loader for Doorstop {
     }
 }
 
-/// Starts the game's exe itself with Doorstop's environment, not through a store.
-pub struct Direct;
+/// Starts the game with the core: through Steam for a Steam copy, so Steam's overlay works in it, else the exe
+/// itself.
+pub struct Play;
 
-impl Launch for Direct {
-    fn start(&self, root: &Path, game_dir: &Path) -> Result<Started> {
-        start(
-            root,
-            game_dir,
-            &launch::Host::for_copy(game_dir, root)?,
-            &crate::updates::release::current_version().to_string(),
-            None,
-        )
+impl Launch for Play {
+    fn start(&self, root: &Path, game_dir: &Path, how: How, note: Note<'_>) -> Result<Started> {
+        start_for(root, game_dir, None, how, note)
     }
 
-    fn start_level(&self, root: &Path, game_dir: &Path, level: &Path) -> Result<Started> {
+    fn start_level(
+        &self,
+        root: &Path,
+        game_dir: &Path,
+        level: &Path,
+        how: How,
+        note: Note<'_>,
+    ) -> Result<Started> {
         levels::read(level)?;
-        start(
+        start_for(root, game_dir, Some(level), how, note)
+    }
+
+    fn setup(&self, root: &Path, game_dir: &Path) -> Option<Setup> {
+        steam::setup(root, game_dir)
+    }
+
+    fn set_up(&self, root: &Path, game_dir: &Path, note: Note<'_>) -> Result<()> {
+        steam::set_up(root, game_dir, note)
+    }
+
+    fn made_setup(&self, _root: &Path, game_dir: &Path) -> Option<Setup> {
+        steam::made_setup(game_dir)
+    }
+
+    fn undo_setup(&self, _root: &Path, game_dir: &Path, note: Note<'_>) -> Result<()> {
+        steam::undo_setup(game_dir, note)
+    }
+
+    fn wrap_steam(
+        &self,
+        root: &Path,
+        command: &[String],
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Exec> {
+        steam::wrap(
             root,
-            game_dir,
-            &launch::Host::for_copy(game_dir, root)?,
+            command,
+            env,
             &crate::updates::release::current_version().to_string(),
-            Some(level),
+            catalog::now_secs(),
         )
     }
 
@@ -81,7 +113,52 @@ impl Launch for Direct {
     }
 }
 
-/// Writes the session, places what the launch needs and spawns the game; `play_level` is a level folder the core
+/// Starts the copy in `game_dir` the way [`steam::route`] says, playing the level folder `play_level` once the
+/// main menu shows. A start that can't go through Steam says why in a warning, and starts the exe itself.
+fn start_for(
+    root: &Path,
+    game_dir: &Path,
+    play_level: Option<&Path>,
+    how: How,
+    note: Note<'_>,
+) -> Result<Started> {
+    let launcher = crate::updates::release::current_version().to_string();
+    let core = core_dir::require()?;
+    let os = launch::Os::here();
+    match steam::route(root, game_dir, os, how)? {
+        steam::Route::Steam(install) => steam::start(
+            &core,
+            root,
+            game_dir,
+            os,
+            &launcher,
+            play_level,
+            &mut steam::Here {
+                install,
+                start_store: how.start_store,
+            },
+            note,
+        ),
+        steam::Route::Direct(why) => {
+            if let Some(why) = why {
+                note(ClientNote::Log(format!(
+                    "warning: {why}, so Play starts it without Steam: Steam's overlay and the game's Invite Friends \
+                     won't work"
+                )));
+            }
+            start_with(
+                &core,
+                root,
+                game_dir,
+                &launch::Host::for_copy(game_dir, root)?,
+                &launcher,
+                play_level,
+            )
+        }
+    }
+}
+
+/// Writes the session, places what the launch needs and spawns the game's exe itself; `play_level` is a level folder the core
 /// plays once the main menu shows. What an unfinished session left in the game folder comes out first, and a
 /// game this data folder started that is still running is not started again.
 pub fn start(
@@ -154,7 +231,7 @@ pub fn start_with(
         }
     }
     Ok(Started {
-        child,
+        process: Process::Spawned(child),
         session: written.dir.clone(),
         exe: plan.exe,
         placed,

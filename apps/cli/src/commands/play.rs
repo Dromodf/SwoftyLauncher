@@ -1,12 +1,13 @@
 //! `swofty --game overcooked_2 play`: start a game whose Play the launcher does itself, with its Swofty Core.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use clap::Args;
 use swofty_core::games::overcooked_2::{addons::Store, core_dir, launch, session};
-use swofty_core::games::{GameDef, Probe};
+use swofty_core::games::{GameDef, How, Launch, Probe, Setup, Started};
+use swofty_core::platform::ClientNote;
 
 use crate::commands::{Execute, Invocation};
 
@@ -24,6 +25,75 @@ pub(crate) struct PlayArgs {
     dry_run: bool,
     #[arg(long, help = "Wait for the game to close, then print what the core reported")]
     wait: bool,
+    #[command(flatten)]
+    how: HowArgs,
+}
+
+/// How Play starts a Steam copy, for `play` and `levels play`.
+#[derive(Args, Clone, Copy, Default)]
+pub(crate) struct HowArgs {
+    #[arg(
+        long,
+        help = "Start the game's exe yourself, not through Steam (Steam's overlay and the game's Invite Friends won't work)"
+    )]
+    direct: bool,
+    #[arg(
+        long,
+        conflicts_with = "direct",
+        help = "Set Overcooked 2's Steam launch option first when it isn't set; Steam closes and starts again when it is running"
+    )]
+    set_up_steam: bool,
+}
+
+fn note(n: ClientNote) {
+    match n {
+        ClientNote::Log(line) => crate::console::output::say("info", &line),
+        ClientNote::Stage(text) => crate::console::output::say("info", text),
+        ClientNote::RunAsAdmin(program) => crate::console::output::say(
+            "warn",
+            &format!("{} is set to run as administrator", program.display()),
+        ),
+    }
+}
+
+/// Starts the copy in `dir` with `launch`, playing the level folder `level` when there is one: first sets the
+/// Steam launch option the start needs when `how` allows it, else says how to.
+pub(crate) fn start(
+    invocation: &Invocation,
+    launch: &dyn Launch,
+    dir: &Path,
+    level: Option<&Path>,
+    how: HowArgs,
+) -> Result<Started> {
+    let root = &invocation.store.root;
+    if !how.direct
+        && let Some(Setup::SteamLaunchOption { restarts }) = launch.setup(root, dir)
+    {
+        if !how.set_up_steam {
+            let restart = match restarts {
+                true => " (Steam closes and starts again)",
+                false => "",
+            };
+            bail!(
+                "Steam starts {name} with a launch option the launcher sets, so Steam's overlay and the game's \
+                 Invite Friends work, and it isn't set yet: pass --set-up-steam to set it{restart}, or --direct to \
+                 start the game without Steam",
+                name = invocation.game.info.name
+            );
+        }
+        launch
+            .set_up(root, dir, &mut note)
+            .context("setting the Steam launch option")?;
+    }
+    let how = How {
+        direct: how.direct,
+        start_store: invocation.store.config().launch.start_store,
+    };
+    match level {
+        Some(level) => launch.start_level(root, dir, level, how, &mut note),
+        None => launch.start(root, dir, how, &mut note),
+    }
+    .map_err(Into::into)
 }
 
 impl Execute for PlayArgs {
@@ -44,15 +114,14 @@ impl Execute for PlayArgs {
         if self.dry_run {
             return dry_run(root, &dir).map(|()| ExitCode::SUCCESS);
         }
-        let mut started = launcher
-            .start(root, &dir)
+        let mut started = start(invocation, launcher, &dir, None, self.how)
             .with_context(|| format!("starting {}", game.info.name))?;
         println!("started {} (pid {})", game.info.name, started.game_pid());
         println!("session {}", started.session.display());
         if !self.wait {
             return Ok(ExitCode::SUCCESS);
         }
-        let status = started.child.wait().context("waiting for the game")?;
+        let status = started.wait().context("waiting for the game")?;
         started.finish();
         println!("exited {status}");
         match session::read_status(&started.session) {

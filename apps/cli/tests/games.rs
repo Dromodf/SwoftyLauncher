@@ -243,7 +243,9 @@ fn f1_25_commands_are_refused_for_overcooked_2_and_play_is_refused_for_f1_25() {
     let root = Root::new("scope");
     let e = root.fails(&["--game", "overcooked_2", "build"]);
     assert!(
-        e.contains("this command is for F1 25; for Overcooked 2 use addons, levels, play or games"),
+        e.contains(
+            "this command is for F1 25; for Overcooked 2 use addons, levels, play, games or run (its Steam launch option)"
+        ),
         "{e}"
     );
     let e = root.fails(&["play", "--dry-run"]);
@@ -301,8 +303,9 @@ fn play_dry_run_on_windows_places_doorstop_next_to_the_exe() {
         "env SWOFTY_OC2_SESSION=".to_owned(),
         format!("place {}", game.join("winhttp.dll").display()),
         format!("run {} -logFile ", game.join("Overcooked2.exe").display()),
+        "player.log -swofty-session ".to_owned(),
         format!(
-            "player.log --doorstop-enabled true --doorstop-target-assembly {}",
+            "session.json --doorstop-enabled true --doorstop-target-assembly {}",
             root.0
                 .join("dist")
                 .join("core")
@@ -315,6 +318,102 @@ fn play_dry_run_on_windows_places_doorstop_next_to_the_exe() {
     assert!(!out.contains("doorstop_config.ini"), "{out}");
     assert!(!game.join("winhttp.dll").exists());
     assert!(!root.0.join("data/games/overcooked_2/sessions").exists());
+}
+
+#[test]
+#[cfg(not(windows))]
+fn the_steam_launch_option_puts_the_core_in_steam_s_command_and_becomes_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new("steam-wrap");
+    root.core();
+    let lib = root.library();
+    let game = root.app(&lib, 728_880, "Overcooked! 2", "20236421", "Overcooked2.x86_64");
+    let src = root.oc2_addon("src/hello", "swofty.hello-kitchen", "overcooked_2");
+    root.ok(&[
+        "--game",
+        "overcooked_2",
+        "addons",
+        "install",
+        &src.display().to_string(),
+    ]);
+    let dump = root.0.join("dump.txt");
+    root.write(
+        "steam/ubuntu12_32/reaper",
+        "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
+    );
+    let reaper = root.0.join("steam/ubuntu12_32/reaper");
+    std::fs::set_permissions(&reaper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let game_exe = game.join("Overcooked2.x86_64");
+    std::fs::write(
+        &game_exe,
+        "#!/bin/sh\n{ for a in \"$@\"; do echo \"arg $a\"; done; env | sed 's/^/env /'; } > \"$DUMP\"\nexit 7\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&game_exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let exe = game.join("Overcooked2.x86_64").display().to_string();
+    let out = Command::new(env!("CARGO_BIN_EXE_swofty"))
+        .args(["--game", "overcooked_2", "run", "--"])
+        .args([
+            reaper.display().to_string().as_str(),
+            "SteamLaunch",
+            "AppId=728880",
+            "--",
+            &exe,
+        ])
+        .env("SWOFTY_DATA_DIR", root.0.join("data"))
+        .env("SWOFTY_STEAM_ROOT_ONLY", root.0.join("steam"))
+        .env("SWOFTY_OC2_CORE_DIR", root.0.join("dist"))
+        .env("SWOFTY_USAGE", "0")
+        .env("DUMP", &dump)
+        .env_remove("LD_PRELOAD")
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(7),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let dump = std::fs::read_to_string(&dump).unwrap();
+    let args: Vec<&str> = dump.lines().filter_map(|l| l.strip_prefix("arg ")).collect();
+    let env = |key: &str| {
+        dump.lines()
+            .find_map(|l| l.strip_prefix("env ")?.strip_prefix(&format!("{key}=")))
+            .unwrap_or_else(|| panic!("{key} not in\n{dump}"))
+            .to_owned()
+    };
+    let session = PathBuf::from(env("SWOFTY_OC2_SESSION"));
+    let dir = session.parent().unwrap();
+    assert_eq!(
+        args,
+        [
+            "-logFile",
+            &dir.join("player.log").display().to_string(),
+            "-swofty-session",
+            &session.display().to_string(),
+        ]
+    );
+    let dist = root.0.join("dist");
+    assert_eq!(env("DOORSTOP_ENABLED"), "1");
+    assert_eq!(
+        env("DOORSTOP_TARGET_ASSEMBLY"),
+        dist.join("core/Swofty.Overcooked2.Core.dll")
+            .display()
+            .to_string()
+    );
+    assert_eq!(
+        env("LD_PRELOAD"),
+        dist.join("doorstop/linux_x64/libdoorstop.so")
+            .display()
+            .to_string()
+    );
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&session).unwrap()).unwrap();
+    assert_eq!(json["addons"][0]["id"], "swofty.hello-kitchen");
+    assert_eq!(json["game_dir"], serde_json::json!(game));
+    assert!(dir.join("steam-launch.log").is_file());
+
+    let e = root.fails(&["--game", "overcooked_2", "run"]);
+    assert!(e.contains("is Overcooked 2's Steam launch option"), "{e}");
 }
 
 fn level_json(id: &str, name: &str, version: u32) -> String {

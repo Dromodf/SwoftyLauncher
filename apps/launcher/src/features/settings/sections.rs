@@ -377,7 +377,40 @@ impl Shell {
                     ),
             );
         }
-        v_flex().gap(px(24.)).child(dev).child(logs).into_any_element()
+        v_flex()
+            .gap(px(24.))
+            .child(dev)
+            .child(logs)
+            .children(self.settings_game_setups(cx))
+            .into_any_element()
+    }
+
+    /// A section for each side game whose Play changed something on this computer, such as Overcooked 2's Steam
+    /// launch option, with a way to take it back.
+    fn settings_game_setups(&self, cx: &mut Context<Self>) -> Vec<SettingsSection> {
+        self.games
+            .sides
+            .iter()
+            .filter_map(|side| {
+                let swofty_core::games::Setup::SteamLaunchOption { .. } = side.made_setup.as_ref()?;
+                let game = side.game();
+                let remove = Button::new(SharedString::from(format!("settings-undo-setup-{}", side.def.info.id)))
+                    .outline()
+                    .tap_sm()
+                    .label(tr("Remove"))
+                    .on_click(cx.listener(move |this, _, window, cx| this.undo_side_setup(game, window, cx)));
+                Some(
+                    SettingsSection::new(side.def.info.name).row(
+                        SettingRow::new(tr("Steam launch option"))
+                            .description(trf!(
+                                "Steam starts {game} through Swofty Launcher, so Steam's overlay and invites work. Removing it keeps the rest of your launch options; Play sets it again.",
+                                game = side.def.info.name
+                            ))
+                            .control(remove),
+                    ),
+                )
+            })
+            .collect()
     }
 
     pub(super) fn settings_about(&self, _: &mut Context<Self>) -> AnyElement {
