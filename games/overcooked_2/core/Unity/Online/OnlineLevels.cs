@@ -171,6 +171,10 @@ namespace Swofty.Overcooked2.Core
                 if (blocked != null && blocked.Envelope.Id == env.Id)
                 {
                     blocked = null;
+                    if (OnlinePresence.IsHost)
+                    {
+                        Data().Set(LevelShare.BlockedKey, string.Empty);
+                    }
                 }
                 return true;
             }
