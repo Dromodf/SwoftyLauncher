@@ -107,12 +107,20 @@ namespace Swofty.Overcooked2.Core
                 else
                 {
                     model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                    model.name = "model";
                     UnityEngine.Object.DestroyImmediate(model.GetComponent<Collider>());
                     model.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
                     model.GetComponent<Renderer>().sharedMaterial = ContentAssets.Material(null, null, def.Tint ?? def.Glow ?? "#ff4020");
                 }
                 model.transform.SetParent(go.transform, false);
-                model.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+                model.transform.localPosition = new Vector3(0f, ContentPickup.Hover, 0f);
+                GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                UnityEngine.Object.DestroyImmediate(ring.GetComponent<Collider>());
+                ring.name = "ring";
+                ring.transform.SetParent(go.transform, false);
+                ring.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+                ring.transform.localScale = new Vector3(ContentPickup.RingSize, 0.015f, ContentPickup.RingSize);
+                ring.GetComponent<Renderer>().sharedMaterial = ContentAssets.Material(null, null, def.Glow ?? def.Tint ?? "#ffd23f");
                 go.AddComponent<ContentPickup>().Id = item.Id;
                 ContentPrototype.Mark(go, null, false);
             }
@@ -295,15 +303,20 @@ namespace Swofty.Overcooked2.Core
     {
         public string Id;
 
+        internal const float Hover = 0.35f;
+        internal const float RingSize = 0.95f;
+
         private MovementDefinition def;
         private Transform model;
+        private Transform ring;
         private float back;
 
         private void Start()
         {
             ContentItem item = Content.Content.Find(Id);
             def = item == null ? null : item.Definition as MovementDefinition;
-            model = transform.childCount > 0 ? transform.GetChild(0) : null;
+            model = transform.Find("model") ?? (transform.childCount > 0 ? transform.GetChild(0) : null);
+            ring = transform.Find("ring");
         }
 
         private void Update()
@@ -314,6 +327,8 @@ namespace Swofty.Overcooked2.Core
             }
             if (back > 0f)
             {
+                float left = Mathf.Clamp01((back - Time.time) / Mathf.Max(0.1f, def.Respawn));
+                Ring(0.25f + 0.55f * (1f - left));
                 if (Time.time < back)
                 {
                     return;
@@ -321,7 +336,8 @@ namespace Swofty.Overcooked2.Core
                 back = 0f;
                 model.gameObject.SetActive(true);
             }
-            model.localPosition = new Vector3(0f, 0.6f + 0.08f * Mathf.Sin(Time.time * 3f), 0f);
+            Ring(1f + 0.08f * Mathf.Sin(Time.time * 5f));
+            model.localPosition = new Vector3(0f, Hover + 0.08f * Mathf.Sin(Time.time * 3f), 0f);
             model.localRotation = Quaternion.Euler(0f, Time.time * 90f, 0f);
             foreach (Component chef in ContentMovement.Chefs())
             {
@@ -336,9 +352,18 @@ namespace Swofty.Overcooked2.Core
                     }
                     model.gameObject.SetActive(false);
                     back = Time.time + def.Respawn;
+                    Ring(0.25f);
                     ContentRuntime.Log.Info("content: " + chef.name + " picked up " + Id);
                     break;
                 }
+            }
+        }
+
+        private void Ring(float size)
+        {
+            if (ring != null)
+            {
+                ring.localScale = new Vector3(RingSize * size, 0.015f, RingSize * size);
             }
         }
     }
