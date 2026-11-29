@@ -9,6 +9,7 @@ namespace Swofty.Overcooked2.Core
     internal sealed class CoreHost
     {
         internal const string SessionVariable = "SWOFTY_OC2_SESSION";
+        internal const string SessionArgument = "-swofty-session";
 
         internal static CoreHost Instance;
 
@@ -44,11 +45,11 @@ namespace Swofty.Overcooked2.Core
         {
             LogSink.Writer = Log;
             Runtime.CoreVersion = CoreVersion;
-            string sessionPath = Environment.GetEnvironmentVariable(SessionVariable);
+            string sessionPath = SessionPath(Environment.GetEnvironmentVariable(SessionVariable), CommandLine());
             string sessionError = null;
             if (string.IsNullOrEmpty(sessionPath))
             {
-                sessionError = SessionVariable + " is not set: no addons load";
+                sessionError = SessionVariable + " is not set and there is no " + SessionArgument + " argument: no addons load";
             }
             else
             {
@@ -90,6 +91,48 @@ namespace Swofty.Overcooked2.Core
                 {
                     HookGame();
                 }
+            }
+        }
+
+        internal static string SessionPath(string variable, string[] args)
+        {
+            if (!string.IsNullOrEmpty(variable))
+            {
+                return variable;
+            }
+            if (args == null)
+            {
+                return null;
+            }
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = args[i];
+                if (string.IsNullOrEmpty(a))
+                {
+                    continue;
+                }
+                if (string.Equals(a, SessionArgument, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i + 1 < args.Length && !string.IsNullOrEmpty(args[i + 1]) ? args[i + 1] : null;
+                }
+                if (a.StartsWith(SessionArgument + "=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string value = a.Substring(SessionArgument.Length + 1);
+                    return value.Length > 0 ? value : null;
+                }
+            }
+            return null;
+        }
+
+        private static string[] CommandLine()
+        {
+            try
+            {
+                return Environment.GetCommandLineArgs();
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 
