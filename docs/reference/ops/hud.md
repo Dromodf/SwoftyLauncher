@@ -575,9 +575,11 @@ Two claims stop the build, naming the addons on both sides and the addons to tur
 | claim | when |
 |---|---|
 | the editor preview | the copy already sets one of the composer's setters to another value (shows what the composer hides, another text in a label) |
-| a stock part | a node the game's template has not got already shows and hides an element a record's `stock_nodes` or `restyle` hides |
+| a stock part | a node the game's template has not got already shows and hides an element a record's `restyle` hides |
 
-Another addon's node on the stock board a screen masks (Project Halo's timing tower: `tt_ctl.tt_mask` on `mask`, shown by `view_model_data.hud_tt_show`) stops nothing. The record masks the board through wrapper nulls, as it does beside another record, so the game's own list shows only while neither addon's tower is on. The build says `<prefix>: screen standings: another addon's template node <node> masks the stock board too, so this record masks it through wrapper nulls`. Each addon's own tower still draws on its own leaf: with both on, both towers draw, so switch one of them off in its own settings.
+Another addon's node on the stock board a screen masks (Project Halo's timing tower: `tt_ctl.tt_mask` on `mask`, shown by `view_model_data.hud_tt_show`) stops nothing. The record masks the board through wrapper nulls, as it does beside another record, so the game's own list shows only while neither addon's tower is on. The build says `<prefix>: screen standings: another addon's template node <node> masks the stock board too, so this record masks it through wrapper nulls`. Each addon's own tower still draws on its own leaf: with both on, both towers draw, so switch one of them off in its own settings. The size estimate for the board counts the other addon's tower too (its layered scene beyond the game's own), so two towers that together fill HUD customisation's tree past the game's 65,536 slots give the `hud_editor` warning and the Play-time notice.
+
+Another addon's node that shows and hides an element a record's `stock_nodes` hides (Project Halo's `v_tt_lapc_car_category_logo` on `car_category_logo` of `lap_counter.idf`, with SWOFTY 2010) stops nothing either: the record hides that element through a wrapper null, so it shows only while both allow it, and the build says `<prefix>: another addon's template node shows and hides <element> (<node>) of <scene> too, so this record hides it through wrapper nulls`.
 
 The other side is the addon whose archive change put the node or setter there. When no addon's change holds it, the refusal says "another addon" and asks for Send Logs.
 
