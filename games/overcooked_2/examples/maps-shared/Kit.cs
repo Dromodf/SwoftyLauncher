@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Reflection;
 using System.Text;
 using HarmonyLib;
@@ -141,33 +140,6 @@ namespace Swofty.Maps
 
     internal static class Glow
     {
-        private static UnityEngine.Shader clearShader;
-
-        internal static Material Clear(Texture2D tex, Color tint)
-        {
-            if (clearShader == null)
-            {
-                foreach (string n in new[] { "Sprites/Default", "UI/Default", "Unlit/Transparent", "Particles/Alpha Blended" })
-                {
-                    clearShader = UnityEngine.Shader.Find(n);
-                    if (clearShader != null)
-                    {
-                        break;
-                    }
-                }
-            }
-            Material m = new Material(clearShader);
-            m.mainTexture = tex;
-            m.color = tint;
-            m.renderQueue = 3000;
-            return m;
-        }
-
-        internal static string ShaderName()
-        {
-            return clearShader == null ? "none" : clearShader.name;
-        }
-
         internal static GameObject Prop(string name, Mesh mesh, Material mat, Transform parent)
         {
             GameObject go = new GameObject(name);
@@ -181,61 +153,6 @@ namespace Swofty.Maps
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
             return go;
-        }
-    }
-
-    internal static class LevelPicks
-    {
-        internal static bool Picks(string addonId, LevelInfo level, string dataDirectory)
-        {
-            if (level == null)
-            {
-                return false;
-            }
-            PropertyInfo p = typeof(LevelInfo).GetProperty("Addons");
-            if (p != null)
-            {
-                System.Collections.IEnumerable ids = p.GetValue(level, null) as System.Collections.IEnumerable;
-                if (ids != null)
-                {
-                    foreach (object o in ids)
-                    {
-                        string id = o as string ?? G.Get(o, "Id") as string;
-                        if (id == addonId)
-                        {
-                            return true;
-                        }
-                    }
-                    return false;
-                }
-            }
-            Type custom = G.T("Swofty.Overcooked2.Core.CustomLevels");
-            object current = custom == null ? null : Traverse.Create(custom).Property("Current").GetValue();
-            if (current != null && G.Get(current, "Id") as string == level.Id)
-            {
-                System.Collections.IEnumerable picked = G.Get(current, "Addons") as System.Collections.IEnumerable;
-                if (picked != null)
-                {
-                    foreach (object o in picked)
-                    {
-                        if (G.Get(o, "Id") as string == addonId)
-                        {
-                            return true;
-                        }
-                    }
-                    return false;
-                }
-            }
-            string levels = Path.Combine(Path.Combine(Path.Combine(dataDirectory, ".."), ".."), "levels");
-            foreach (string sub in new[] { "mine", "downloaded" })
-            {
-                string file = Path.Combine(Path.Combine(Path.Combine(levels, sub), level.Id), "level.json");
-                if (File.Exists(file) && File.ReadAllText(file).Contains("\"" + addonId + "\""))
-                {
-                    return true;
-                }
-            }
-            return false;
         }
     }
 

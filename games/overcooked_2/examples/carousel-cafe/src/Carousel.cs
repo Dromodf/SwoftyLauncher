@@ -178,7 +178,7 @@ namespace CarouselCafe
             string art = Path.Combine(ctx.Directory, "art");
             Texture2D atlas = Assets.Texture(Path.Combine(art, "atlas.png"));
             Material lit = Assets.Material(atlas);
-            bulbs = Glow.Clear(atlas, Color.white);
+            bulbs = Assets.Clear(atlas);
             GameObject centre = members[4];
             float top = floor + 1f;
             foreach (Renderer r in centre.GetComponentsInChildren<Renderer>())
@@ -204,7 +204,7 @@ namespace CarouselCafe
                 balloons.Add(Glow.Prop("Balloon " + i, balloon, Assets.Material(atlas, tints[i]), transform).transform);
             }
             banner = new Banner(Assets.Texture(Path.Combine(art, "banner.png")));
-            ctx.Log.Info("carousel: ready, shaders " + Glow.ShaderName() + ", " + Turns(Kitchen.TimeLimit) + " turns in " + Kitchen.TimeLimit + " s");
+            ctx.Log.Info("carousel: ready, shaders " + bulbs.shader.name + ", " + Turns(Kitchen.TimeLimit) + " turns in " + Kitchen.TimeLimit + " s");
             ready = true;
         }
 

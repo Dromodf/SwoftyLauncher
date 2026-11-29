@@ -87,7 +87,7 @@ namespace HauntedLarder
 
             Levels.LevelStarted += level =>
             {
-                if (LevelPicks.Picks(ctx.Id, level, ctx.DataDirectory))
+                if (level.Picks(ctx.Id))
                 {
                     Haunt.Begin(ctx, level);
                 }

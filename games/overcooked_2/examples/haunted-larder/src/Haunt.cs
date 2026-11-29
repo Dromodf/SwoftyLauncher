@@ -112,11 +112,11 @@ namespace HauntedLarder
             PlanSwaps();
             string art = Path.Combine(ctx.Directory, "art");
             Texture2D atlas = Assets.Texture(Path.Combine(art, "atlas.png"));
-            ghostMat = Glow.Clear(atlas, new Color(1f, 1f, 1f, 0f));
+            ghostMat = Assets.Clear(atlas, null, 0f);
             ghost = Glow.Prop("Ghost", Assets.Mesh(Path.Combine(art, "ghost.obj")), ghostMat, transform).transform;
             ghost.gameObject.SetActive(false);
             Material wax = Assets.Material(atlas);
-            Material glow = Glow.Clear(atlas, Color.white);
+            Material glow = Assets.Clear(atlas);
             Mesh candle = Assets.Mesh(Path.Combine(art, "candle.obj"));
             Mesh flame = Assets.Mesh(Path.Combine(art, "flame.obj"));
             Vector3 cell = Kitchen.CellSize;
@@ -140,7 +140,7 @@ namespace HauntedLarder
             }
             banner = new Banner(Assets.Texture(Path.Combine(art, "banner.png")));
             dark = new Darkness();
-            ctx.Log.Info("haunt: ready, shaders " + Glow.ShaderName() + ", " + Haunts() + " haunts with " + swaps.Count + " swaps in " + Kitchen.TimeLimit + " s");
+            ctx.Log.Info("haunt: ready, shaders " + glow.shader.name + ", " + Haunts() + " haunts with " + swaps.Count + " swaps in " + Kitchen.TimeLimit + " s");
             ready = true;
         }
 
