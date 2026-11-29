@@ -391,13 +391,17 @@ jobs:
         run: python3 tools/std/templates.py --no-build
 
   # Swofty Core for Overcooked 2 builds without the game: the core, the std lib, the example addon and the
-  # template, then the host tests.
+  # template, then the host tests. On Windows the host tests run alone, for the file locks and path rules there.
   overcooked-2:
-    name: Overcooked 2 core
+    name: Overcooked 2 core (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.overcooked-2 == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -406,7 +410,12 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Build and host tests
+        if: runner.os == 'Linux'
         run: games/overcooked_2/build.sh
+
+      - name: Host tests
+        if: runner.os == 'Windows'
+        run: dotnet test games/overcooked_2/tests/Swofty.Overcooked2.Tests.csproj -c Release -nologo
 
   # The binding generator, capture and verifier tests use only the standard library. A job of their own reports
   # them apart from the native build and tests.
