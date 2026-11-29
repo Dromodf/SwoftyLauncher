@@ -193,6 +193,9 @@ namespace Swofty.Overcooked2.Core
                         Dialogs.Message("Level Editor", "This level can't be opened.\n" + e.Message);
                     }
                     break;
+                case "load_addons":
+                    ContentInbox.LoadAddons(c, Send);
+                    break;
                 default:
                     host.Log.Warn("inbox " + c.File + ": unknown cmd " + c.Cmd);
                     break;
