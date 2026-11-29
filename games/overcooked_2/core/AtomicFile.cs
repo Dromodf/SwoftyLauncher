@@ -14,20 +14,9 @@ namespace Swofty.Overcooked2.Core
             File.WriteAllBytes(tmp, bytes);
             for (int attempt = 1; attempt <= Attempts; attempt++)
             {
-                try
+                if (TryMoveOver(tmp, path))
                 {
-                    if (File.Exists(path))
-                    {
-                        File.Delete(path);
-                    }
-                    File.Move(tmp, path);
                     return;
-                }
-                catch (IOException)
-                {
-                }
-                catch (UnauthorizedAccessException)
-                {
                 }
                 Thread.Sleep(15 * attempt);
             }
@@ -39,6 +28,39 @@ namespace Swofty.Overcooked2.Core
             catch (Exception)
             {
             }
+        }
+
+        private static bool TryMoveOver(string tmp, string path)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    File.Move(tmp, path);
+                    return true;
+                }
+                try
+                {
+                    File.Replace(tmp, path, null);
+                    return true;
+                }
+                catch (NotSupportedException)
+                {
+                }
+                catch (IOException)
+                {
+                }
+                File.Delete(path);
+                File.Move(tmp, path);
+                return true;
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+            return false;
         }
     }
 }

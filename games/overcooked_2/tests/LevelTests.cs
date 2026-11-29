@@ -245,7 +245,7 @@ namespace Swofty.Overcooked2.Tests
 
             Assert.Equal("/d/games/overcooked_2/levels", s.EffectiveLevelsDir);
             Assert.Equal("/d/s/1/inbox", s.Inbox);
-            Assert.Equal("/d/s/1/outbox", s.Outbox);
+            Assert.Equal(TestPaths.Host("/d/s/1/outbox"), s.Outbox);
             Assert.Equal("/d/games/overcooked_2/levels/downloaded/5ca1ab1e0c02", s.PlayLevel);
             Assert.Equal(Path.Combine("/d/games/overcooked_2", "levels"), Session.Parse("{\"schema\": 1, \"data_dir\": \"/d/games/overcooked_2\"}").EffectiveLevelsDir);
         }
