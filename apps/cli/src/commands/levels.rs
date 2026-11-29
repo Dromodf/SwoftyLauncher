@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 use clap::Subcommand;
 use swofty_core::games::overcooked_2::inbox::{self, Command};
+use swofty_core::games::overcooked_2::levels::addons::{self as level_addons, LevelAddon};
 use swofty_core::games::overcooked_2::levels::api::{Client, Level, Sort};
 use swofty_core::games::overcooked_2::levels::{self, Local, Origin, Store, package};
 
@@ -89,6 +90,7 @@ impl Execute for LevelsCommand {
                 let dir = level_dir(&store, &level)
                     .with_context(|| format!("{level} is not a level folder or a level made here"))?;
                 let (envelope, zip) = package::pack(&dir)?;
+                published(invocation, &envelope.addons)?;
                 let uploaded = client.upload(&zip)?;
                 println!(
                     "uploaded {} v{} {} ({} bytes)",
@@ -130,8 +132,66 @@ fn list(levels: &[Level], base: &str) -> String {
             e.players.min,
             e.players.max
         ));
+        out.push_str(&needs_line(&e.addons));
     }
     out
+}
+
+/// `  needs Taco Stand 1.0.0, ...` under a level that lists addons.
+fn needs_line(addons: &[LevelAddon]) -> String {
+    match addons.is_empty() {
+        true => String::new(),
+        false => format!(
+            "{:12} needs {}\n",
+            "",
+            addons
+                .iter()
+                .map(|a| format!("{} {}", a.label(), a.version))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+/// Refuses an upload whose addons the registry doesn't publish at the versions the level lists.
+fn published(invocation: &Invocation, addons: &[LevelAddon]) -> Result<()> {
+    if addons.is_empty() {
+        return Ok(());
+    }
+    let root = &invocation.store.root;
+    let shelf = invocation.game.addons.context("this game has no addons")?;
+    let listed = swofty_core::catalog::fetch_feed(root, &shelf.feed(root))
+        .map_err(|e| anyhow::anyhow!("checking the level's addons against the registry: {e}"))?;
+    let missing = level_addons::unpublished(addons, &listed, &|id| {
+        swofty_core::catalog::fetch_one(root, id).ok()
+    });
+    if !missing.is_empty() {
+        bail!(
+            "every addon a level lists has to be published in the registry first: {}",
+            missing.join("; ")
+        );
+    }
+    Ok(())
+}
+
+/// Refuses to play a level whose addons aren't all installed and on.
+fn addons_ready(invocation: &Invocation, envelope: &levels::Envelope) -> Result<()> {
+    if envelope.addons.is_empty() {
+        return Ok(());
+    }
+    let root = &invocation.store.root;
+    let shelf = invocation.game.addons.context("this game has no addons")?;
+    let needs = level_addons::needs(&envelope.addons, &shelf.list(root).addons);
+    let missing = level_addons::missing_text(&needs);
+    if !missing.is_empty() {
+        bail!(
+            "{} needs addons that aren't installed and on: {}. Install them from Discover in Swofty Launcher, or turn them on with: swofty --game {} addons enable <id>",
+            envelope.name,
+            missing.join(", "),
+            invocation.game.info.id
+        );
+    }
+    Ok(())
 }
 
 fn mine(store: &Store) -> String {
@@ -159,6 +219,7 @@ fn mine(store: &Store) -> String {
             e.players.max,
             l.dir.display()
         ));
+        out.push_str(&needs_line(&e.addons));
     }
     for u in &unreadable {
         out.push_str(&format!("{:12} {:5} {:10} {}\n", u.id, "?", "unusable", u.reason));
@@ -199,6 +260,7 @@ fn play(
         None => bail!("{level} is not a level folder or a level id"),
     };
     let envelope = levels::read(&dir)?;
+    addons_ready(invocation, &envelope)?;
     let dir = std::path::absolute(&dir).unwrap_or(dir);
     let launch = game.launch.context("this game has no Play")?;
     if let Some(session) = launch.running_session(root) {

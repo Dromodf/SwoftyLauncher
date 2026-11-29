@@ -410,6 +410,43 @@ fn levels_play_starts_the_game_with_the_level_in_its_session() {
 }
 
 #[test]
+#[cfg(not(windows))]
+fn a_level_plays_only_once_every_addon_it_lists_is_installed_and_on() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new("levels-addons");
+    root.core();
+    let mut level: serde_json::Value =
+        serde_json::from_str(&level_json("a1b2c3d4e5f6", "Taco Night", 1)).unwrap();
+    level["schema"] = 2.into();
+    level["addons"] =
+        serde_json::json!([{"id": "swofty.hello", "version": "0.1.0", "name": "Hello Kitchen"}]);
+    root.write(
+        "data/games/overcooked_2/levels/mine/a1b2c3d4e5f6/level.json",
+        &level.to_string(),
+    );
+    let out = root.ok(&with_oc2(&["levels", "mine"]));
+    assert!(out.contains("needs Hello Kitchen 0.1.0"), "{out}");
+    root.write("game/Overcooked2.x86_64", "#!/bin/sh\nexit 0\n");
+    let exe = root.0.join("game/Overcooked2.x86_64");
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let game = root.0.join("game").display().to_string();
+    let play = with_oc2(&["levels", "play", "a1b2c3d4e5f6", "--game-dir", &game]);
+    let e = root.fails(&play);
+    assert!(
+        e.contains(
+            "Taco Night needs addons that aren't installed and on: Hello Kitchen 0.1.0 (not installed)"
+        ),
+        "{e}"
+    );
+    let addon = root.oc2_addon("src/hello", "swofty.hello", "overcooked_2");
+    root.ok(&with_oc2(&["addons", "install", &addon.display().to_string()]));
+    root.ok(&with_oc2(&["addons", "disable", "swofty.hello"]));
+    assert!(root.fails(&play).contains("Hello Kitchen 0.1.0 (off)"));
+    root.ok(&with_oc2(&["addons", "enable", "swofty.hello"]));
+    assert!(root.ok(&play).contains("to play Taco Night"));
+}
+
+#[test]
 fn levels_list_and_download_read_the_levels_server() {
     use std::io::{BufRead, BufReader, Write};
     let root = Root::new("levels-list");
