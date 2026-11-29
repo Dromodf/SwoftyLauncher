@@ -242,7 +242,7 @@ namespace Swofty.Maps
         {
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
             {
-                if (r.isPartOfStaticBatch)
+                if (r.enabled && r.isPartOfStaticBatch)
                 {
                     return false;
                 }
