@@ -30,7 +30,9 @@ The first haunt is at 0:25. Which crates swap is the same for every player in an
 ## The addon
 
 The level needs **Haunted Larder** (`swofty.haunted-larder`). Install it from Discover or from the level's
-description; the level plays once it is installed. Pick it in your own levels from the editor's addon list: its haunt works in any kitchen, and swaps every crate
-the level placed. Crates that are part of the base kitchen stay put.
+description; the level plays once it is installed.
+
+Pick it in your own levels from the editor's addon list. The haunt works in any kitchen and swaps its crates, base or
+placed. Crates baked into the base scene's static meshes can't move, so they stay put.
 
 Emote 1 is **Boo!**, and serving a soup or a stew makes the chef float.

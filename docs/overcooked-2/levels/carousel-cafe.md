@@ -30,7 +30,10 @@ The first turn is at 0:15. Every player in an online game sees the same turn at 
 ## The addon
 
 The level needs **Carousel Cafe** (`swofty.carousel-cafe`). Install it from Discover or from the level's
-description; the level plays once it is installed. Pick it in your own levels from the editor's addon list and build a full 3x3 island of stations: the island
-nearest the middle of the kitchen is the carousel. Only stations the level placed can turn.
+description; the level plays once it is installed.
+
+Pick it in your own levels from the editor's addon list and build a full 3x3 island of stations. The island nearest
+the middle of the kitchen is the carousel. Stations baked into the base scene's static meshes can't turn, so build
+the island from placed ones.
 
 Emote 2 is **Carousel Horse**, and serving any floss gets a **Ta-da!**
