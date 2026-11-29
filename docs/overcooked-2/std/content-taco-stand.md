@@ -116,7 +116,7 @@ Content.Recipe("fish-taco")
 Content.Movement("hot-sauce")
     .Name("Hot Sauce")
     .Icon("icons/hot-sauce.png")
-    .Pickup(5f, "models/hot-sauce.obj", "textures/hot-sauce.png")
+    .Pickup(5f, "models/hot-sauce.obj", "textures/hot-sauce.png", 2f)
     .Respawn(12f)
     .Speed(1.6f)
     .DashCooldown(0.5f)
@@ -160,8 +160,8 @@ Content.Animation("salsa-dance")
 games/overcooked_2/build.sh
 ```
 
-The build writes `examples/taco-stand/dist/swofty.taco-stand/` and `swofty.taco-stand-1.1.1.zip` beside it, with the manifest at the zip's root. Publish the zip like any addon, with the icon and a few in-game screenshots.
+The build writes `examples/taco-stand/dist/swofty.taco-stand/` and `swofty.taco-stand-1.1.2.zip` beside it, with the manifest at the zip's root. Publish the zip like any addon, with the icon and a few in-game screenshots.
 
 ## In a level
 
-In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add the tacos the kitchen can make to the level's recipes. The level lists `swofty.taco-stand 1.1.1`. Players without it install it from Discover or from the level's description; the level doesn't play until they have.
+In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add the tacos the kitchen can make to the level's recipes. The level lists `swofty.taco-stand 1.1.2`. Players without it install it from Discover or from the level's description; the level doesn't play until they have.

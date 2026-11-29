@@ -62,7 +62,7 @@ namespace TacoStand
             Content.Movement("hot-sauce")
                 .Name("Hot Sauce")
                 .Icon("icons/hot-sauce.png")
-                .Pickup(5f, "models/hot-sauce.obj", "textures/hot-sauce.png")
+                .Pickup(5f, "models/hot-sauce.obj", "textures/hot-sauce.png", 2f)
                 .Respawn(12f)
                 .Speed(1.6f)
                 .DashCooldown(0.5f)

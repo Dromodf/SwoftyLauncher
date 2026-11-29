@@ -9,7 +9,7 @@ description: Content.Movement for how chefs handle. A level-wide movement, a flo
 Content.Movement("hot-sauce")
     .Name("Hot Sauce")
     .Icon("icons/hot-sauce.png")
-    .Pickup(5f, "models/hot-sauce.obj", "textures/hot-sauce.png")
+    .Pickup(5f, "models/hot-sauce.obj", "textures/hot-sauce.png", 2f)
     .Respawn(12f)
     .Speed(1.6f)
     .DashCooldown(0.5f)
@@ -54,10 +54,10 @@ public sealed class MovementBuilder
 
 - `LevelWide`: the level editor's **Movement** setting lists it; every chef has it from the start to the end of the level.
 - `Surface`: a floor tile the editor places, tinted or textured. Chefs on it have the movement.
-- `Pickup`: an item the editor places, a model or a red capsule. The chef who touches it has the movement for `seconds` (0.5 to 120); it hides for `Respawn` seconds.
+- `Pickup`: an item the editor places, a model or a red capsule, spinning over a ring in its `Glow` colour. The chef who touches it has the movement for `seconds` (0.5 to 120); it hides for `Respawn` seconds while its ring grows back. `scale` sizes the model: make it about as big as a kitchen ingredient or larger, so it reads at gameplay zoom (the hot-sauce bottle is 0.3 across and 0.85 tall at scale 2).
 - Multipliers are against the game's own handling: 1 is unchanged, 0.05 to 10. `Speed` is running speed, `Acceleration` how quickly chefs turn, `DashPower` how far a dash goes, `DashCooldown` below 1 dashes more often.
 - `Grip`: below 1 slides like the game's ice. A pickup's or level's grip applies off the game's own surfaces; on ice the ice wins.
 - Several at once multiply: a hot-sauce chef on a salsa spill runs 1.6 × 1.1 as fast.
-- `Glow`: the chef glows this colour while it applies. `PlayAnimation`: an [animation](./content-animations) to play when it applies.
+- `Glow`: the chef glows this colour while it applies, and a pickup's ring is this colour (else its tint, else yellow). `PlayAnimation`: an [animation](./content-animations) to play when it applies.
 
 Each machine moves its own chefs, so movement needs no syncing online: every player sees the same surfaces and pickups.

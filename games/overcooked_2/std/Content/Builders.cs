@@ -411,7 +411,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
-        /// <summary>A colour for the chef while it applies, "#rrggbb", for a pickup's boost.</summary>
+        /// <summary>A colour for the chef while it applies and for a pickup's ring, "#rrggbb".</summary>
         public MovementBuilder Glow(string hex)
         {
             Open();
