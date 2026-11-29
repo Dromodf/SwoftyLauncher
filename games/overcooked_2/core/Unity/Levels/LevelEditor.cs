@@ -152,6 +152,10 @@ namespace Swofty.Overcooked2.Core
                 instance.shownAt = Time.realtimeSinceStartup + 1.5f;
                 instance.toastAt = instance.shownAt;
             }
+            if (instance != null && instance.view == View.Kitchen && instance.model != null)
+            {
+                instance.Rebuild();
+            }
         }
 
         private bool Shown
@@ -610,7 +614,7 @@ namespace Swofty.Overcooked2.Core
                     s = s.Substring(prefix.Length);
                 }
             }
-            foreach (string suffix in new[] { "_Order", "_Recipe", "_Ingredient", "_New" })
+            foreach (string suffix in new[] { "_Order", "_Recipe", "_Ingredient", "_New", "_Raw" })
             {
                 if (s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 {

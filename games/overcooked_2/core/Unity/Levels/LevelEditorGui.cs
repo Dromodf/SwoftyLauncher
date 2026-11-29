@@ -1348,8 +1348,8 @@ namespace Swofty.Overcooked2.Core
                     break;
                 }
                 Rect ic = new Rect(x, y, 24f, 24f);
-                EditorIcon icon;
-                if (n != null && ingredientIcons.TryGetValue(n, out icon))
+                EditorIcon icon = n == null ? null : FoodIcon(n);
+                if (icon != null)
                 {
                     icon.Draw(ic);
                 }
