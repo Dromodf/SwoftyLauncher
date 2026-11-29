@@ -574,11 +574,16 @@ fn template_of_path(path: &str) -> &'static str {
     }
 }
 
+/// The screens on which another addon's copy of a template already shows and hides the stock board
+/// the records mask, each with that node and the element it masks. The masks of the records go
+/// through wrapper nulls there, so both sides hide the board independently.
+type Shared = BTreeMap<String, (String, String)>;
+
 /// Stops with a [`conflict::Conflict`] when another addon's copy of a template already shows and hides
-/// what a record takes over: the stock board a screen masks (that addon replaces the same board), or
 /// an element a record's `stock_nodes` or `restyle` hides. Nodes of the game's own template are left to
-/// the checks of `stock_edit`.
-fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Result<()> {
+/// the checks of `stock_edit`. Another addon's node on the stock board a screen masks is no conflict:
+/// it is returned in [`Shared`].
+fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Result<Shared> {
     let original = |erp: &str, name: &str| -> Result<Pkg> {
         Ok(Pkg::parse(&first(stock.game_copy(erp, name)?, name)?)?)
     };
@@ -591,44 +596,26 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
         Ok(spec_original.clone().expect("set above"))
     };
     let mut seen = BTreeSet::new();
+    let mut shared = Shared::new();
     for t in recs.iter().flat_map(|r| &r.targets) {
         let f = &t.facts;
         if !seen.insert(f.key.clone()) {
             continue;
         }
         let replay;
-        let (live, orig, resource): (&Pkg, Pkg, &str) = match template_of_path(&f.parent_ui) {
-            "spectator" => (spectator, spec()?, dials::SPECTATOR),
+        let (live, orig): (&Pkg, Pkg) = match template_of_path(&f.parent_ui) {
+            "spectator" => (spectator, spec()?),
             "replay" => {
                 replay = Pkg::parse(&first(stock.read(&f.template_erp, &f.template)?, &f.template)?)?;
-                (
-                    &replay,
-                    original(&f.template_erp, &f.template)?,
-                    f.template.as_str(),
-                )
+                (&replay, original(&f.template_erp, &f.template)?)
             }
-            _ => (race, race_original.clone(), dials::TEMPLATE),
+            _ => (race, race_original.clone()),
         };
-        if let Some((node, chain)) = conflict::board_fights(&live.root, &orig.root, &f.parent_ui, &f.masks)?
+        if let Some(fight) = conflict::board_fights(&live.root, &orig.root, &f.parent_ui, &f.masks)?
             .into_iter()
             .next()
         {
-            let ours = conflict::addons_of(
-                recs.iter()
-                    .filter(|r| r.targets.iter().any(|x| x.facts.key == f.key))
-                    .map(|r| r.input.addon.as_str()),
-            );
-            return Err(conflict::by(
-                conflict::Conflict::error(
-                    resource,
-                    conflict::Kind::Board {
-                        screen: f.key.clone(),
-                        element: chain,
-                        node,
-                    },
-                ),
-                &ours,
-            ));
+            shared.insert(f.key.clone(), fight);
         }
     }
     for r in recs {
@@ -674,7 +661,7 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
             }
         }
     }
-    Ok(())
+    Ok(shared)
 }
 
 /// Every addon with a record on the board (`members` of `recs`, whose host scenes take `own_slots`
@@ -789,7 +776,7 @@ pub fn compose_screens(
     let read_from = |erp: &str, name: &str| first(stock.read(erp, name)?, name);
     let race_read = |name: &str| read_from(screens::FLOW_RACE, name);
     let race_tags = StockTags::race(&race_stock.root);
-    claims(stock, &recs, race_stock, spec_stock)?;
+    let shared = claims(stock, &recs, race_stock, spec_stock)?;
 
     let cap_bytes = race_read(screens::CAP)?;
     let mut cap = Builder::new(&CAP_FACTS, &cap_bytes, mods, bar, Some(om_xm))?;
@@ -876,11 +863,12 @@ pub fn compose_screens(
         let mut own_masks: BTreeMap<usize, ScreenFacts> = BTreeMap::new();
         let mut by_pfx = members.clone();
         by_pfx.sort_by(|a, b| recs[*a].pfx.cmp(&recs[*b].pfx));
-        let donor = match by_pfx.len() {
-            0 | 1 => None,
+        let foreign = shared.get(key);
+        let donor = match (by_pfx.len(), foreign) {
+            (0 | 1, None) => None,
             _ => Some(stock_edit::plain_null(&race_read(screens::LAPC_SCENE)?)?),
         };
-        for &ri in by_pfx.iter().skip(1) {
+        for &ri in by_pfx.iter().skip(usize::from(foreign.is_none())) {
             let pfx = &recs[ri].pfx;
             let mut mine = facts.clone();
             for ((k, el, scene), chain) in facts.mask_wraps().into_iter().zip(&mut mine.masks) {
@@ -904,9 +892,14 @@ pub fn compose_screens(
                 chain.truncate(k);
                 chain.extend(names);
             }
-            out.lines.push(format!(
-                "{pfx}: screen {key}: another record masks the stock board too, so this record masks it through wrapper nulls"
-            ));
+            out.lines.push(match foreign {
+                Some((node, _)) => format!(
+                    "{pfx}: screen {key}: another addon's template node {node} masks the stock board too, so this record masks it through wrapper nulls"
+                ),
+                None => format!(
+                    "{pfx}: screen {key}: another record masks the stock board too, so this record masks it through wrapper nulls"
+                ),
+            });
             own_masks.insert(ri, mine);
         }
         for res in scenes {

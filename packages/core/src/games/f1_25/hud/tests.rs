@@ -1614,6 +1614,69 @@ impl Stock for Replaced<'_> {
 }
 
 #[test]
+fn a_screen_record_masks_the_board_through_wrappers_beside_another_addons_mask_node() {
+    let Some(stock) = game() else { return };
+    let dir = addon_dir("shared-board");
+    let mk = |addon: &str| {
+        let mut v = tower_record();
+        let o = v.as_object_mut().unwrap();
+        o.remove("stock_nodes");
+        o.remove("restyle");
+        o.remove("also");
+        Input {
+            addon: addon.into(),
+            key: "tower".into(),
+            dir: dir.clone(),
+            record: HudElement::parse(&v).unwrap(),
+        }
+    };
+    let theirs = compose(&stock, &[mk("nick.board")]).unwrap();
+    let replaced = Replaced {
+        inner: &stock,
+        files: BTreeMap::from([
+            (dials::TEMPLATE.to_owned(), one_copy(&theirs, dials::TEMPLATE)),
+            (screens::STACKED.to_owned(), one_copy(&theirs, screens::STACKED)),
+        ]),
+    };
+    let out = compose(&replaced, &[mk("zz.broadcast")]).unwrap();
+    assert!(
+        out.lines
+            .iter()
+            .any(|l| l.contains("masks the stock board too, so this record masks it through wrapper nulls")),
+        "{:?}",
+        out.lines
+    );
+    let masks = vec![vec![screens::STACKED_MASK.to_owned()]];
+    let original = Pkg::parse(&stock.read(screens::FLOW_RACE, dials::TEMPLATE).unwrap()[0]).unwrap();
+    let fights = |bytes: &[u8]| {
+        conflict::board_fights(
+            &Pkg::parse(bytes).unwrap().root,
+            &original.root,
+            screens::STANDINGS_PARENT,
+            &masks,
+        )
+        .unwrap()
+    };
+    let nick = prefix_for("nick.board", "tower", None).unwrap();
+    let zz = prefix_for("zz.broadcast", "tower", None).unwrap();
+    let before = fights(&one_copy(&theirs, dials::TEMPLATE));
+    assert_eq!(before.len(), 1);
+    let after = fights(&one_copy(&out, dials::TEMPLATE));
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert!(after[0].0.contains(&nick), "{after:?}");
+    let t = Pkg::parse(&one_copy(&out, dials::TEMPLATE)).unwrap();
+    for pfx in [&nick, &zz] {
+        let at = format!("{}.{pfx}_ctl.mask_0", screens::STANDINGS_PARENT);
+        assert!(crate::ui::node::find_path(&t.root, &at).is_ok(), "{at}");
+    }
+    let scene = copies(&out)
+        .remove(screens::STACKED)
+        .expect("the stacked scene is composed");
+    assert!(!scene.is_empty());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn a_yield_holds_another_addons_whole_scene_and_template() {
     let Some(stock) = game() else { return };
     let dir = addon_dir("yield-whole");
