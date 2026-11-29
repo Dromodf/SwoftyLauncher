@@ -950,7 +950,7 @@ fn a_proton_play_records_doorstop_names_its_session_through_wine_and_takes_doors
     let proton = fake_proton(&t);
     t.file(
         "steam/steamapps/common/Proton 10.0/proton",
-        b"#!/bin/sh\nls \"$STEAM_COMPAT_INSTALL_PATH\"\nenv | grep -E '^(SWOFTY_OC2|WINEDLLOVERRIDES|STEAM_COMPAT_DATA_PATH)' | sort\necho \"args=$*\"\n",
+        b"#!/bin/sh\nls \"$STEAM_COMPAT_INSTALL_PATH\"\nenv | grep -E '^(SWOFTY_OC2|WINEDLLOVERRIDES|STEAM_COMPAT_DATA_PATH)' | sort\nprintf '%s\\n' \"args=$*\"\n",
     );
     std::fs::set_permissions(proton.script(), std::fs::Permissions::from_mode(0o755)).unwrap();
     let host = Host {
@@ -1023,7 +1023,7 @@ fn play_writes_the_session_and_starts_the_game_with_its_environment() {
         .unwrap();
     let exe = t.file(
         "game/Overcooked2.x86_64",
-        b"#!/bin/sh\nenv | grep -E '^(DOORSTOP|SWOFTY_OC2|SteamAppId|SteamGameId|LD_PRELOAD)' | sort\necho \"cwd=$(pwd)\"\necho \"args=$*\"\n",
+        b"#!/bin/sh\nenv | grep -E '^(DOORSTOP|SWOFTY_OC2|SteamAppId|SteamGameId|LD_PRELOAD)' | sort\nprintf '%s\\n' \"cwd=$(pwd)\"\nprintf '%s\\n' \"args=$*\"\n",
     );
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     let game = t.0.join("game");
