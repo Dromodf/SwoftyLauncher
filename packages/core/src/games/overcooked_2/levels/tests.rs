@@ -373,6 +373,7 @@ fn listed(id: &str, version: u32, zip: &[u8]) -> serde_json::Value {
     v["updated"] = "2026-11-29T02:00:00Z".into();
     v["downloads"] = 7.into();
     v["plays"] = 12.into();
+    v["stars"] = 4.into();
     v["size"] = zip.len().into();
     v["sha256"] = crate::game_folder::baseline::sha256_bytes(zip).into();
     v
@@ -407,6 +408,7 @@ fn the_client_lists_gets_and_downloads_checked_levels() {
     let level = &levels[0];
     assert_eq!(level.author(), "swofty");
     assert_eq!(level.plays, 12);
+    assert_eq!(level.stars, 4);
     assert_eq!(level.envelope.kitchen(), "1-1");
     assert_eq!(
         level.avatar().as_deref(),
@@ -452,7 +454,7 @@ fn uploads_and_deletes_go_with_the_discord_sign_in_and_plays_without() {
         }
         ("POST", "/v1/levels") => (409, b"{}".to_vec()),
         ("DELETE", _) => (204, Vec::new()),
-        ("POST", "/v1/levels/a1b2c3d4e5f6/played") => (200, b"{}".to_vec()),
+        ("POST", "/v1/levels/a1b2c3d4e5f6/played") => (200, br#"{"plays":8,"counted":true}"#.to_vec()),
         _ => (404, Vec::new()),
     }));
     let signed_out = Client::new(&base, None);
@@ -465,7 +467,13 @@ fn uploads_and_deletes_go_with_the_discord_sign_in_and_plays_without() {
     assert_eq!(uploaded.id(), ID);
     assert_eq!(uploaded.envelope.version, 3);
     client.delete(ID).unwrap();
-    signed_out.played(ID).unwrap();
+    assert_eq!(
+        signed_out.played(ID).unwrap(),
+        api::Played {
+            plays: 8,
+            counted: true
+        }
+    );
     let e = Client::new(&base, Some("other".into())).upload(&zip).unwrap_err();
     assert_eq!(e.status, 409);
     assert!(
@@ -508,6 +516,19 @@ fn a_refusal_names_why_in_words() {
     assert!(api::refusal(401, b"", None).signed_out());
     assert!(api::refusal(413, b"<html>", None).message.contains("bigger than"));
     assert_eq!(api::refusal(429, b"{}", Some(30)).retry_after, Some(30));
+    let version = api::refusal(
+        409,
+        br#"{"error":"version 1 is not above 1","reason":"version"}"#,
+        None,
+    );
+    assert!(
+        version.message.starts_with("the server already has this version"),
+        "{version}"
+    );
+    let taken = api::refusal(409, br#"{"error":"id taken","reason":"taken"}"#, None);
+    assert!(taken.message.contains("another player"), "{taken}");
+    let removed = api::refusal(403, br#"{"error":"removed","reason":"removed"}"#, None);
+    assert!(removed.message.contains("an admin removed"), "{removed}");
 }
 
 #[test]

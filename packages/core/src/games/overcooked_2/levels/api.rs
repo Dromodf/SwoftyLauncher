@@ -45,6 +45,8 @@ pub struct Level {
     #[serde(default)]
     pub plays: u64,
     #[serde(default)]
+    pub stars: u64,
+    #[serde(default)]
     pub size: u64,
     #[serde(default)]
     pub sha256: String,
@@ -131,13 +133,24 @@ pub fn refusal(status: u16, body: &[u8], retry_after: Option<u64>) -> ApiError {
     };
     let banned = text("error") == Some("banned");
     let said = text("message").or(text("error")).filter(|_| !banned);
-    let message = match (banned, said) {
-        (true, _) => match text("reason") {
+    let known = match (status, text("reason")) {
+        (409, Some("version")) => Some(
+            "the server already has this version of the level or a newer one; save it in the editor again to make a new version",
+        ),
+        (409, Some("taken")) => Some("another player has uploaded a level with this id"),
+        (403, Some("removed")) => {
+            Some("an admin removed this level from the server, so it can't be uploaded again")
+        }
+        _ => None,
+    };
+    let message = match (banned, known, said) {
+        (true, _, _) => match text("reason") {
             Some(r) => format!("your account is banned: {r}"),
             None => "your account is banned".to_owned(),
         },
-        (false, Some(said)) => format!("{said} (HTTP {status})"),
-        (false, None) => match status {
+        (false, Some(known), _) => format!("{known} (HTTP {status})"),
+        (false, None, Some(said)) => format!("{said} (HTTP {status})"),
+        (false, None, None) => match status {
             401 => format!("your Discord sign-in has ended; sign in again (HTTP {status})"),
             403 => {
                 format!("only the player who uploaded the level, or an admin, can do that (HTTP {status})")
@@ -154,6 +167,15 @@ pub fn refusal(status: u16, body: &[u8], retry_after: Option<u64>) -> ApiError {
         message,
         retry_after: doc.get("retry_after").and_then(Value::as_u64).or(retry_after),
     }
+}
+
+/// The server's answer to a play.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub struct Played {
+    #[serde(default)]
+    pub plays: u64,
+    #[serde(default)]
+    pub counted: bool,
 }
 
 /// The levels server at `base`, signed in with `token` when there is one.
@@ -301,16 +323,17 @@ impl Client {
     }
 
     /// Counts a play of `id`.
-    pub fn played(&self, id: &str) -> Result<(), ApiError> {
+    /// Counts a play of the level; the server leaves out a play from the same address within half an hour.
+    pub fn played(&self, id: &str) -> Result<Played, ApiError> {
         let path = format!("/v1/levels/{}/played", percent(id));
-        self.call(
+        let body = self.call(
             "POST",
             &path,
             false,
             Some(("application/json", b"{}")),
             TIMEOUT,
             ANSWER_LIMIT,
-        )
-        .map(|_| ())
+        )?;
+        Ok(serde_json::from_slice(&body.body).unwrap_or_default())
     }
 }
