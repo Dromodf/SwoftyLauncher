@@ -36,15 +36,19 @@ namespace Swofty.Overcooked2.Core
             {
                 UnityEngine.Object.DestroyImmediate(go.GetComponent(work));
             }
+            ContentAssets.Tint(go, def.Tint);
             if (def.Model != null && def.Model.Obj != null)
             {
                 Texture2D tex = def.Model.Png == null ? null : ContentAssets.Texture(ContentAssets.PathOf(item, def.Model.Png));
-                Material mat = ContentAssets.Material(ContentAssets.FirstMaterial(go), tex, def.Tint);
-                ContentAssets.ReplaceModel(go, ContentAssets.Mesh(ContentAssets.PathOf(item, def.Model.Obj), def.Model.Scale), mat);
-            }
-            else
-            {
-                ContentAssets.Tint(go, def.Tint);
+                Material mat = ContentAssets.Material(ContentAssets.FirstMaterial(go), tex, null);
+                Component station = go.GetComponent(R.T("AttachStation"));
+                Transform point = station == null ? null : R.Get(station, "m_attachPoint") as Transform;
+                GameObject model = new GameObject("Swofty model");
+                model.layer = go.layer;
+                model.transform.SetParent(go.transform, false);
+                model.transform.localPosition = point != null ? go.transform.InverseTransformPoint(point.position) - new Vector3(0f, 0.02f, 0f) : new Vector3(0f, 1f, 0f);
+                model.AddComponent<MeshFilter>().sharedMesh = ContentAssets.Mesh(ContentAssets.PathOf(item, def.Model.Obj), def.Model.Scale);
+                model.AddComponent<MeshRenderer>().sharedMaterial = mat;
             }
             ContentCooker cooker = go.AddComponent<ContentCooker>();
             cooker.Id = item.Id;

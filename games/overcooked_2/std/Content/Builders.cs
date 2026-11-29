@@ -173,7 +173,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
-        /// <summary>Its own OBJ model and PNG texture, drawn in place of the base station's.</summary>
+        /// <summary>Its own OBJ model and PNG texture, drawn on the base station's worktop (a griddle on a counter).</summary>
         public StationBuilder Model(string obj, string png = null, float scale = 1f)
         {
             Open();
