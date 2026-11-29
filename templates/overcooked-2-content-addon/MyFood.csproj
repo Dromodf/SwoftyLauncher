@@ -5,6 +5,7 @@
     <AssemblyName>MyFood</AssemblyName>
     <RootNamespace>MyFood</RootNamespace>
     <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <DebugType>none</DebugType>
