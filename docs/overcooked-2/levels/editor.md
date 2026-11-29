@@ -5,7 +5,7 @@ description: Build a custom Overcooked 2 level on one of the game's kitchens, te
 
 # Level editor
 
-![The level editor on Sushi 1-1](/overcooked-2/level-editor.png)
+![The level editor on Sushi 1-1](/screenshots/oc2-level-editor.png)
 
 Open it from the main menu: **MODS**, then **LEVEL EDITOR**. The launcher's **Open editor** does the same.
 
@@ -60,7 +60,7 @@ Every action has a key. **F1** shows them all in the editor:
 |  | `Esc` | Back out: close, drop, deselect, drop the brush, then leave |
 <!-- /editor keys -->
 
-![The keys overlay](/overcooked-2/level-editor-keys.png)
+![The keys overlay](/screenshots/oc2-level-editor-keys.png)
 
 Placing a station on a cell the kitchen already uses replaces what is there. Items such as pots and plates go on a counter or a station that holds them: a hob takes a pot, pan or basket, a mixer a bowl, and bins, sinks, plate returns and the serving hatch take nothing. Moving or turning a station takes what is on it along.
 
@@ -75,7 +75,7 @@ Placing a station on a cell the kitchen already uses replaces what is there. Ite
 | A recipe needs an ingredient no crate gives | stops until you confirm |
 | No plates on the counters, no bin, fewer chef starts than players | shown in the level panel |
 
-![A check before testing](/overcooked-2/level-editor-validate.png)
+![A check before testing](/screenshots/oc2-level-editor-validate.png)
 
 Scores and level progress are not saved for custom levels.
 
