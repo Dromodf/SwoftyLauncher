@@ -100,6 +100,9 @@ namespace Swofty.Overcooked2.Tests
             catch (IOException)
             {
             }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
 
         private static void ResetStatics()
@@ -187,6 +190,14 @@ namespace Swofty.Overcooked2.Tests
         public string Dir { get; set; }
 
         public string[] Assemblies { get; }
+    }
+
+    internal static class TestPaths
+    {
+        internal static string Host(string unix)
+        {
+            return unix.Replace('/', Path.DirectorySeparatorChar);
+        }
     }
 
     internal static class Compiler

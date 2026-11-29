@@ -67,7 +67,7 @@ namespace Swofty.Overcooked2.Tests
             Assert.Null(s.Launcher);
             Assert.Null(s.Log);
             Assert.Null(s.Status);
-            Assert.Equal(Path.Combine("/d", "addon-data"), s.AddonDataRoot(a));
+            Assert.Equal(TestPaths.Host("/d/addon-data"), s.AddonDataRoot(a));
         }
 
         [Fact]

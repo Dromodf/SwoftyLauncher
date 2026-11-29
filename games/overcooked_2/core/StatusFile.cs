@@ -45,13 +45,7 @@ namespace Swofty.Overcooked2.Core
             {
                 Directory.CreateDirectory(dir);
             }
-            string tmp = path + ".tmp";
-            File.WriteAllText(tmp, json + "\n", new UTF8Encoding(false));
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-            File.Move(tmp, path);
+            AtomicFile.Write(path, new UTF8Encoding(false).GetBytes(json + "\n"));
         }
     }
 }

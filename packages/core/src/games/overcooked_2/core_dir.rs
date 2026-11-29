@@ -32,17 +32,22 @@ pub struct Versions {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreDir(pub PathBuf);
 
+/// `dir` joined with the `/`-separated `rel`, one part at a time, so the path has the system's separators.
+fn under(dir: &Path, rel: &str) -> PathBuf {
+    rel.split('/').fold(dir.to_path_buf(), |p, part| p.join(part))
+}
+
 impl CoreDir {
     pub fn target_assembly(&self) -> PathBuf {
-        self.0.join(TARGET_ASSEMBLY)
+        under(&self.0, TARGET_ASSEMBLY)
     }
 
     pub fn doorstop_linux(&self) -> PathBuf {
-        self.0.join(DOORSTOP_LINUX)
+        under(&self.0, DOORSTOP_LINUX)
     }
 
     pub fn doorstop_windows(&self) -> PathBuf {
-        self.0.join(DOORSTOP_WINDOWS)
+        under(&self.0, DOORSTOP_WINDOWS)
     }
 
     pub fn versions(&self) -> Versions {
@@ -51,7 +56,7 @@ impl CoreDir {
 
     /// A folder holds the core when it has the target assembly.
     pub fn holds_core(dir: &Path) -> bool {
-        dir.join(TARGET_ASSEMBLY).is_file()
+        under(dir, TARGET_ASSEMBLY).is_file()
     }
 }
 
@@ -67,13 +72,13 @@ pub fn find_for(env: Option<PathBuf>, exe: Option<&Path>) -> Option<CoreDir> {
         .find(|d| d.file_name().is_some_and(|n| n == "bin"))
         .and_then(Path::parent)
         .unwrap_or(exe_dir);
-    let bundled = bundle.join(BUNDLED);
+    let bundled = under(bundle, BUNDLED);
     if CoreDir::holds_core(&bundled) {
         return Some(CoreDir(bundled));
     }
     exe_dir
         .ancestors()
-        .map(|d| d.join(CHECKOUT))
+        .map(|d| under(d, CHECKOUT))
         .find(|d| CoreDir::holds_core(d))
         .map(CoreDir)
 }

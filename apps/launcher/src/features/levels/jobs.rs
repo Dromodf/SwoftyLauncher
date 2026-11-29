@@ -8,7 +8,6 @@ use std::time::Instant;
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 use swofty_core::games::overcooked_2::inbox::{self, Command, Event};
-use swofty_core::games::overcooked_2::launch::LINUX_EXE;
 use swofty_core::games::overcooked_2::levels::api::{Client, Level};
 use swofty_core::games::overcooked_2::levels::{self, Store, package};
 use swofty_core::online::server::api::ApiError;
@@ -186,12 +185,10 @@ impl Shell {
         };
         let name = side.def.info.name;
         let why = match side.state() {
-            SideState::Ready if !swofty_core::platform::process::running_named(LINUX_EXE).is_empty() => {
-                Some(trf!(
-                    "{game} is already running outside this launcher. Close it, then press the button again.",
-                    game = name
-                ))
-            }
+            SideState::Ready if !swofty_core::games::overcooked_2::running_pids().is_empty() => Some(trf!(
+                "{game} is already running outside this launcher. Close it, then press the button again.",
+                game = name
+            )),
             SideState::Ready => None,
             SideState::Detecting => Some(trf!(
                 "Still looking for {game}; try again in a moment.",

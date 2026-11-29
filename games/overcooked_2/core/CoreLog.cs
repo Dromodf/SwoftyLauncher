@@ -33,6 +33,7 @@ namespace Swofty.Overcooked2.Core
                 }
                 FileStream stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
                 StreamWriter writer = new StreamWriter(stream, new UTF8Encoding(false));
+                writer.NewLine = "\n";
                 writer.AutoFlush = true;
                 lock (gate)
                 {

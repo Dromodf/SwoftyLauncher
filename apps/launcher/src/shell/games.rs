@@ -387,9 +387,14 @@ impl Shell {
     pub(crate) fn watch_games(cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             let mut since = Instant::now();
+            let mut tidied: Option<Instant> = None;
             loop {
                 cx.background_executor().timer(TICK).await;
                 let alive = this.update(cx, |this, cx| {
+                    if tidied.is_none_or(|t| t.elapsed() >= REDISCOVER) {
+                        tidied = Some(Instant::now());
+                        this.tidy_games(cx);
+                    }
                     for side in &mut this.games.sides {
                         if let Some(status) = side.reap() {
                             crate::app::app_log::note(&format!(
@@ -412,6 +417,31 @@ impl Shell {
                 }
             }
         })
+    }
+
+    /// Takes out of the game folders what sessions left there when the launcher or a game died, for every side
+    /// game not running or starting now, off the UI thread.
+    fn tidy_games(&mut self, cx: &mut Context<Self>) {
+        let root = self.store.root.clone();
+        let idle: Vec<(&'static str, &'static dyn swofty_core::games::Launch)> = self
+            .games
+            .sides
+            .iter()
+            .filter(|s| s.run.is_none() && !s.starting)
+            .filter_map(|s| Some((s.def.info.name, s.def.launch?)))
+            .collect();
+        if idle.is_empty() {
+            return;
+        }
+        cx.background_executor()
+            .spawn(async move {
+                for (name, launch) in idle {
+                    for line in launch.tidy(&root) {
+                        crate::app::app_log::note(&format!("games: {name}: {line}"));
+                    }
+                }
+            })
+            .detach();
     }
 
     /// Play for the side game: writes the session and starts the game with its core, off the UI thread.

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::addons::Store;
+use super::launch::Paths;
 use super::levels::Store as Levels;
 use crate::{Result, io_err};
 
@@ -136,14 +137,52 @@ pub fn build(store: &Store, game_dir: &Path, launcher: &str, dir: &Path) -> Sess
     }
 }
 
+impl Session {
+    /// The session with every path as the game names it: through Wine's `Z:` drive for the Windows build under
+    /// Proton.
+    pub fn shown(self, paths: Paths) -> Self {
+        let show = |p: PathBuf| match p.as_os_str().is_empty() {
+            true => p,
+            false => paths.show(&p),
+        };
+        Self {
+            game_dir: show(self.game_dir),
+            data_dir: show(self.data_dir),
+            log: show(self.log),
+            status: show(self.status),
+            levels_dir: show(self.levels_dir),
+            inbox: show(self.inbox),
+            play_level: self.play_level.map(show),
+            addons: self
+                .addons
+                .into_iter()
+                .map(|a| SessionAddon {
+                    dir: show(a.dir),
+                    ..a
+                })
+                .collect(),
+            ..self
+        }
+    }
+}
+
+/// How the game of the session in `dir` names files, read from the session file.
+pub fn paths_of(dir: &Path) -> Paths {
+    crate::read_json::<Session>(&dir.join(SESSION_FILE))
+        .map(|s| Paths::of(&s.game_dir.to_string_lossy()))
+        .unwrap_or_default()
+}
+
 /// Writes a new session for the copy in `game_dir` with the addons on in `store`, under its sessions folder, with
-/// its inbox and outbox and the levels folders made. `play_level` is the level folder to play at the main menu.
+/// its inbox and outbox and the levels folders made. `play_level` is the level folder to play at the main menu;
+/// `paths` is how the game names files.
 pub fn write(
     store: &Store,
     game_dir: &Path,
     launcher: &str,
     secs: i64,
     play_level: Option<&Path>,
+    paths: Paths,
 ) -> Result<Written> {
     let dir = next_dir(store, secs);
     for made in [
@@ -156,6 +195,7 @@ pub fn write(
     Levels::of(store).ensure()?;
     let mut session = build(store, game_dir, launcher, &dir);
     session.play_level = play_level.map(|p| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()));
+    let session = session.shown(paths);
     let path = dir.join(SESSION_FILE);
     crate::write_json(&path, &session)?;
     Ok(Written { dir, path, session })

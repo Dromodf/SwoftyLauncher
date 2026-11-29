@@ -53,6 +53,12 @@ pub trait Launch: Sync {
     fn running_session(&self, _root: &Path) -> Option<PathBuf> {
         None
     }
+
+    /// Takes out of the game folder what sessions of this data folder left there when the launcher or the game
+    /// died, once their game isn't running; gives a line for each thing done or left.
+    fn tidy(&self, _root: &Path) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// A game [`Launch::start`] started: the process the launcher spawned and the session it plays.
@@ -65,6 +71,8 @@ pub struct Started {
     pub exe: PathBuf,
     /// Files placed in the game folder for this session, taken out again by [`Started::finish`].
     pub placed: Vec<PathBuf>,
+    /// The record of [`Started::placed`] kept until they are out, so a later start can finish the job.
+    pub record: Option<PathBuf>,
 }
 
 impl Started {
@@ -77,10 +85,23 @@ impl Started {
         crate::platform::process::descendant_running(self.pid(), &self.exe).unwrap_or(self.pid())
     }
 
-    /// Takes the files placed for this session back out of the game folder.
+    /// Takes the files placed for this session back out of the game folder, and their record once they are out;
+    /// a file that stays (still open on Windows) keeps the record for [`Launch::tidy`].
     pub fn finish(&self) {
+        let mut left = false;
         for path in &self.placed {
-            std::fs::remove_file(path).ok();
+            if let Err(e) = std::fs::remove_file(path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!(
+                    "swofty-core: could not take {} out of the game folder: {e}",
+                    path.display()
+                );
+                left = true;
+            }
+        }
+        if let Some(record) = self.record.as_ref().filter(|_| !left) {
+            std::fs::remove_file(record).ok();
         }
     }
 }

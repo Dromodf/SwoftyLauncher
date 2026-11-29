@@ -55,5 +55,20 @@ namespace Swofty.Overcooked2.Tests
             Assert.NotEqual(0xEF, bytes[0]);
             Assert.False(File.Exists(path + ".tmp"));
         }
+
+        [Fact]
+        public void WriteReplacesAFileAReaderHasOpenTheWayTheLauncherOpensIt()
+        {
+            string path = Path.Combine(Root, "status.json");
+            StatusFile.Write(path, "{\"first\": true}");
+
+            using (FileStream reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                StatusFile.Write(path, "{\"second\": true}");
+            }
+
+            Assert.Equal("{\"second\": true}\n", File.ReadAllText(path));
+            Assert.False(File.Exists(path + ".tmp"));
+        }
     }
 }

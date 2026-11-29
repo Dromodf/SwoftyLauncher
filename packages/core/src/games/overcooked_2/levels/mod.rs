@@ -354,7 +354,7 @@ impl Store {
         if !dir.is_dir() {
             return Err(refused(format!("level {id} is not downloaded")));
         }
-        std::fs::remove_dir_all(&dir).map_err(io_err(&dir))
+        super::folders::remove(&dir)
     }
 
     /// Puts the level zip `bytes` in `downloaded/<id>/`, replacing the copy there. `expected` is the id the server
@@ -378,10 +378,7 @@ impl Store {
                 )));
             }
             let dest = downloaded.join(&envelope.id);
-            if dest.exists() {
-                std::fs::remove_dir_all(&dest).map_err(io_err(&dest))?;
-            }
-            std::fs::rename(&staging, &dest).map_err(io_err(&dest))?;
+            super::folders::swap_in(&staging, &dest)?;
             Self::open(&dest, Origin::Downloaded)
         });
         std::fs::remove_dir_all(&staging).ok();

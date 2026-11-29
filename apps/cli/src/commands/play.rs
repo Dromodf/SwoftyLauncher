@@ -92,9 +92,12 @@ fn dry_run(root: &std::path::Path, dir: &std::path::Path) -> Result<()> {
     let store = Store::new(root);
     let at = session::next_dir(&store, swofty_core::catalog::now_secs());
     let launcher = swofty_core::updates::release::current_version().to_string();
-    let written = session::build(&store, dir, &launcher, &at);
-    let plan = launch::plan(dir, &core, &at.join(session::SESSION_FILE), &launch::Host::here())?;
+    let host = launch::Host::for_copy(dir, root)?;
+    let build = launch::build_in(dir, &host)?;
+    let written = session::build(&store, dir, &launcher, &at).shown(build.paths());
+    let plan = launch::plan(dir, &core, &at.join(session::SESSION_FILE), &host)?;
     println!("core {}", core.0.display());
+    println!("build {:?}", plan.build);
     println!("session {}", at.join(session::SESSION_FILE).display());
     println!("{}", serde_json::to_string_pretty(&written)?);
     println!("cwd {}", plan.cwd.display());
