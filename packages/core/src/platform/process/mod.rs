@@ -94,6 +94,43 @@ pub fn env_of(pid: u32, key: &str) -> Option<String> {
         .map(|value| String::from_utf8_lossy(value).into_owned())
 }
 
+/// The command line the process `pid` was started with, its arguments joined by spaces, where the system shows
+/// it: `/proc` on Linux, the process's own record on Windows.
+pub fn command_line(pid: u32) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        let args: Vec<String> = bytes
+            .split(|&b| b == 0)
+            .filter(|a| !a.is_empty())
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
+        (!args.is_empty()).then(|| args.join(" "))
+    }
+    #[cfg(windows)]
+    {
+        list::win32::command_line(pid)
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
+/// When the process `pid` started, where the system shows it.
+pub fn started_at(pid: u32) -> Option<SystemTime> {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        times::started(pid)
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 pub fn game_running() -> bool {
     !game_processes().is_empty()
 }
