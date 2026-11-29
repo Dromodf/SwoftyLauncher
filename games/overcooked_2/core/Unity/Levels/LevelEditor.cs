@@ -148,6 +148,7 @@ namespace Swofty.Overcooked2.Core
 
         internal static void RoundHeld()
         {
+            HideIntroCutscene();
             if (instance != null && instance.view == View.Kitchen && instance.shownAt > Time.realtimeSinceStartup)
             {
                 instance.shownAt = Time.realtimeSinceStartup + 1.5f;
@@ -157,6 +158,22 @@ namespace Swofty.Overcooked2.Core
             {
                 instance.Rebuild();
             }
+        }
+
+        private static void HideIntroCutscene()
+        {
+            Type cutsceneIntro = R.T("CutsceneIntroFlowRoutine");
+            if (cutsceneIntro == null || UnityEngine.Object.FindObjectOfType(cutsceneIntro) == null)
+            {
+                return;
+            }
+            GameObject fade = GameObject.Find("TimelineFX_Canvas");
+            if (fade == null)
+            {
+                return;
+            }
+            fade.SetActive(false);
+            CoreHost.Instance.Log.Info("level editor: this kitchen opens with a cutscene, so its fade-in screen is hidden");
         }
 
         private bool Shown

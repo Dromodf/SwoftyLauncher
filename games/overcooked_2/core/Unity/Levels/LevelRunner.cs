@@ -85,6 +85,7 @@ namespace Swofty.Overcooked2.Core
             hooks.Install("LogicalButtonBase.CanProcessInput", () => Patch(harmony, AccessTools.Method(R.T("LogicalButtonBase"), "CanProcessInput"), null, "BlockInputPostfix"));
             hooks.Install("LogicalPadValue.CanProcessInput", () => PatchPadValues(harmony));
             hooks.Install("LogicalKeycodeValue.GetValue", () => Patch(harmony, AccessTools.Method(R.T("LogicalKeycodeValue"), "GetValue"), "BlockValuePrefix", null));
+            hooks.Install("ClientCutsceneController.StartCutscene", () => Patch(harmony, AccessTools.Method(R.T("ClientCutsceneController"), "StartCutscene"), null, "SkipCutscenePostfix"));
             hooks.Install("Level Editor menu button", () => MainMenu.AddButton("swofty.levels", "Level Editor", () => LevelEditor.OpenPicker()));
         }
 
@@ -704,6 +705,37 @@ namespace Swofty.Overcooked2.Core
             return true;
         }
 
+        private static void DropCutsceneOutro(string scene)
+        {
+            Type outro = R.T("CutsceneOutroFlowroutineBase");
+            if (outro == null)
+            {
+                return;
+            }
+            foreach (UnityEngine.Object c in UnityEngine.Object.FindObjectsOfType(outro))
+            {
+                UnityEngine.Object.Destroy(c);
+                host.Log.Info("custom level: " + scene + " ends on the results screen instead of its outro cutscene");
+            }
+        }
+
+        private static void SkipCutscenePostfix(object __instance)
+        {
+            if (CustomLevels.Current == null && CustomLevels.Pending == null)
+            {
+                return;
+            }
+            try
+            {
+                R.Set(__instance, "m_skipped", true);
+                host.Log.Info("custom level: skipping " + SceneManager.GetActiveScene().name + "'s cutscene");
+            }
+            catch (Exception e)
+            {
+                host.Log.Warn("custom level: could not skip the cutscene: " + Events.Describe(e));
+            }
+        }
+
         private static bool StartFlowPrefix()
         {
             if (editing != null && SceneManager.GetActiveScene().name == editing.Base.Scene)
@@ -773,6 +805,7 @@ namespace Swofty.Overcooked2.Core
                 {
                     host.Log.Warn("custom level " + armed.Id + ": " + p);
                 }
+                DropCutsceneOutro(name);
                 CustomLevels.SetCurrent(armed);
                 int players = Users().Count;
                 Func<int> swofty = CustomLevels.SwoftyPlayers;
