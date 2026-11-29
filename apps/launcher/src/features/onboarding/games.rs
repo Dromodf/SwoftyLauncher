@@ -98,9 +98,7 @@ pub(super) fn default_game(statuses: &[(GameId, Status)]) -> Option<GameId> {
 fn adds(game: GameId) -> &'static str {
     match game {
         GameId::F1_25 => tr("Addons, mods and tracks, profiles, the DB Editor and online time trials."),
-        GameId::Overcooked2 => {
-            tr("Addons that Swofty Core loads in the game, from the Library and the Addon Browser.")
-        }
+        GameId::Overcooked2 => tr("Addons, custom levels to play and share, and a level editor in the game."),
     }
 }
 

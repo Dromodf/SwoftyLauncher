@@ -114,6 +114,9 @@ pub struct Config {
     /// Set by "Don't ask again" on the prompt that offers addons and saves found in another folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_find_prompt: bool,
+    /// The folders that prompt offered when the player chose "Not now"; it doesn't offer them again on start.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub dismissed_found: BTreeSet<String>,
     #[serde(default)]
     pub data_version: u32,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]

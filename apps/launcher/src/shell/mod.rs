@@ -32,7 +32,7 @@ pub(crate) mod tabs;
 mod topbar;
 pub(crate) mod ui_mode;
 
-pub(crate) use launch_alerts::offline_terms;
+pub(crate) use launch_alerts::{f1_25_terms, usage_note};
 pub use page::{Page, PlayState};
 pub(crate) use play::Launching;
 pub(crate) use prompt::Prompt;

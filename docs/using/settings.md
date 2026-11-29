@@ -88,7 +88,7 @@ If the launcher or the computer stops during a move, the next start finishes it 
 When the launcher starts with none of your own addons, it looks in a fixed list of places, and a prompt appears when it finds a folder that has addons of yours and a config, profiles or saves: **We found your addons and saves in** the folder, with the number of addons, its size and when it was last used. Several finds are listed newest first.
 
 - **Use them** points Swofty at that folder and restarts the launcher. The empty folder it made is kept beside it as `Swofty.fresh-<date>`, and the launcher never deletes it. A folder inside the launcher's own folder is moved out to the usual place instead.
-- **Not now** closes the prompt until the next start.
+- **Not now** closes the prompt, and the launcher doesn't offer those folders again when it starts. A folder it hasn't offered before brings the prompt back.
 - **Don't ask again** turns the prompt off. **Find** under **Find my addons** still works.
 
 The places are the folders next to your Swofty folder called `Swofty.old`, `Swofty.old-2` and `Swofty.fresh-…`, the places your addons and saves were moved from (recorded in `swofty-data-history.json` beside the Swofty folder), the launcher's folder and the `Swofty` and `SwoftyData` folders in it, and on Windows the folders on each drive whose name starts with `Swofty`, in the drive's top folder and in `Games` and `Program Files`. It doesn't search inside other folders. Addons that ship with the launcher don't count.
