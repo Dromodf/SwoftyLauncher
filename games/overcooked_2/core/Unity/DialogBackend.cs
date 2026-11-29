@@ -50,12 +50,18 @@ namespace Swofty.Overcooked2.Core
         private static MethodInfo show;
         private static FieldInfo managerInstance;
         private static Type symbolsType;
+        private static MethodInfo anyOpen;
+        private static MethodInfo cancel;
+        private static FieldInfo isActive;
+        private static FieldInfo onConfirm;
+        private static FieldInfo onCancel;
+        private static readonly List<object> shown = new List<object>();
 
         private static bool Resolve()
         {
             if (managerType != null)
             {
-                return getDialog != null && initialize != null && show != null;
+                return getDialog != null && initialize != null && show != null && onConfirm != null && onCancel != null;
             }
             managerType = AccessTools.TypeByName("T17DialogBoxManager");
             dialogType = AccessTools.TypeByName("T17DialogBox");
@@ -65,10 +71,43 @@ namespace Swofty.Overcooked2.Core
             }
             managerInstance = AccessTools.Field(managerType, "Instance");
             getDialog = AccessTools.Method(managerType, "GetDialog", new[] { typeof(bool) });
+            anyOpen = AccessTools.Method(managerType, "HasAnyOpenDialogs");
             initialize = AccessTools.Method(dialogType, "Initialize");
             show = AccessTools.Method(dialogType, "Show");
+            cancel = AccessTools.Method(dialogType, "Cancel");
+            isActive = AccessTools.Field(dialogType, "IsActive");
+            onConfirm = AccessTools.Field(dialogType, "OnConfirm");
+            onCancel = AccessTools.Field(dialogType, "OnCancel");
             symbolsType = AccessTools.Inner(dialogType, "Symbols");
-            return getDialog != null && initialize != null && show != null;
+            return getDialog != null && initialize != null && show != null && onConfirm != null && onCancel != null;
+        }
+
+        internal static bool AnyOpen()
+        {
+            if (!Resolve() || anyOpen == null || managerInstance == null || managerInstance.GetValue(null) == null)
+            {
+                return false;
+            }
+            return (bool)anyOpen.Invoke(null, null);
+        }
+
+        internal static void CloseShown()
+        {
+            if (!Resolve() || cancel == null || isActive == null)
+            {
+                shown.Clear();
+                return;
+            }
+            foreach (object dialog in shown.ToArray())
+            {
+                UnityEngine.Object alive = dialog as UnityEngine.Object;
+                Delegate callback = alive == null ? null : onConfirm.GetValue(dialog) as Delegate;
+                if (callback != null && callback.Target is Shown && (bool)isActive.GetValue(dialog))
+                {
+                    cancel.Invoke(dialog, null);
+                }
+            }
+            shown.Clear();
         }
 
         internal static bool TryShow(string title, string body)
@@ -89,16 +128,33 @@ namespace Swofty.Overcooked2.Core
             string legend = Legend.Current();
             object unassigned = Enum.ToObject(symbolsType, 0);
             initialize.Invoke(dialog, new object[] { title, body, "Text.Button.Okay", string.Empty, string.Empty, unassigned, false, false, false });
-            if (legend != null)
-            {
-                FieldInfo onConfirm = AccessTools.Field(dialogType, "OnConfirm");
-                FieldInfo onCancel = AccessTools.Field(dialogType, "OnCancel");
-                Delegate restore = Delegate.CreateDelegate(onConfirm.FieldType, new Legend(legend), "Restore");
-                onConfirm.SetValue(dialog, restore);
-                onCancel.SetValue(dialog, restore);
-            }
+            Delegate done = Delegate.CreateDelegate(onConfirm.FieldType, new Shown(dialog, legend), "Done");
+            onConfirm.SetValue(dialog, done);
+            onCancel.SetValue(dialog, done);
             show.Invoke(dialog, null);
+            shown.Add(dialog);
             return true;
+        }
+
+        private sealed class Shown
+        {
+            private readonly object dialog;
+            private readonly string legend;
+
+            internal Shown(object dialog, string legend)
+            {
+                this.dialog = dialog;
+                this.legend = legend;
+            }
+
+            public void Done()
+            {
+                shown.Remove(dialog);
+                if (legend != null)
+                {
+                    new Legend(legend).Restore();
+                }
+            }
         }
     }
 
