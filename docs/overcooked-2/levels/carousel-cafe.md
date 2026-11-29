@@ -25,7 +25,7 @@ The first turn is at 0:15. Every player in an online game sees the same turn at 
 | Pink Sugar, Blue Sugar | from crates |
 | Floss Spinner | a mixer that spins sugar into floss, 8 s |
 | Pink Floss, Blue Floss | spun sugar, on a plate |
-| Rainbow Floss | spun pink and blue sugar together |
+| Rainbow Floss | spun pink and blue sugar together, on a plate |
 
 ## The addon
 
