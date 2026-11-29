@@ -109,6 +109,113 @@ namespace Swofty.Overcooked2.Tests
             Assert.Contains(reason, e.Message);
         }
 
+        private const string V2 = @"{
+  ""schema"": 2,
+  ""game"": ""overcooked_2"",
+  ""id"": ""7ac0e5da0001"",
+  ""name"": ""Taco Tuesday"",
+  ""version"": 1,
+  ""base"": { ""scene"": ""s_dlc_2_1"", ""title"": ""Taco"" },
+  ""time_limit"": 240,
+  ""core"": "">=0.3.0"",
+  ""addons"": [{ ""id"": ""swofty.taco-stand"", ""version"": ""1.0.0"", ""name"": ""Taco Stand"" }],
+  ""layout"": {
+    ""place"": [
+      { ""kind"": ""swofty.taco-stand/comal"", ""x"": 0, ""z"": 0, ""rot"": 0 },
+      { ""kind"": ""crate"", ""x"": 1, ""z"": 0, ""rot"": 0, ""item"": ""swofty.taco-stand/tortilla"" }
+    ],
+    ""custom_recipes"": [{
+      ""id"": ""taco"", ""name"": ""Taco"", ""container"": ""plate"",
+      ""parts"": [{ ""ingredient"": ""swofty.taco-stand/tortilla"", ""prep"": ""swofty.taco-stand/toasted"" }, { ""ingredient"": ""Lettuce"", ""prep"": ""chopped"" }],
+      ""score"": 40, ""time"": 60
+    }],
+    ""movement"": ""swofty.taco-stand/hot-sauce"",
+    ""recipes"": [{ ""recipe"": ""taco"", ""weight"": 2 }, { ""recipe"": ""swofty.taco-stand/burrito"", ""weight"": 1 }, { ""order"": ""Sushi_Fish"", ""weight"": 1 }]
+  }
+}";
+
+        [Fact]
+        public void ReadsAndWritesAVersionTwoLevel()
+        {
+            LevelFile l = CustomLevels.Parse(V2);
+
+            Assert.Equal(2, l.Schema);
+            Assert.Equal("Taco Stand", l.Addons[0].Name);
+            Assert.Equal("swofty.taco-stand/hot-sauce", l.Layout.Movement);
+            RecipeSpec taco = l.Layout.FindCustom("taco");
+            Assert.Equal(2, taco.Parts.Count);
+            Assert.Equal("swofty.taco-stand/toasted", taco.Parts[0].Prep);
+            Assert.Equal(40, taco.Score);
+            Assert.Equal("taco", l.Layout.Recipes[0].Key);
+            Assert.Null(l.Layout.Recipes[0].Order);
+            Assert.Equal("Sushi_Fish", l.Layout.Recipes[2].Key);
+            Assert.True(LevelKinds.IsContent(l.Layout.Place[0].Kind));
+            string once = CustomLevels.ToJson(l);
+            Assert.Equal(once, CustomLevels.ToJson(CustomLevels.Parse(once)));
+            Assert.Contains("\"custom_recipes\": [", once);
+            Assert.Contains("{\"recipe\": \"taco\", \"weight\": 2}", once);
+        }
+
+        [Fact]
+        public void AVersionOneLevelStillLoadsAndSavesAsVersionTwo()
+        {
+            LevelFile l = CustomLevels.Parse(Sample);
+            Assert.Equal(1, l.Schema);
+            Assert.DoesNotContain("\"addons\"", CustomLevels.ToJson(l));
+
+            l.PrepareSave();
+
+            Assert.Equal(2, l.Schema);
+            Assert.Equal(">=0.2.0", l.Core);
+            Assert.Contains("\"addons\": []", CustomLevels.ToJson(l));
+            LevelFile v2 = CustomLevels.Parse(V2);
+            v2.PrepareSave();
+            Assert.Equal(">=0.3.0", v2.Core);
+        }
+
+        [Theory]
+        [InlineData("{ \"id\": \"swofty.taco-stand\", \"version\": \"1.0.0\", \"name\": \"Taco Stand\" }", "", "doesn't list the addon swofty.taco-stand")]
+        [InlineData("\"version\": \"1.0.0\", \"name\"", "\"name\"", "needs a version")]
+        [InlineData("{ \"recipe\": \"taco\", \"weight\": 2 }", "{ \"recipe\": \"nacho\", \"weight\": 2 }", "doesn't define")]
+        [InlineData("{ \"recipe\": \"taco\", \"weight\": 2 }", "{ \"recipe\": \"taco\", \"order\": \"x\" }", "either an order or a recipe")]
+        [InlineData("\"id\": \"taco\"", "\"id\": \"a/b\"", "needs an id without a slash")]
+        [InlineData("\"name\": \"Taco\"", "\"name\": \"\"", "has no name")]
+        [InlineData("\"score\": 40, \"time\": 60", "\"score\": 40, \"time\": 2", "time from 10 to 600")]
+        [InlineData("\"movement\": \"swofty.taco-stand/hot-sauce\"", "\"movement\": \"fast\"", "addon's movement id")]
+        [InlineData("\"swofty.taco-stand/comal\"", "\"other.addon/comal\"", "doesn't list the addon other.addon")]
+        public void RefusesBadVersionTwoLevels(string from, string to, string reason)
+        {
+            string json = V2.Replace(from, to);
+            Assert.NotEqual(V2, json);
+
+            FormatException e = Assert.Throws<FormatException>(() => CustomLevels.Parse(json));
+
+            Assert.Contains(reason, e.Message);
+        }
+
+        [Fact]
+        public void ALevelNeedsItsAddonsAtACompatibleVersion()
+        {
+            LevelFile l = CustomLevels.Parse(V2);
+
+            Assert.Single(LevelAddons.Missing(l, new List<AddonInfo>()));
+            Assert.Empty(LevelAddons.Missing(l, new[] { Addon("swofty.taco-stand", "1.0.0", true) }));
+            Assert.Empty(LevelAddons.Missing(l, new[] { Addon("swofty.taco-stand", "1.4.2", true) }));
+            Assert.Equal("0.9.0", LevelAddons.Missing(l, new[] { Addon("swofty.taco-stand", "0.9.0", true) })[0].Loaded);
+            Assert.Single(LevelAddons.Missing(l, new[] { Addon("swofty.taco-stand", "2.0.0", true) }));
+            Assert.Single(LevelAddons.Missing(l, new[] { Addon("swofty.taco-stand", "1.0.0", false) }));
+            List<MissingAddon> missing = LevelAddons.Missing(l, new List<AddonInfo>());
+            string reason = LevelAddons.Reason(l, missing);
+            Assert.Contains("Taco Stand 1.0.0", reason);
+            Assert.Contains("Discover", reason);
+            Assert.Equal("{\"event\": \"need_addons\", \"for\": \"level\", \"level\": \"7ac0e5da0001\", \"addons\": [{\"id\": \"swofty.taco-stand\", \"version\": \"1.0.0\", \"name\": \"Taco Stand\"}]}", LevelAddons.NeedAddons("level", l.Id, missing));
+        }
+
+        private static AddonInfo Addon(string id, string version, bool loaded)
+        {
+            return (AddonInfo)Activator.CreateInstance(typeof(AddonInfo), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new object[] { id, id, version, loaded, loaded ? null : "failed" }, null);
+        }
+
         [Fact]
         public void RefusesSomethingThatIsNotALevel()
         {

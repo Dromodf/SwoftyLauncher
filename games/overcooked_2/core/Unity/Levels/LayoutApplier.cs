@@ -83,8 +83,30 @@ namespace Swofty.Overcooked2.Core
             return problems;
         }
 
+        private static GameObject PlaceContent(LevelPlacement p, KitchenScan scan, List<string> problems)
+        {
+            try
+            {
+                GameObject made = ContentSeam.Spawn(p.Kind, scan.PosOf(p.X, p.Z, scan.FloorY), Quaternion.Euler(0f, p.Rot, 0f));
+                if (made == null)
+                {
+                    problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": " + (ContentSeam.CanSpawn ? "its addon could not make it" : "this core can't place addon content yet"));
+                }
+                return made;
+            }
+            catch (Exception e)
+            {
+                problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": " + Events.Describe(e));
+                return null;
+            }
+        }
+
         private static GameObject Place(LevelPlacement p, KitchenScan scan, GameObject holder, GameObject station, List<string> problems, int n)
         {
+            if (LevelKinds.IsContent(p.Kind))
+            {
+                return PlaceContent(p, scan, problems);
+            }
             KitchenObject template = scan.TemplateFor(p);
             if (template == null)
             {

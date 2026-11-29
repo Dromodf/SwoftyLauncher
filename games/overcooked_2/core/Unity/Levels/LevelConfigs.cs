@@ -32,15 +32,48 @@ namespace Swofty.Overcooked2.Core
             Type entryType = R.Need("RecipeList+Entry");
             List<object> entries = new List<object>();
             List<UnityEngine.Object> orders = new List<UnityEngine.Object>();
+            object anyEntry = null;
+            foreach (object e in BaseKitchens.RecipeEntries(kitchen))
+            {
+                anyEntry = e;
+                break;
+            }
             foreach (LevelRecipe recipe in level.Layout.Recipes)
             {
                 object found = null;
-                foreach (object e in BaseKitchens.RecipeEntries(kitchen))
+                UnityEngine.Object custom = null;
+                int score = recipe.Score;
+                if (recipe.Recipe != null)
                 {
-                    if (BaseKitchens.OrderName(e) == recipe.Order)
+                    RecipeSpec spec = level.Layout.FindCustom(recipe.Recipe);
+                    try
                     {
-                        found = e;
-                        break;
+                        custom = spec != null ? ContentSeam.BuildOrder(spec) : ContentSeam.Order(recipe.Recipe);
+                    }
+                    catch (Exception e)
+                    {
+                        log.Warn("custom level " + level.Id + ": recipe " + recipe.Recipe + " could not be built: " + Events.Describe(e));
+                    }
+                    if (custom == null || anyEntry == null)
+                    {
+                        log.Warn("custom level " + level.Id + ": recipe " + recipe.Recipe + (ContentSeam.CanBuildOrders ? " could not be built" : " needs a core that builds custom recipes") + "; left out");
+                        continue;
+                    }
+                    found = anyEntry;
+                    if (score <= 0 && spec != null)
+                    {
+                        score = spec.Score;
+                    }
+                }
+                else
+                {
+                    foreach (object e in BaseKitchens.RecipeEntries(kitchen))
+                    {
+                        if (BaseKitchens.OrderName(e) == recipe.Order)
+                        {
+                            found = e;
+                            break;
+                        }
                     }
                 }
                 if (found == null)
@@ -50,10 +83,14 @@ namespace Swofty.Overcooked2.Core
                 }
                 object entry = Activator.CreateInstance(entryType);
                 R.Call(entry, "Copy", found);
-                R.Set(entry, "m_weight", recipe.Weight);
-                if (recipe.Score > 0)
+                if (custom != null)
                 {
-                    R.Set(entry, "m_scoreForMeal", recipe.Score);
+                    R.Set(entry, "m_order", custom);
+                }
+                R.Set(entry, "m_weight", recipe.Weight);
+                if (score > 0)
+                {
+                    R.Set(entry, "m_scoreForMeal", score);
                 }
                 entries.Add(entry);
                 orders.Add((UnityEngine.Object)R.Get(entry, "m_order"));

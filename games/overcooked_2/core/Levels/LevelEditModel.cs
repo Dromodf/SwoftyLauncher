@@ -99,6 +99,45 @@ namespace Swofty.Overcooked2.Core
         internal readonly Dictionary<string, List<string>> RecipeNeeds = new Dictionary<string, List<string>>();
         internal readonly Dictionary<string, string> Titles = new Dictionary<string, string>();
         internal readonly List<string> BaseRecipes = new List<string>();
+        internal readonly Dictionary<string, List<string>> PrepKinds = new Dictionary<string, List<string>>();
+        internal readonly HashSet<string> ContentIngredients = new HashSet<string>();
+        internal readonly HashSet<string> ContentRecipes = new HashSet<string>();
+        internal readonly List<string> Containers = new List<string> { RecipeSpec.DefaultContainer };
+
+        internal static readonly string[][] BuiltInPreps =
+        {
+            new[] { "chopped", "chopping_board" },
+            new[] { "boiled", "pot" },
+            new[] { "fried", "pan", "basket" },
+            new[] { "baked", "oven" },
+            new[] { "mixed", "bowl", "mixer" },
+            new[] { "grilled", "grill" },
+        };
+
+        internal KitchenFacts()
+        {
+            foreach (string[] p in BuiltInPreps)
+            {
+                List<string> kinds = new List<string>();
+                for (int i = 1; i < p.Length; i++)
+                {
+                    kinds.Add(p[i]);
+                }
+                PrepKinds[p[0]] = kinds;
+            }
+        }
+
+        internal List<string> Preps()
+        {
+            List<string> preps = new List<string> { string.Empty };
+            preps.AddRange(PrepKinds.Keys);
+            return preps;
+        }
+
+        internal string PrepTitle(string prep)
+        {
+            return string.IsNullOrEmpty(prep) ? "Raw" : Title(prep);
+        }
 
         internal string Title(string name)
         {
@@ -197,9 +236,23 @@ namespace Swofty.Overcooked2.Core
             {
                 sb.Append('p').Append(p.Kind).Append(p.Item).Append(p.X).Append(',').Append(p.Z).Append('@').Append(p.Rot).Append(';');
             }
+            sb.Append('m').Append(l.Layout.Movement).Append(';');
+            foreach (LevelAddon a in l.Addons)
+            {
+                sb.Append('a').Append(a.Id).Append('@').Append(a.Version).Append(';');
+            }
+            foreach (RecipeSpec spec in l.Layout.CustomRecipes)
+            {
+                sb.Append('s').Append(spec.Id).Append('|').Append(spec.Name).Append('|').Append(spec.Container).Append('|').Append(spec.Score).Append('|').Append(spec.Time);
+                foreach (RecipePart part in spec.Parts)
+                {
+                    sb.Append('|').Append(part.Ingredient).Append('~').Append(part.Prep);
+                }
+                sb.Append(';');
+            }
             foreach (LevelRecipe r in l.Layout.Recipes)
             {
-                sb.Append('o').Append(r.Order).Append('*').Append(r.Weight.ToString(CultureInfo.InvariantCulture)).Append('$').Append(r.Score).Append(';');
+                sb.Append('o').Append(r.Order).Append('^').Append(r.Recipe).Append('*').Append(r.Weight.ToString(CultureInfo.InvariantCulture)).Append('$').Append(r.Score).Append(';');
             }
             foreach (LevelCell c in l.Layout.Chefs)
             {
@@ -241,6 +294,7 @@ namespace Swofty.Overcooked2.Core
             {
                 LevelRecipe n = new LevelRecipe();
                 n.Order = r.Order;
+                n.Recipe = r.Recipe;
                 n.Weight = r.Weight;
                 n.Score = r.Score;
                 c.Layout.Recipes.Add(n);
@@ -249,6 +303,15 @@ namespace Swofty.Overcooked2.Core
             {
                 c.Layout.Chefs.Add(new LevelCell(cell.X, cell.Z));
             }
+            foreach (LevelAddon a in l.Addons)
+            {
+                c.Addons.Add(a.Clone());
+            }
+            foreach (RecipeSpec spec in l.Layout.CustomRecipes)
+            {
+                c.Layout.CustomRecipes.Add(spec.Clone());
+            }
+            c.Layout.Movement = l.Layout.Movement;
             return c;
         }
 
@@ -526,7 +589,7 @@ namespace Swofty.Overcooked2.Core
             {
                 return new Fit(FitKind.Blocked, "unknown kind " + p.Kind);
             }
-            if (Facts.Kinds.Count > 0 && !Facts.Kinds.Contains(p.Kind))
+            if (Facts.Kinds.Count > 0 && !Facts.Kinds.Contains(p.Kind) && !LevelKinds.IsContent(p.Kind))
             {
                 return new Fit(FitKind.Blocked, "this kitchen has no " + k.Label.ToLowerInvariant() + " to copy");
             }
@@ -657,7 +720,60 @@ namespace Swofty.Overcooked2.Core
                 Drop(p.X, p.Z, KindLayer.Item);
             }
             Level.Layout.Place.Add(p.Clone());
+            NeedAddon(p.Kind);
+            NeedAddon(p.Item);
             return true;
+        }
+
+        internal Func<string, LevelAddon> AddonFor;
+
+        internal void NeedAddon(string contentId)
+        {
+            string id = LevelFile.AddonOf(contentId);
+            if (id == null || Level.FindAddon(id) != null)
+            {
+                return;
+            }
+            Func<string, LevelAddon> resolve = AddonFor;
+            LevelAddon a = resolve == null ? null : resolve(id);
+            if (a != null)
+            {
+                Level.Addons.Add(a);
+            }
+        }
+
+        internal int AddonUses(string addon)
+        {
+            int n = 0;
+            foreach (LevelPlacement p in Level.Layout.Place)
+            {
+                if (LevelFile.AddonOf(p.Kind) == addon || LevelFile.AddonOf(p.Item) == addon)
+                {
+                    n++;
+                }
+            }
+            foreach (RecipeSpec spec in Level.Layout.CustomRecipes)
+            {
+                foreach (RecipePart part in spec.Parts)
+                {
+                    if (LevelFile.AddonOf(part.Ingredient) == addon || LevelFile.AddonOf(part.Prep) == addon)
+                    {
+                        n++;
+                    }
+                }
+            }
+            foreach (LevelRecipe r in Level.Layout.Recipes)
+            {
+                if (LevelFile.AddonOf(r.Recipe) == addon)
+                {
+                    n++;
+                }
+            }
+            if (LevelFile.AddonOf(Level.Layout.Movement) == addon)
+            {
+                n++;
+            }
+            return n;
         }
 
         internal bool Place(LevelPlacement p)
@@ -810,7 +926,7 @@ namespace Swofty.Overcooked2.Core
             {
                 foreach (LevelRecipe r in Level.Layout.Recipes)
                 {
-                    orders.Add(r.Order);
+                    orders.Add(r.Key);
                 }
             }
             else
@@ -843,9 +959,83 @@ namespace Swofty.Overcooked2.Core
             return have;
         }
 
+        internal bool HasIngredient(string ingredient)
+        {
+            foreach (Thing t in All())
+            {
+                if (t.Kind.Name == ingredient || (t.Kind.Name == "crate" && t.Item == ingredient))
+                {
+                    return true;
+                }
+            }
+            string node;
+            return Facts.ItemIngredient.TryGetValue(ingredient, out node) && Ingredients().Contains(node);
+        }
+
+        internal bool HasPrep(string prep)
+        {
+            if (string.IsNullOrEmpty(prep))
+            {
+                return true;
+            }
+            List<string> kinds;
+            if (!Facts.PrepKinds.TryGetValue(prep, out kinds))
+            {
+                return false;
+            }
+            foreach (Thing t in All())
+            {
+                if (kinds.Contains(t.Kind.Name))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal List<string> SpecMissing(RecipeSpec spec)
+        {
+            List<string> missing = new List<string>();
+            foreach (RecipePart part in spec.Parts)
+            {
+                if (!HasIngredient(part.Ingredient))
+                {
+                    string m = "no " + Facts.Title(part.Ingredient) + " crate";
+                    if (!missing.Contains(m))
+                    {
+                        missing.Add(m);
+                    }
+                }
+                if (!HasPrep(part.Prep))
+                {
+                    List<string> kinds;
+                    string where = Facts.PrepKinds.TryGetValue(part.Prep, out kinds) && kinds.Count > 0 ? Label(kinds[0], null, Facts).ToLowerInvariant() : "station";
+                    string m = "nothing makes it " + Facts.PrepTitle(part.Prep).ToLowerInvariant() + " (needs a " + where + ")";
+                    if (!missing.Contains(m))
+                    {
+                        missing.Add(m);
+                    }
+                }
+            }
+            return missing;
+        }
+
         internal List<string> Missing(string order)
         {
             List<string> missing = new List<string>();
+            RecipeSpec spec = Level.Layout.FindCustom(order);
+            if (spec != null)
+            {
+                return SpecMissing(spec);
+            }
+            if (LevelFile.AddonOf(order) != null)
+            {
+                if (!Facts.ContentRecipes.Contains(order))
+                {
+                    missing.Add("its addon isn't loaded");
+                }
+                return missing;
+            }
             List<string> needs;
             if (!Facts.RecipeNeeds.TryGetValue(order, out needs))
             {
@@ -891,7 +1081,12 @@ namespace Swofty.Overcooked2.Core
             foreach (string order in Recipes())
             {
                 List<string> missing = Missing(order);
-                if (missing.Count > 0)
+                if (missing.Count > 0 && (Level.Layout.FindCustom(order) != null || LevelFile.AddonOf(order) != null))
+                {
+                    RecipeSpec spec = Level.Layout.FindCustom(order);
+                    problems.Add(new LevelProblem(true, (spec != null ? spec.Name : Facts.Title(order)) + ": " + string.Join(", ", missing.ToArray()) + "."));
+                }
+                else if (missing.Count > 0)
                 {
                     List<string> names = new List<string>();
                     foreach (string m in missing)

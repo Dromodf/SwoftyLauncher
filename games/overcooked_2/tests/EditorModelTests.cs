@@ -238,6 +238,50 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
+        public void ACustomRecipeNeedsItsCratesAndStations()
+        {
+            LevelEditModel m = Kitchen();
+            RecipeSpec spec = new RecipeSpec();
+            spec.Id = "fish-soup";
+            spec.Name = "Fish Soup";
+            spec.Parts.Add(new RecipePart("Fish", "chopped"));
+            spec.Parts.Add(new RecipePart("Fish", "boiled"));
+            m.Change(() =>
+            {
+                m.Level.Layout.CustomRecipes.Add(spec);
+                LevelRecipe r = new LevelRecipe();
+                r.Recipe = "fish-soup";
+                m.Level.Layout.Recipes.Add(r);
+                return true;
+            });
+
+            Assert.Equal(new[] { "nothing makes it chopped (needs a chopping board)" }, m.Missing("fish-soup"));
+            Assert.Contains(m.Check(), p => p.Serious && p.Text.StartsWith("Fish Soup: nothing makes it chopped"));
+            m.Place(P("chopping_board", 1, 1));
+            Assert.Empty(m.Missing("fish-soup"));
+            Assert.True(m.Undo());
+            Assert.True(m.Undo());
+            Assert.Empty(m.Level.Layout.CustomRecipes);
+        }
+
+        [Fact]
+        public void PlacingAddonContentListsTheAddonOnce()
+        {
+            LevelEditModel m = Kitchen();
+            m.AddonFor = id => new LevelAddon { Id = id, Version = "1.0.0", Name = "Taco Stand" };
+
+            m.Place(P("swofty.taco-stand/comal", 1, 2));
+            m.Place(P("swofty.taco-stand/comal", 2, 2));
+
+            Assert.Single(m.Level.Addons);
+            Assert.Equal("swofty.taco-stand", m.Level.Addons[0].Id);
+            Assert.Equal(2, m.AddonUses("swofty.taco-stand"));
+            Assert.True(m.Undo());
+            Assert.True(m.Undo());
+            Assert.Empty(m.Level.Addons);
+        }
+
+        [Fact]
         public void TheKeybindTableIsTheDocsTable()
         {
             string dir = AppContext.BaseDirectory;

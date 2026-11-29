@@ -61,6 +61,7 @@ namespace Swofty.Overcooked2.Core
             Directory.CreateDirectory(dir);
             int previous = PreviousVersion(dir);
             level.Version = Math.Max(level.Version, previous) + 1;
+            level.PrepareSave();
             string json = LevelJson.Write(level);
             LevelJson.Parse(json);
             WriteAtomic(Path.Combine(dir, LevelJsonName), Encoding.UTF8.GetBytes(json));
