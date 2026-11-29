@@ -117,6 +117,7 @@ namespace CarouselCafe
             {
                 return;
             }
+            ctx.Log.Info("carousel: kitchen " + Describe.Survey());
             Dictionary<string, GameObject> at = new Dictionary<string, GameObject>();
             foreach (GameObject s in stations)
             {

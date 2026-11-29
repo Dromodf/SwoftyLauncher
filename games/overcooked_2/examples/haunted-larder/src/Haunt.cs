@@ -88,6 +88,7 @@ namespace HauntedLarder
             {
                 return;
             }
+            ctx.Log.Info("haunt: kitchen " + Describe.Survey());
             int skipped = 0;
             foreach (GameObject s in stations)
             {

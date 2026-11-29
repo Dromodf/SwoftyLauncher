@@ -478,8 +478,45 @@ namespace Swofty.Maps
             return tex;
         }
 
+        private static Material template;
+
+        private static Material Template()
+        {
+            if (template != null)
+            {
+                return template;
+            }
+            Type spawner = G.T("PickupItemSpawner");
+            if (spawner == null)
+            {
+                return null;
+            }
+            foreach (Object o in Object.FindObjectsOfType(spawner))
+            {
+                GameObject prefab = G.Get(o, "m_itemPrefab") as GameObject;
+                Renderer r = prefab == null ? null : prefab.GetComponentInChildren<Renderer>(true);
+                if (r != null && r.sharedMaterial != null && r.sharedMaterial.HasProperty("_MainTex"))
+                {
+                    template = r.sharedMaterial;
+                    return template;
+                }
+            }
+            return null;
+        }
+
         internal static Material Lit(Texture2D tex)
         {
+            Material from = Template();
+            if (from != null)
+            {
+                Material copy = new Material(from);
+                copy.mainTexture = tex;
+                if (copy.HasProperty("_Color"))
+                {
+                    copy.color = Color.white;
+                }
+                return copy;
+            }
             if (litShader == null)
             {
                 foreach (string n in new[] { "Standard", "Legacy Shaders/Diffuse", "Mobile/Diffuse", "Diffuse" })
@@ -527,7 +564,7 @@ namespace Swofty.Maps
 
         internal static string Shaders()
         {
-            return (litShader == null ? "none" : litShader.name) + " / " + (clearShader == null ? "none" : clearShader.name);
+            return (template != null ? template.shader.name + " from " + template.name : (litShader == null ? "none" : litShader.name)) + " / " + (clearShader == null ? "none" : clearShader.name);
         }
 
         internal static GameObject Prop(string name, Mesh mesh, Material mat, Transform parent)
@@ -612,6 +649,27 @@ namespace Swofty.Maps
 
     internal static class Describe
     {
+        internal static string Survey()
+        {
+            StringBuilder sb = new StringBuilder();
+            List<GameObject> all = Kitchen.Stations();
+            Vector3 size = Kitchen.CellSize;
+            sb.Append(all.Count).Append(" stations, cell ").Append(size.x.ToString("0.00")).Append('x').Append(size.z.ToString("0.00")).Append(':');
+            Type spawner = G.T("PickupItemSpawner");
+            foreach (GameObject go in all)
+            {
+                sb.Append(' ').Append(go.name);
+                Component sp = spawner == null ? null : go.GetComponent(spawner);
+                GameObject item = sp == null ? null : G.Get(sp, "m_itemPrefab") as GameObject;
+                if (item != null)
+                {
+                    sb.Append('[').Append(item.name).Append(']');
+                }
+                sb.Append('@').Append(Kitchen.Registered(go)).Append(Kitchen.Movable(go) ? string.Empty : "*");
+            }
+            return sb.ToString();
+        }
+
         internal static string Cells(IEnumerable<GameObject> list)
         {
             StringBuilder sb = new StringBuilder();
