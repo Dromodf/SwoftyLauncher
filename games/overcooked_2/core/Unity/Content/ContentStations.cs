@@ -87,13 +87,13 @@ namespace Swofty.Overcooked2.Core
             back.transform.SetParent(transform, false);
             back.transform.localPosition = new Vector3(0f, 1.6f, 0f);
             back.transform.localScale = new Vector3(0.9f, 0.12f, 0.04f);
-            back.GetComponent<Renderer>().material.color = new Color(0.12f, 0.1f, 0.1f);
+            back.GetComponent<Renderer>().sharedMaterial = ContentAssets.Material(null, null, "#1f1a1a");
             GameObject front = GameObject.CreatePrimitive(PrimitiveType.Cube);
             UnityEngine.Object.Destroy(front.GetComponent<Collider>());
             front.transform.SetParent(back.transform, false);
             front.transform.localPosition = new Vector3(-0.5f, 0f, -0.6f);
             front.transform.localScale = new Vector3(0f, 0.7f, 1f);
-            front.GetComponent<Renderer>().material.color = new Color(0.36f, 0.85f, 0.3f);
+            front.GetComponent<Renderer>().sharedMaterial = ContentAssets.Material(null, null, "#5cd94d");
             bar = back.transform;
             fill = front.transform;
             bar.gameObject.SetActive(false);
@@ -134,7 +134,7 @@ namespace Swofty.Overcooked2.Core
             }
             float f = Mathf.Clamp01(progress / Mathf.Max(0.1f, def.Time));
             bar.gameObject.SetActive(true);
-            Camera cam = Camera.main;
+            Camera cam = Kitchen.Active ? Kitchen.Camera : Camera.main;
             if (cam != null)
             {
                 bar.rotation = Quaternion.LookRotation(bar.position - cam.transform.position, Vector3.up);

@@ -117,7 +117,12 @@ namespace Swofty.Overcooked2.Core
 
         internal static Material Material(Material template, Texture2D tex, string tint)
         {
+            bool plain = template == null;
             Material m = new Material(template ?? DefaultTemplate ?? new Material(FallbackShader()));
+            if (plain && tex == null)
+            {
+                m.mainTexture = Texture2D.whiteTexture;
+            }
             m.name = "Swofty " + (tex != null ? tex.name : "tint");
             m.hideFlags = HideFlags.DontUnloadUnusedAsset;
             if (tex != null)
