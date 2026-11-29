@@ -301,6 +301,48 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
+        public void InstructionsSurviveUndoAndCountAsAnAddonUse()
+        {
+            LevelEditModel m = Kitchen();
+            m.AddonFor = id => new LevelAddon { Id = id, Version = "1.0.0", Name = "Dungeon" };
+
+            m.Change(() => { m.Level.Instructions = LevelInstructions.OfSet("swofty.dungeon/how-to-cook"); m.NeedAddon("swofty.dungeon/how-to-cook"); return true; });
+            m.Change("name", () => { m.Level.Name = "Dungeon"; return true; });
+
+            Assert.Equal(1, m.AddonUses("swofty.dungeon"));
+            Assert.True(m.Undo());
+            Assert.Equal("swofty.dungeon/how-to-cook", m.Level.Instructions.Set);
+            Assert.True(m.Undo());
+            Assert.Null(m.Level.Instructions);
+            Assert.Empty(m.Level.Addons);
+            Assert.True(m.Redo());
+            Assert.Equal("swofty.dungeon/how-to-cook", m.Level.Instructions.Set);
+        }
+
+        [Fact]
+        public void TypingAnInstructionsPageIsOneUndoStepAndAnEmptyPageIsAProblem()
+        {
+            LevelEditModel m = Kitchen();
+            m.Change(() =>
+            {
+                m.Level.Instructions = new LevelInstructions();
+                m.Level.Instructions.Pages.Add(new InstructionsPage(string.Empty, null, null));
+                return true;
+            });
+
+            Assert.Contains("! Instructions page 1 has no text: write some or take the page out.", m.Check().Select(p => p.ToString()));
+            foreach (string text in new[] { "W", "Wa", "Wash" })
+            {
+                m.Change("instr-page-0", () => { m.Level.Instructions.Pages[0] = new InstructionsPage(text, null, null); return true; });
+            }
+
+            Assert.Equal(2, m.UndoCount);
+            Assert.DoesNotContain(m.Check(), p => p.Text.StartsWith("Instructions"));
+            m.Undo();
+            Assert.Equal(string.Empty, m.Level.Instructions.Pages[0].Text);
+        }
+
+        [Fact]
         public void TheKeybindTableIsTheDocsTable()
         {
             string dir = AppContext.BaseDirectory;

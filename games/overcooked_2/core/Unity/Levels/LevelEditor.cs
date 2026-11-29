@@ -323,6 +323,7 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             model = new LevelEditModel(l, things, Facts());
+            ownInstructions = null;
             model.AddonFor = AddonFor;
             model.Changed += OnModelChanged;
             if (LevelRunner.TestDirty)
