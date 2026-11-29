@@ -92,6 +92,7 @@ fn no_core() -> Result<CoreDir> {
 }
 
 #[test]
+#[cfg(unix)]
 fn the_wrapper_quotes_the_cli_for_sh_and_names_the_data_folder_only_when_it_isn_t_the_default() {
     assert_eq!(
         wrapper().text(),
