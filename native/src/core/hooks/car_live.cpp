@@ -85,7 +85,9 @@ struct Row {
 
 constexpr Row ROWS[] = {
     {"site_Car_EngineDriveTorque", true},
+    {"site_Car_FuelFlowStore", true},
     {"Car_Upgrades_ApplyToVehicle", true},
+    {"Car_Setup_ApplyTuning", false},
     {"site_Car_SetupTuningApplied", true},
     {"site_Ai_TableGripInput", true},
     {"CarF1Aero.lift_scale", true},
