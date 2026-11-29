@@ -287,8 +287,9 @@ namespace Swofty.Overcooked2.Core
             float step = Mathf.Abs(dir.x) > Mathf.Abs(dir.z) ? size.x : size.z;
             Cell plus = CellOf(centre + dir * step);
             Cell minus = CellOf(centre - dir * step);
-            bool plusFree = Walkable(plus);
-            bool minusFree = Walkable(minus);
+            bool sides = false;
+            bool plusFree = false;
+            bool minusFree = false;
             bool clear = true;
             foreach (Component c in ContentMovement.Chefs())
             {
@@ -297,15 +298,27 @@ namespace Swofty.Overcooked2.Core
                 {
                     continue;
                 }
+                if (!sides)
+                {
+                    sides = true;
+                    plusFree = Walkable(plus);
+                    minusFree = Walkable(minus);
+                }
                 clear = false;
                 Vector3 off = chef.transform.position - centre;
                 int side = Kitchen.PushSide(off.x * dir.x + off.z * dir.z, plusFree, minusFree);
                 Shove(chef, dir * side * speed, 0.2f);
             }
-            if (IsHost)
+            if (IsHost && SweepDue(cell))
             {
                 foreach (GameObject item in LooseItemsIn(cell))
                 {
+                    if (!sides)
+                    {
+                        sides = true;
+                        plusFree = Walkable(plus);
+                        minusFree = Walkable(minus);
+                    }
                     Vector3 off = item.transform.position - centre;
                     int side = Kitchen.PushSide(off.x * dir.x + off.z * dir.z, plusFree, minusFree);
                     Cell? to = side > 0 && plusFree ? plus : (side < 0 && minusFree ? minus : Kitchen.Nearest(cell, Walkable, 6));
@@ -316,6 +329,21 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             return clear;
+        }
+
+        private const float SweepEvery = 0.2f;
+        private readonly Dictionary<Cell, float> swept = new Dictionary<Cell, float>();
+
+        private bool SweepDue(Cell cell)
+        {
+            float now = Time.realtimeSinceStartup;
+            float last;
+            if (swept.TryGetValue(cell, out last) && now >= last && now - last < SweepEvery)
+            {
+                return false;
+            }
+            swept[cell] = now;
+            return true;
         }
 
         private void Drop(GameObject item, Cell cell)
