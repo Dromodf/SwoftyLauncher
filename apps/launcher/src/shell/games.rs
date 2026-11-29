@@ -125,10 +125,7 @@ impl Side {
 
     /// The copy Play uses: the one the player picked while it is there, else the first one found.
     pub(crate) fn copy(&self) -> Option<&Found> {
-        self.picked
-            .as_ref()
-            .and_then(|p| self.copies.iter().find(|c| &c.dir == p))
-            .or_else(|| self.copies.first())
+        games::detect::play_copy(&self.copies, self.picked.as_deref())
     }
 
     pub(crate) fn on(&self) -> usize {
