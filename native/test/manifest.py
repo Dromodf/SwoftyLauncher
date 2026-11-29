@@ -73,6 +73,7 @@ UNITS = [
     Unit('ai_marker_cap', 'AI marker cap guard unit test'),
     Unit('collision_pool', 'Collision tile pool unit test'),
     Unit('audio_queue', 'Audio job queue fix unit test'),
+    Unit('badge_keys', 'Badge key map unit test'),
     Unit('direct_start', 'Direct start unit test'),
     Unit('direct_start_tt', 'Direct start Time Trial unit test'),
     Unit('characters_logic', 'Character override rules unit test'),

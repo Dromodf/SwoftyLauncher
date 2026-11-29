@@ -375,6 +375,20 @@ The table holds the 24 stock circuits' official turn numbers, picked by the game
 
 The table is Project Halo's, by nyannoying ("Uses work from Project Halo by nyannoying", <https://github.com/nyannoying1337/f1-25-project-halo>); see `THIRD_PARTY.md` in the launcher repository.
 
+## Image key map (`hud.badge_keys`)
+
+A core service, published by the core under the name `hud.badge_keys` (version 1), lets an add-on that redirects what the game's own UI shows also tell the Live image service. `set(family, from, to, count)` replaces the add-on's own map for one image family: each `from` is the key the reader asks for (`haas_26` in `#overrides.osd.timing_tower.team_badges_hud.haas_26`), and `to` is the key in the same family whose image the service returns. The family is the catalogue path without `overrides.`, for example `osd.timing_tower.team_badges_hud`, and it takes the tyre families too. `image` decodes the slice of `to`; when the catalogue has no `to`, it decodes `from`, and a key nobody maps is unchanged. `team_badge_texture` and `tyre_icon_texture` keep answering the stock reference.
+
+```cpp
+#include <swofty/badge_keys.hpp>
+
+swofty::services::when<swofty::badge_keys::Service>([](const swofty::badge_keys::Service &service) {
+    swofty::badge_keys::set(service, "osd.timing_tower.team_badges_hud", {{"haas_26", "sw10_caterham"}});
+});
+```
+
+An add-on publishes again whenever its map changes, such as at a season rollover; the new map replaces its old one, an empty map removes it, and the image revision changes so readers upload the image again. When several add-ons map the same key, the last `set` wins for that key; keys only one add-on maps are kept. The core reads one snapshot of the maps per request, so a publish never shows a half-replaced map.
+
 ## Tyre images
 
 `live::tyre_icon_texture(vehicle)` (Live table version 5) returns the fitted visual
