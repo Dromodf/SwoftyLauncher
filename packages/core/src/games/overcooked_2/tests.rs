@@ -466,16 +466,8 @@ fn the_linux_launch_preloads_doorstop_with_the_contract_environment() {
     );
     let env: std::collections::BTreeMap<&str, &str> =
         plan.env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-    let preload = core
-        .0
-        .join("doorstop/linux_x64/libdoorstop.so")
-        .display()
-        .to_string();
-    let target = core
-        .0
-        .join("core/Swofty.Overcooked2.Core.dll")
-        .display()
-        .to_string();
+    let preload = core.doorstop_linux().display().to_string();
+    let target = core.target_assembly().display().to_string();
     let session_text = session.display().to_string();
     assert_eq!(
         env,
@@ -518,11 +510,7 @@ fn without_the_system_elf_loader_the_game_runs_through_steam_run_with_doorstop_i
         plan.program,
         PathBuf::from("/run/current-system/sw/bin/steam-run")
     );
-    let preload = core
-        .0
-        .join("doorstop/linux_x64/libdoorstop.so")
-        .display()
-        .to_string();
+    let preload = core.doorstop_linux().display().to_string();
     assert_eq!(plan.args[0], "env");
     assert_eq!(plan.args[1], format!("LD_PRELOAD={preload}"));
     assert_eq!(
@@ -553,7 +541,7 @@ fn the_windows_launch_places_only_winhttp_and_turns_doorstop_on_from_its_command
         plan.args,
         [
             "-logFile".to_owned(),
-            t.0.join("s/player.log").display().to_string(),
+            t.0.join("s").join("player.log").display().to_string(),
             "--doorstop-enabled".to_owned(),
             "true".to_owned(),
             "--doorstop-target-assembly".to_owned(),
@@ -1286,4 +1274,46 @@ fn a_windows_build_under_proton_is_found_running_by_the_wine_path_of_its_session
     game.kill().ok();
     game.wait().ok();
     assert_eq!(found, [session]);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_windows_game_is_found_running_by_the_pid_its_session_recorded_and_swept_once_it_closes() {
+    let t = Tree::new("running-windows");
+    let core = t.core();
+    let data = t.0.join("data");
+    let store = Store::new(&data);
+    let game = std::path::absolute(t.0.join("game")).unwrap();
+    std::fs::create_dir_all(&game).unwrap();
+    let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap();
+    std::fs::copy(
+        system.join("System32").join("ping.exe"),
+        game.join("Overcooked2.exe"),
+    )
+    .unwrap();
+    let session = std::path::absolute(store.sessions_dir().join("20261129-180000")).unwrap();
+    std::fs::create_dir_all(&session).unwrap();
+    let host = Host {
+        os: Os::Windows,
+        ..linux()
+    };
+    let plan = launch::plan(&game, &core, &session.join("session.json"), &host).unwrap();
+    let mut record = placed::Record::of(&plan).unwrap();
+    plan.place().unwrap();
+    let mut pinger = std::process::Command::new(game.join("Overcooked2.exe"))
+        .args(["-n", "30", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    record.pid = Some(pinger.id());
+    record.write(&session).unwrap();
+    assert!(placed::pid_runs(&record));
+    assert_eq!(running_sessions(&store), std::slice::from_ref(&session));
+    assert!(placed::sweep_here(&store).cleared.is_empty());
+    assert!(game.join("winhttp.dll").exists());
+    pinger.kill().ok();
+    pinger.wait().ok();
+    assert!(running_sessions(&store).is_empty());
+    assert_eq!(placed::sweep_here(&store).cleared, [session]);
+    assert!(!game.join("winhttp.dll").exists());
 }
