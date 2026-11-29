@@ -273,7 +273,6 @@ namespace Swofty.Overcooked2.Core
             kitchen = BaseKitchens.Find(l.Base.Scene);
             content = ContentSeam.All();
             LevelKinds.ResetContent();
-            LevelKinds.Content = ContentSeam.Kind;
             try
             {
                 scan = KitchenScan.Run();
@@ -289,6 +288,7 @@ namespace Swofty.Overcooked2.Core
             {
                 things.Add(new BaseThing(o.Kind.Name, o.Item, o.X, o.Z, Yaw(o.Go.transform)));
             }
+            BuiltIns.Add(BuiltIns.Ingredients, scan.Ingredients.Keys);
             model = new LevelEditModel(l, things, Facts());
             model.AddonFor = AddonFor;
             model.Changed += OnModelChanged;
@@ -630,8 +630,17 @@ namespace Swofty.Overcooked2.Core
                     palette.Add(c);
                 }
                 Slot s = new Slot();
-                s.Kind = e.Id;
-                s.Label = e.Name;
+                if (e.Kind == ContentKind.Ingredient)
+                {
+                    s.Kind = "crate";
+                    s.Item = e.Id;
+                    s.Label = e.Name + " crate";
+                }
+                else
+                {
+                    s.Kind = e.Id;
+                    s.Label = e.Name;
+                }
                 if (e.Icon != null)
                 {
                     s.Icon = new EditorIcon();

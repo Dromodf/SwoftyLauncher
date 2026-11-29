@@ -83,29 +83,11 @@ namespace Swofty.Overcooked2.Core
             return problems;
         }
 
-        private static GameObject PlaceContent(LevelPlacement p, KitchenScan scan, List<string> problems)
-        {
-            try
-            {
-                GameObject made = ContentSeam.Spawn(p.Kind, scan.PosOf(p.X, p.Z, scan.FloorY), Quaternion.Euler(0f, p.Rot, 0f));
-                if (made == null)
-                {
-                    problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": " + (ContentSeam.CanSpawn ? "its addon could not make it" : "this core can't place addon content yet"));
-                }
-                return made;
-            }
-            catch (Exception e)
-            {
-                problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": " + Events.Describe(e));
-                return null;
-            }
-        }
-
         private static GameObject Place(LevelPlacement p, KitchenScan scan, GameObject holder, GameObject station, List<string> problems, int n)
         {
             if (LevelKinds.IsContent(p.Kind))
             {
-                return PlaceContent(p, scan, problems);
+                return ContentPlacer.Place(p, scan, holder, station, problems, n);
             }
             KitchenObject template = scan.TemplateFor(p);
             if (template == null)
@@ -113,8 +95,8 @@ namespace Swofty.Overcooked2.Core
                 problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Kind);
                 return null;
             }
-            GameObject ingredient = null;
-            if (p.Kind == "crate" && !scan.Ingredients.TryGetValue(p.Item, out ingredient))
+            GameObject ingredient = p.Kind == "crate" && p.Item != null && p.Item.IndexOf('/') >= 0 ? ContentKitchen.IngredientPrefab(p.Item) : null;
+            if (p.Kind == "crate" && ingredient == null && !scan.Ingredients.TryGetValue(p.Item, out ingredient))
             {
                 problems.Add("crate at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Item);
                 return null;

@@ -970,10 +970,6 @@ namespace Swofty.Overcooked2.Core
                 {
                     stock.Ingredients.Add(t.Item);
                 }
-                else if (Facts.ContentIngredients.Contains(t.Kind.Name))
-                {
-                    stock.Ingredients.Add(t.Kind.Name);
-                }
                 foreach (KeyValuePair<string, List<string>> prep in Facts.PrepKinds)
                 {
                     if (prep.Value.Contains(t.Kind.Name))

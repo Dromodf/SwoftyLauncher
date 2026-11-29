@@ -50,8 +50,6 @@ namespace Swofty.Overcooked2.Core
             new LevelKind("extinguisher", KindLayer.Item, "Fire extinguisher", false),
         };
 
-        public static Func<string, LevelKind> Content;
-
         private static readonly Dictionary<string, LevelKind> contentKinds = new Dictionary<string, LevelKind>();
 
         public static LevelKind Find(string name)
@@ -72,14 +70,13 @@ namespace Swofty.Overcooked2.Core
             {
                 return found;
             }
-            Func<string, LevelKind> resolve = Content;
-            found = resolve == null ? null : resolve(name);
-            if (found == null)
+            found = FindContent(name);
+            if (found != null)
             {
-                found = new LevelKind(name, KindLayer.Station, KitchenFacts.Pretty(name.Substring(name.IndexOf('/') + 1)), false);
+                contentKinds[name] = found;
+                return found;
             }
-            contentKinds[name] = found;
-            return found;
+            return new LevelKind(name, KindLayer.Station, KitchenFacts.Pretty(name.Substring(name.IndexOf('/') + 1)), false);
         }
 
         public static bool IsContent(string name)
@@ -90,6 +87,16 @@ namespace Swofty.Overcooked2.Core
         internal static void ResetContent()
         {
             contentKinds.Clear();
+        }
+
+        private static LevelKind FindContent(string name)
+        {
+            Swofty.Overcooked2.Content.ContentItem item = name == null || name.IndexOf('/') < 0 ? null : Swofty.Overcooked2.Content.Content.Find(name);
+            if (item == null || !item.Placeable || item.Kind == Swofty.Overcooked2.Content.ContentKind.Ingredient)
+            {
+                return null;
+            }
+            return new LevelKind(name, item.Kind == Swofty.Overcooked2.Content.ContentKind.Pickup ? KindLayer.Item : KindLayer.Station, item.Name, false);
         }
     }
 

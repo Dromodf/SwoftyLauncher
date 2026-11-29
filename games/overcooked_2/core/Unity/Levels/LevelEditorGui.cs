@@ -1667,7 +1667,8 @@ namespace Swofty.Overcooked2.Core
             }
             foreach (LevelPlacement placed in model.Level.Layout.Place)
             {
-                if (!LevelKinds.IsContent(placed.Kind))
+                bool kind = LevelKinds.IsContent(placed.Kind);
+                if (!kind && LevelFile.AddonOf(placed.Item) == null)
                 {
                     continue;
                 }
@@ -1676,7 +1677,7 @@ namespace Swofty.Overcooked2.Core
                 {
                     continue;
                 }
-                EditorIcon icon = IconFor(placed.Kind, null);
+                EditorIcon icon = kind ? IconFor(placed.Kind, null) : FoodIcon(placed.Item);
                 Rect tag = new Rect(p.x / scale - 17f, (Screen.height - p.y) / scale - 17f, 34f, 34f);
                 GUI.Label(tag, GUIContent.none, skin.Tag);
                 if (icon != null)

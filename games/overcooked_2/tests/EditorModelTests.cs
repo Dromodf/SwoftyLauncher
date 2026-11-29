@@ -242,11 +242,12 @@ namespace Swofty.Overcooked2.Tests
         public void ACustomRecipeNeedsItsCratesAndStations()
         {
             LevelEditModel m = Kitchen();
+            m.Place(P("crate", 1, 2, 0, "Rice"));
             RecipeSpec spec = new RecipeSpec();
             spec.Id = "fish-soup";
             spec.Name = "Fish Soup";
-            spec.Parts.Add(new RecipePart("Fish", "chopped"));
-            spec.Parts.Add(new RecipePart("Fish", "boiled"));
+            spec.Parts.Add(new RecipePart("Rice", "chopped"));
+            spec.Parts.Add(new RecipePart("Rice", "boiled"));
             m.Change(() =>
             {
                 m.Level.Layout.CustomRecipes.Add(spec);

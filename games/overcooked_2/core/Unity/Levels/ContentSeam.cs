@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using HarmonyLib;
 using Swofty.Overcooked2.Content;
 using UnityEngine;
 
@@ -59,8 +57,6 @@ namespace Swofty.Overcooked2.Core
 
     internal static class ContentSeam
     {
-        private const string RuntimeType = "Swofty.Overcooked2.Core.ContentRuntime";
-
         internal static List<ContentEntry> All()
         {
             List<ContentEntry> list = new List<ContentEntry>();
@@ -76,56 +72,6 @@ namespace Swofty.Overcooked2.Core
                 CoreHost.Instance.Log.Warn("level editor: cannot read addon content: " + Events.Describe(e));
             }
             return list;
-        }
-
-        internal static LevelKind Kind(string id)
-        {
-            ContentItem item = Content.Find(id);
-            if (item == null)
-            {
-                return null;
-            }
-            KindLayer layer = item.Kind == ContentKind.Pickup ? KindLayer.Item : KindLayer.Station;
-            return new LevelKind(id, layer, Entry(item).Name, false);
-        }
-
-        internal static GameObject Spawn(string id, Vector3 position, Quaternion rotation)
-        {
-            MethodInfo m = RuntimeMethod("Spawn", typeof(string), typeof(Vector3), typeof(Quaternion));
-            if (m == null)
-            {
-                return null;
-            }
-            return m.Invoke(null, new object[] { id, position, rotation }) as GameObject;
-        }
-
-        internal static UnityEngine.Object BuildOrder(RecipeSpec spec)
-        {
-            MethodInfo m = RuntimeMethod("BuildOrder", typeof(RecipeSpec));
-            return m == null ? null : m.Invoke(null, new object[] { spec }) as UnityEngine.Object;
-        }
-
-        internal static UnityEngine.Object Order(string recipeId)
-        {
-            ContentItem item = Content.Find(recipeId);
-            RecipeSpec spec = item == null ? null : item.Definition as RecipeSpec;
-            return spec == null ? null : BuildOrder(spec);
-        }
-
-        internal static bool CanSpawn
-        {
-            get { return RuntimeMethod("Spawn", typeof(string), typeof(Vector3), typeof(Quaternion)) != null; }
-        }
-
-        internal static bool CanBuildOrders
-        {
-            get { return RuntimeMethod("BuildOrder", typeof(RecipeSpec)) != null; }
-        }
-
-        private static MethodInfo RuntimeMethod(string name, params Type[] args)
-        {
-            Type t = typeof(LevelRunner).Assembly.GetType(RuntimeType);
-            return t == null ? null : AccessTools.Method(t, name, args);
         }
 
         private static ContentEntry Entry(ContentItem item)

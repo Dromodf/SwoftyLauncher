@@ -33,48 +33,37 @@ namespace Swofty.Overcooked2.Core
             Type entryType = R.Need("RecipeList+Entry");
             List<object> entries = new List<object>();
             List<UnityEngine.Object> orders = new List<UnityEngine.Object>();
-            object anyEntry = null;
-            foreach (object e in BaseKitchens.RecipeEntries(kitchen))
-            {
-                anyEntry = e;
-                break;
-            }
+            List<UnityEngine.Object> kitchenNodes = KitchenNodes(config);
             foreach (LevelRecipe recipe in level.Layout.Recipes)
             {
-                object found = null;
-                UnityEngine.Object custom = null;
-                int score = recipe.Score;
                 if (recipe.Recipe != null)
                 {
-                    RecipeSpec spec = level.Layout.FindCustom(recipe.Recipe);
+                    object made = null;
                     try
                     {
-                        custom = spec != null ? ContentSeam.BuildOrder(spec) : ContentSeam.Order(recipe.Recipe);
+                        RecipeSpec spec = level.Layout.FindCustom(recipe.Recipe);
+                        made = spec != null
+                            ? ContentRecipes.FromLevelSpec(spec, level.Layout.CustomRecipes.IndexOf(spec), recipe.Weight, recipe.Score, kitchenNodes, log, level.Id)
+                            : ContentRecipes.Entry(recipe.Recipe, recipe.Weight, recipe.Score, kitchenNodes, log, level.Id);
                     }
                     catch (Exception e)
                     {
-                        log.Warn("custom level " + level.Id + ": recipe " + recipe.Recipe + " could not be built: " + Events.Describe(e));
+                        log.Warn("custom level " + level.Id + ": recipe " + recipe.Recipe + " could not be built: " + Events.Describe(e) + "; left out");
                     }
-                    if (custom == null || anyEntry == null)
+                    if (made != null)
                     {
-                        log.Warn("custom level " + level.Id + ": recipe " + recipe.Recipe + (ContentSeam.CanBuildOrders ? " could not be built" : " needs a core that builds custom recipes") + "; left out");
-                        continue;
+                        entries.Add(made);
+                        orders.Add((UnityEngine.Object)R.Get(made, "m_order"));
                     }
-                    found = anyEntry;
-                    if (score <= 0 && spec != null)
-                    {
-                        score = spec.Score;
-                    }
+                    continue;
                 }
-                else
+                object found = null;
+                foreach (object e in BaseKitchens.RecipeEntries(kitchen))
                 {
-                    foreach (object e in BaseKitchens.RecipeEntries(kitchen))
+                    if (BaseKitchens.OrderName(e) == recipe.Order)
                     {
-                        if (BaseKitchens.OrderName(e) == recipe.Order)
-                        {
-                            found = e;
-                            break;
-                        }
+                        found = e;
+                        break;
                     }
                 }
                 if (found == null)
@@ -84,14 +73,10 @@ namespace Swofty.Overcooked2.Core
                 }
                 object entry = Activator.CreateInstance(entryType);
                 R.Call(entry, "Copy", found);
-                if (custom != null)
-                {
-                    R.Set(entry, "m_order", custom);
-                }
                 R.Set(entry, "m_weight", recipe.Weight);
-                if (score > 0)
+                if (recipe.Score > 0)
                 {
-                    R.Set(entry, "m_scoreForMeal", score);
+                    R.Set(entry, "m_scoreForMeal", recipe.Score);
                 }
                 entries.Add(entry);
                 orders.Add((UnityEngine.Object)R.Get(entry, "m_order"));
@@ -133,6 +118,13 @@ namespace Swofty.Overcooked2.Core
                     extra.Add(o);
                 }
             }
+            foreach (UnityEngine.Object o in ContentKitchen.MatchingNodes())
+            {
+                if (!known.Contains(o) && !extra.Contains(o))
+                {
+                    extra.Add(o);
+                }
+            }
             if (extra.Count == 0 || field == null)
             {
                 return;
@@ -154,6 +146,18 @@ namespace Swofty.Overcooked2.Core
             R.Set(fresh, "m_includeLists", matching == null ? Array.CreateInstance(R.Need("RecipeMatchList"), 0) : R.Get(matching, "m_includeLists"));
             R.Set(fresh, "m_cookingSteps", matching == null ? Array.CreateInstance(R.Need("CookingStepData"), 0) : R.Get(matching, "m_cookingSteps"));
             field.SetValue(config, fresh);
+        }
+
+        private static List<UnityEngine.Object> KitchenNodes(ScriptableObject config)
+        {
+            FieldInfo field = AccessTools.Field(config.GetType(), "m_recipeMatchingList");
+            ScriptableObject matching = field == null ? null : field.GetValue(config) as ScriptableObject;
+            List<UnityEngine.Object> nodes = new List<UnityEngine.Object>();
+            if (matching != null)
+            {
+                Collect(matching, nodes, new HashSet<UnityEngine.Object>());
+            }
+            return nodes;
         }
 
         private static void Collect(object list, List<UnityEngine.Object> into, HashSet<UnityEngine.Object> seen)
