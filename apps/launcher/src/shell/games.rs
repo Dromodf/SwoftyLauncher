@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 use swofty_core::game::{GameId, StoreId};
+use swofty_core::games::overcooked_2::inbox::{self, Command};
 use swofty_core::games::{self, Addons, Found, GameDef, Listing, Started};
 use swofty_core::session::Config;
 use swofty_i18n::{tr, trf};
@@ -35,6 +36,17 @@ pub(crate) struct Run {
 pub(crate) struct Ended {
     pub(crate) session: PathBuf,
     pub(crate) failed: Vec<(String, String)>,
+}
+
+/// What a side game is started for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Opening {
+    /// The main menu, as Play starts it.
+    Game,
+    /// The custom level in the folder, from the main menu.
+    Level(PathBuf),
+    /// The level editor, on the level in the folder or on a new one.
+    Editor(Option<PathBuf>),
 }
 
 /// Where Play stands for a [`Side`].
@@ -171,18 +183,24 @@ pub(crate) struct Games {
 }
 
 /// The tabs a game has: F1 25 has every one; a game with its own addon store has Home, Library, Discover and
-/// Donate.
+/// Donate, and Levels after Discover when it has custom levels.
 pub(crate) fn tabs_of(game: GameId) -> &'static [Tab] {
-    match games::def(game).addons {
+    let def = games::def(game);
+    match def.addons {
         None => &Tab::ALL,
+        Some(_) if def.caps().levels => &[Tab::Home, Tab::Library, Tab::Discover, Tab::Levels, Tab::Store],
         Some(_) => &[Tab::Home, Tab::Library, Tab::Discover, Tab::Store],
     }
 }
 
-/// Whether a game has `page`: F1 25 has every page; a game with its own addon store has the news, its addons,
-/// its Addon Browser and the launcher's own pages.
+/// Whether a game has `page`: F1 25 has every page but Levels; a game with its own addon store has the news, its
+/// addons, its Addon Browser, its levels when it has custom levels, and the launcher's own pages.
 pub(crate) fn has_page(game: GameId, page: Page) -> bool {
-    match games::def(game).addons {
+    let def = games::def(game);
+    if page == Page::Levels {
+        return def.caps().levels;
+    }
+    match def.addons {
         None => true,
         Some(_) => matches!(
             page,
@@ -381,6 +399,9 @@ impl Shell {
                             cx.notify();
                         }
                     }
+                    if this.games.side().is_some_and(|s| s.def.caps().levels) {
+                        this.take_level_events(cx);
+                    }
                     if since.elapsed() >= REDISCOVER && this.games.side().is_some() {
                         since = Instant::now();
                         this.rediscover_games(cx);
@@ -395,6 +416,11 @@ impl Shell {
 
     /// Play for the side game: writes the session and starts the game with its core, off the UI thread.
     pub(crate) fn play_side(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.start_side(Opening::Game, window, cx);
+    }
+
+    /// Starts the side game for `opening`: its main menu, a custom level, or its level editor.
+    pub(crate) fn start_side(&mut self, opening: Opening, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.store.root.clone();
         let Some(side) = self.games.side_mut() else {
             return;
@@ -409,11 +435,27 @@ impl Shell {
         side.notice = None;
         let game = side.game();
         let name = side.def.info.name;
-        crate::app::app_log::note(&format!("play: starting {name} in {}", copy.display()));
+        crate::app::app_log::note(&format!(
+            "play: starting {name} in {} for {opening:?}",
+            copy.display()
+        ));
         cx.spawn_in(window, async move |this, cx| {
             let started = cx
                 .background_executor()
-                .spawn(async move { launch.start(&root, &copy) })
+                .spawn(async move {
+                    match opening {
+                        Opening::Game => launch.start(&root, &copy),
+                        Opening::Level(level) => launch.start_level(&root, &copy, &level),
+                        Opening::Editor(dir) => {
+                            let started = launch.start(&root, &copy)?;
+                            let open = Command::OpenEditor { dir };
+                            if let Err(e) = inbox::send(&started.session, &open) {
+                                crate::app::app_log::action("ask for the level editor").failed(&e);
+                            }
+                            Ok(started)
+                        }
+                    }
+                })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 let Some(side) = this.games.sides.iter_mut().find(|s| s.game() == game) else {
@@ -613,18 +655,21 @@ mod tests {
             assert!(has_page(GameId::F1_25, page));
             assert!(page_for(GameId::F1_25, page) == page);
         }
+        assert!(!has_page(GameId::F1_25, Page::Levels));
+        assert!(page_for(GameId::F1_25, Page::Levels) == Page::News);
     }
 
     #[test]
-    fn overcooked_2_has_home_library_discover_and_donate_and_no_f1_pages() {
+    fn overcooked_2_has_home_library_discover_levels_and_donate_and_no_f1_pages() {
         assert_eq!(
             tabs_of(GameId::Overcooked2),
-            [Tab::Home, Tab::Library, Tab::Discover, Tab::Store]
+            [Tab::Home, Tab::Library, Tab::Discover, Tab::Levels, Tab::Store]
         );
         for page in [
             Page::News,
             Page::Addons,
             Page::Browser,
+            Page::Levels,
             Page::Store,
             Page::Settings,
         ] {

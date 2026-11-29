@@ -42,7 +42,7 @@ pub(super) fn images<'a>(
         .collect()
 }
 
-pub(super) fn avatar_dir(root: &Path) -> std::path::PathBuf {
+pub(crate) fn avatar_dir(root: &Path) -> std::path::PathBuf {
     root.join(catalog::CACHE_DIR).join(AVATARS_DIR)
 }
 

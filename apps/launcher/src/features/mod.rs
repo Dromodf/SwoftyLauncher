@@ -7,6 +7,7 @@ pub(crate) mod db;
 pub(crate) mod developer;
 pub(crate) mod game_addons;
 pub(crate) mod importer;
+pub(crate) mod levels;
 pub(crate) mod multiplayer;
 pub(crate) mod news;
 pub(crate) mod onboarding;
