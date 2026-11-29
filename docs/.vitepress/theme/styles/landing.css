@@ -222,7 +222,6 @@
 .lp-emblem {
   width: clamp(4.5rem, 9vw, 6.5rem);
   height: auto;
-  transform: rotate(-9deg);
   filter: drop-shadow(0 0 1.5rem var(--lp-glow));
 }
 

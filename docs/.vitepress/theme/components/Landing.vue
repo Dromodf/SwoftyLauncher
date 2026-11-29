@@ -84,18 +84,7 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
 
       <div class="lp-hero-inner">
         <div class="lp-brand">
-          <svg class="lp-emblem" viewBox="0 0 64 64" aria-hidden="true">
-            <rect x="5" y="5" width="54" height="54" rx="15" fill="none" stroke="currentColor" stroke-width="5" />
-            <path
-              d="M44 19H26.5a7.5 7.5 0 0 0 0 15h11a7.5 7.5 0 0 1 0 15H19"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="5.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <circle cx="46" cy="49" r="3.4" fill="currentColor" />
-          </svg>
+          <img class="lp-emblem" :src="asset('/logo.svg')" alt="" width="512" height="512" />
           <h1 class="lp-title">{{ hero.name }}</h1>
         </div>
 
