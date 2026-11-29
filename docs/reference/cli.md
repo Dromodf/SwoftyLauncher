@@ -347,13 +347,17 @@ swofty games
 swofty --game overcooked_2 addons list
 swofty --game overcooked_2 addons install <zip or folder>
 swofty --game overcooked_2 addons enable|disable|remove <id>
-swofty --game overcooked_2 play [--dir <folder>] [--dry-run] [--wait]
+swofty --game overcooked_2 play [--dir <folder>] [--dry-run] [--wait] [--direct | --set-up-steam]
+swofty --game overcooked_2 play --remove-steam-option
 swofty --game overcooked_2 levels list|mine|download <id>|upload <folder or id>|play <id or folder>|delete <id>
+swofty --game overcooked_2 run -- %command%
 ```
 
-`--game` goes before the command and names the game it is for: `f1_25` (the default) or `overcooked_2`. `swofty games` lists every game the launcher knows, whether it is supported and where it was found. For Overcooked 2, `addons`, `levels` and `play` work; every other command is for F1 25. `levels` is described in [Levels](/overcooked-2/levels/#the-command-line). See [Playing Overcooked 2 with the launcher](/overcooked-2/guide/playing).
+`--game` goes before the command and names the game it is for: `f1_25` (the default) or `overcooked_2`. `swofty games` lists every game the launcher knows, whether it is supported and where it was found. For Overcooked 2, `addons`, `levels`, `play` and `run` work; every other command is for F1 25. `levels` is described in [Levels](/overcooked-2/levels/#the-command-line). See [Playing Overcooked 2 with the launcher](/overcooked-2/guide/playing).
 
-`play` writes the session file, starts Overcooked 2 with [Swofty Core](/overcooked-2/core), and prints the game's process ID and the session folder. `--dir` picks the game folder. `--dry-run` prints the session and the launch without writing or starting anything. `--wait` waits for the game to close, then prints what Swofty Core reported in `status.json`.
+`play` writes the session file, starts Overcooked 2 with [Swofty Core](/overcooked-2/core), and prints the game's process ID and the session folder. `--dir` picks the game folder. `--dry-run` prints the session and the launch without writing or starting anything. `--wait` waits for the game to close, then prints what Swofty Core reported in `status.json`. A copy Steam installed starts through Steam, as **Play** in the launcher does ([the launch](/overcooked-2/core#the-launch)). On Linux that needs the game's Steam launch option: without it, `play` stops and says so. `--set-up-steam` sets it first, closing Steam and starting it again when it runs, and `--direct` starts the game's exe without Steam, where Steam's overlay doesn't work. `--dry-run` prints the launch without Steam. `levels play` takes `--direct` and `--set-up-steam` too. `--remove-steam-option` doesn't play: it takes the launcher's part out of the Steam launch option, as **Remove** in **Settings → Advanced** does, closing Steam and starting it again when it runs.
+
+`run -- %command%` is Overcooked 2's Steam launch option on Linux, which the launcher sets as `/bin/sh -c '<script>' "<install folder>/bin/swofty" --game overcooked_2 run -- %command%`; the script runs Steam's command as it was when `swofty` is gone. Steam runs it with the game's launch as `%command%`; it adds Swofty Core's settings and runs that launch in its own place. See [the Steam launch option](/overcooked-2/guide/playing#the-steam-launch-option).
 
 ## `swofty doctor`
 

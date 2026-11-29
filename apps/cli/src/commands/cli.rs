@@ -42,7 +42,9 @@ pub(crate) const GAME_HELP: &str = "Game folder (default: the active copy, see s
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
-    #[command(about = "Launch F1 25 modded and offline, streaming logs; use as the Steam launch option")]
+    #[command(
+        about = "Launch F1 25 modded and offline, streaming logs; use as the Steam launch option (Overcooked 2's too, with --game overcooked_2)"
+    )]
     Run(run::RunArgs),
     #[command(about = "Resolve the profile and build its overlay")]
     Build(build::BuildArgs),

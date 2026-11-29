@@ -89,7 +89,7 @@ fn dispatch(store: &Store, cli: Cli) -> Result<ExitCode> {
     };
     if invocation.game.addons.is_some() && !cli.command.for_every_game() {
         anyhow::bail!(
-            "this command is for F1 25; for {} use addons, levels, play or games",
+            "this command is for F1 25; for {} use addons, levels, play, games or run (its Steam launch option)",
             invocation.game.info.name
         );
     }
@@ -101,7 +101,7 @@ impl Command {
     fn for_every_game(&self) -> bool {
         matches!(
             self,
-            Command::Addons(_) | Command::Levels(_) | Command::Play(_) | Command::Games(_)
+            Command::Addons(_) | Command::Levels(_) | Command::Play(_) | Command::Games(_) | Command::Run(_)
         )
     }
 }

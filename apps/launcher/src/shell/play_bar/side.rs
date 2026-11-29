@@ -204,7 +204,13 @@ impl Shell {
                 )
             }
             SideState::Stopping => line(row, p.warning, tr("Closing the game…").to_owned()),
-            SideState::Starting => line(row, p.accent, tr("Starting with the Swofty Core…").to_owned()),
+            SideState::Starting => {
+                let text = match side.stage() {
+                    Some(stage) => tr(stage),
+                    None => tr("Starting with the Swofty Core…"),
+                };
+                line(row, p.accent, text.to_owned())
+            }
             _ if side.notice.is_some() => {
                 launch_failed(row, side.notice.as_deref().unwrap_or_default(), p).into_any_element()
             }

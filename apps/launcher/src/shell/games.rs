@@ -4,13 +4,15 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 use swofty_core::game::{GameId, StoreId};
 use swofty_core::games::overcooked_2::inbox::{self, Command};
-use swofty_core::games::{self, Addons, Found, GameDef, Listing, Started};
+use swofty_core::games::{self, Addons, Exit, Found, GameDef, How, Launch, Listing, Setup, Started};
+use swofty_core::platform::ClientNote;
 use swofty_core::session::Config;
 use swofty_i18n::{tr, trf};
 
@@ -74,8 +76,12 @@ pub(crate) struct Side {
     pub(crate) core: Option<PathBuf>,
     pub(crate) run: Option<Run>,
     pub(crate) starting: bool,
+    /// What a start waits on now, such as Steam starting the game; set off the UI thread.
+    pub(crate) stage: Arc<Mutex<Option<&'static str>>>,
     pub(crate) notice: Option<String>,
     pub(crate) ended: Option<Ended>,
+    /// The change Play made on this computer for the copy, which Settings can take back.
+    pub(crate) made_setup: Option<Setup>,
 }
 
 impl Side {
@@ -91,8 +97,10 @@ impl Side {
             core: def.loader.and_then(|l| l.core_dir()),
             run: None,
             starting: false,
+            stage: Arc::default(),
             notice: None,
             ended: None,
+            made_setup: None,
         };
         side.reload(root);
         side
@@ -144,10 +152,15 @@ impl Side {
         }
     }
 
+    /// What a start waits on now, while one does.
+    pub(crate) fn stage(&self) -> Option<&'static str> {
+        self.stage.lock().ok().and_then(|s| *s)
+    }
+
     /// Takes a finished run: the files it placed are taken out and what the core reported is kept.
-    fn reap(&mut self) -> Option<std::process::ExitStatus> {
+    fn reap(&mut self) -> Option<Exit> {
         let run = self.run.as_mut()?;
-        let status = run.started.child.try_wait().ok().flatten()?;
+        let status = run.started.exited()?;
         let run = self.run.take()?;
         run.started.finish();
         let status_file = swofty_core::games::overcooked_2::session::read_status(&run.started.session);
@@ -354,23 +367,38 @@ impl Shell {
     /// Looks for every side game's copies again, off the UI thread.
     pub(crate) fn rediscover_games(&mut self, cx: &mut Context<Self>) {
         let config = self.store.config();
-        let defs: Vec<&'static GameDef> = self.games.sides.iter().map(|s| s.def).collect();
+        let root = self.store.root.clone();
+        let defs: Vec<(&'static GameDef, Option<PathBuf>)> = self
+            .games
+            .sides
+            .iter()
+            .map(|s| (s.def, s.picked.clone()))
+            .collect();
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
                 .spawn(async move {
                     let probe = swofty_core::games::Probe::here(&config);
                     defs.iter()
-                        .map(|d| (d.info.game, d.find(&probe), d.loader.and_then(|l| l.core_dir())))
+                        .map(|(d, picked)| {
+                            let copies = d.find(&probe);
+                            let copy = picked
+                                .as_ref()
+                                .filter(|p| copies.iter().any(|c| &c.dir == *p))
+                                .or_else(|| copies.first().map(|c| &c.dir));
+                            let made = copy.and_then(|dir| d.launch?.made_setup(&root, dir));
+                            (d.info.game, copies, d.loader.and_then(|l| l.core_dir()), made)
+                        })
                         .collect::<Vec<_>>()
                 })
                 .await;
             this.update(cx, |this, cx| {
-                for (game, copies, core) in found {
+                for (game, copies, core, made) in found {
                     if let Some(side) = this.games.sides.iter_mut().find(|s| s.game() == game) {
                         side.copies = copies;
                         side.core = core;
                         side.detected = true;
+                        side.made_setup = made;
                     }
                 }
                 cx.notify();
@@ -391,6 +419,9 @@ impl Shell {
                     if tidied.is_none_or(|t| t.elapsed() >= REDISCOVER) {
                         tidied = Some(Instant::now());
                         this.tidy_games(cx);
+                    }
+                    if this.games.sides.iter().any(|s| s.starting) {
+                        cx.notify();
                     }
                     for side in &mut this.games.sides {
                         if let Some(status) = side.reap() {
@@ -446,9 +477,24 @@ impl Shell {
         self.start_side(Opening::Game, window, cx);
     }
 
-    /// Starts the side game for `opening`: its main menu, a custom level, or its level editor.
+    /// Starts the side game for `opening`: its main menu, a custom level, or its level editor. A start that needs a
+    /// change on this computer first, such as the game's Steam launch option, asks the player before it is made.
     pub(crate) fn start_side(&mut self, opening: Opening, window: &mut Window, cx: &mut Context<Self>) {
+        self.start_side_with(opening, false, window, cx);
+    }
+
+    fn start_side_with(
+        &mut self,
+        opening: Opening,
+        set_up: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let root = self.store.root.clone();
+        let how = How {
+            direct: false,
+            start_store: self.store.config().launch.start_store,
+        };
         let Some(side) = self.games.side_mut() else {
             return;
         };
@@ -460,28 +506,35 @@ impl Shell {
         };
         side.starting = true;
         side.notice = None;
+        let stage = side.stage.clone();
         let game = side.game();
         let name = side.def.info.name;
         crate::app::app_log::note(&format!(
             "play: starting {name} in {} for {opening:?}",
             copy.display()
         ));
+        let asked = opening.clone();
         cx.spawn_in(window, async move |this, cx| {
             let started = cx
                 .background_executor()
                 .spawn(async move {
-                    match opening {
-                        Opening::Game => launch.start(&root, &copy),
-                        Opening::Level(level) => launch.start_level(&root, &copy, &level),
-                        Opening::Editor(dir) => {
-                            let started = launch.start(&root, &copy)?;
-                            let open = Command::OpenEditor { dir };
-                            if let Err(e) = inbox::send(&started.session, &open) {
-                                crate::app::app_log::action("ask for the level editor").failed(&e);
+                    let mut note = |n: ClientNote| match n {
+                        ClientNote::Log(line) => crate::app::app_log::note(&format!("play: {name}: {line}")),
+                        ClientNote::Stage(text) => {
+                            if let Ok(mut s) = stage.lock() {
+                                *s = Some(text);
                             }
-                            Ok(started)
                         }
+                        ClientNote::RunAsAdmin(program) => crate::app::app_log::note(&format!(
+                            "play: {name}: {} is set to run as administrator",
+                            program.display()
+                        )),
+                    };
+                    let started = start_game(launch, &root, &copy, opening, set_up, how, &mut note);
+                    if let Ok(mut s) = stage.lock() {
+                        *s = None;
                     }
+                    started
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
@@ -490,17 +543,21 @@ impl Shell {
                 };
                 side.starting = false;
                 match started {
-                    Ok(started) => {
+                    Ok(Begun::Started(started)) => {
                         crate::app::app_log::note(&format!(
                             "play: {name} started, pid {}, session {}",
                             started.pid(),
                             started.session.display()
                         ));
+                        if set_up {
+                            side.made_setup = Some(Setup::SteamLaunchOption { restarts: false });
+                        }
                         side.run = Some(Run {
                             started,
                             stopping: false,
                         });
                     }
+                    Ok(Begun::Ask(setup)) => this.ask_setup(asked, setup, name, window, cx),
                     Err(e) => {
                         crate::app::app_log::action(&format!("start {name}")).failed(&e);
                         side.notice = Some(e.to_string());
@@ -517,6 +574,125 @@ impl Shell {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Asks the player for the change `setup` names before Play starts the game for `opening`.
+    fn ask_setup(
+        &mut self,
+        opening: Opening,
+        setup: Setup,
+        name: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Setup::SteamLaunchOption { restarts } = setup;
+        crate::app::app_log::note(&format!("play: {name} needs its Steam launch option set; asking"));
+        let text = match restarts {
+            true => trf!(
+                "Swofty Launcher sets a Steam launch option for {game} so Steam's overlay and invites work. Steam restarts once.",
+                game = name
+            ),
+            false => trf!(
+                "Swofty Launcher sets a Steam launch option for {game} so Steam's overlay and invites work.",
+                game = name
+            ),
+        };
+        let shell = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (shell, opening) = (shell.clone(), opening.clone());
+            alert
+                .title(tr("Set up Steam"))
+                .description(text.clone())
+                .ok_text(tr("Set up"))
+                .show_cancel(true)
+                .on_ok(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let opening = opening.clone();
+                    shell
+                        .update(cx, |s, cx| s.start_side_with(opening, true, window, cx))
+                        .ok();
+                    false
+                })
+        });
+    }
+
+    /// Takes back the change Play made for the side game `game`, such as its Steam launch option, after the
+    /// player confirms.
+    pub(crate) fn undo_side_setup(&mut self, game: GameId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(side) = self.games.sides.iter().find(|s| s.game() == game) else {
+            return;
+        };
+        let (Some(launch), Some(copy), Some(Setup::SteamLaunchOption { .. })) = (
+            side.def.launch,
+            side.copy().map(|c| c.dir.clone()),
+            side.made_setup.clone(),
+        ) else {
+            return;
+        };
+        let name = side.def.info.name;
+        let text = trf!(
+            "Steam's own Play starts {game} without Swofty Core again, and Play here asks to set the launch option again. When Steam is running, it restarts once.",
+            game = name
+        );
+        let shell = cx.entity().downgrade();
+        let root = self.store.root.clone();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (shell, root, copy) = (shell.clone(), root.clone(), copy.clone());
+            alert
+                .title(tr("Remove the Steam launch option?"))
+                .description(text.clone())
+                .ok_text(tr("Remove"))
+                .show_cancel(true)
+                .on_ok(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let (root, copy) = (root.clone(), copy.clone());
+                    shell
+                        .update(cx, |_, cx| {
+                            cx.spawn_in(window, async move |this, cx| {
+                                let undone = cx
+                                    .background_executor()
+                                    .spawn(async move {
+                                        let mut note = |n: ClientNote| {
+                                            if let ClientNote::Log(line) = n {
+                                                crate::app::app_log::note(&format!(
+                                                    "settings: {name}: {line}"
+                                                ));
+                                            }
+                                        };
+                                        launch.undo_setup(&root, &copy, &mut note)
+                                    })
+                                    .await;
+                                this.update_in(cx, |this, window, cx| {
+                                    match undone {
+                                        Ok(()) => {
+                                            if let Some(side) =
+                                                this.games.sides.iter_mut().find(|s| s.game() == game)
+                                            {
+                                                side.made_setup = None;
+                                            }
+                                            window.notify(
+                                                Notification::success(tr(
+                                                    "Steam's launch option was removed",
+                                                )),
+                                                cx,
+                                            );
+                                        }
+                                        Err(e) => {
+                                            crate::app::app_log::action("remove the Steam launch option")
+                                                .failed(&e);
+                                            window.notify(Notification::error(e.to_string()), cx);
+                                        }
+                                    }
+                                    cx.notify();
+                                })
+                                .ok();
+                            })
+                            .detach();
+                        })
+                        .ok();
+                    false
+                })
+        });
     }
 
     /// Stop: asks the side game's own process to close.
@@ -657,6 +833,46 @@ impl Shell {
         })
         .detach();
     }
+}
+
+/// What a side game's start came to: the game started, or a change on this computer it needs first.
+enum Begun {
+    Started(Started),
+    Ask(Setup),
+}
+
+/// Starts the copy in `copy` with `launch` for `opening`, making the change it needs first when `set_up`, else
+/// handing that change back to be asked about.
+fn start_game(
+    launch: &'static dyn Launch,
+    root: &Path,
+    copy: &Path,
+    opening: Opening,
+    set_up: bool,
+    how: How,
+    note: &mut dyn FnMut(ClientNote),
+) -> swofty_core::Result<Begun> {
+    match set_up {
+        true => launch.set_up(root, copy, note)?,
+        false => {
+            if let Some(setup) = launch.setup(root, copy)? {
+                return Ok(Begun::Ask(setup));
+            }
+        }
+    }
+    let started = match opening {
+        Opening::Game => launch.start(root, copy, how, note)?,
+        Opening::Level(level) => launch.start_level(root, copy, &level, how, note)?,
+        Opening::Editor(dir) => {
+            let started = launch.start(root, copy, how, note)?;
+            let open = Command::OpenEditor { dir };
+            if let Err(e) = inbox::send(&started.session, &open) {
+                crate::app::app_log::action("ask for the level editor").failed(&e);
+            }
+            started
+        }
+    };
+    Ok(Begun::Started(started))
 }
 
 #[cfg(test)]

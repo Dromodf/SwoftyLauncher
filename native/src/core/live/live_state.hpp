@@ -2,6 +2,7 @@
 #include <swofty_api.h>
 
 #include "core/live/live_layout.hpp"
+#include "core/runtime/utf8.hpp"
 #include "core/live/live_mem.hpp"
 #include "core/live/live_badges.hpp"
 
@@ -56,6 +57,11 @@ inline char tyre_letter_of_visual(uint8_t v)
     return v == 16 ? 'S' : v == 17 ? 'M' : v == 18 ? 'H' : v == 7 ? 'I' : v == 8 ? 'W' : 0;
 }
 
+inline char tyre_letter_of_f2_visual(uint8_t v)
+{
+    return v == 19 ? 'U' : v == 20 ? 'S' : v == 21 ? 'M' : v == 22 ? 'H' : v == 15 ? 'W' : 0;
+}
+
 inline char tyre_letter_of_compound(int32_t c)
 {
     return c == 3 ? 'S' : c == 4 ? 'M' : c == 5 ? 'H' : c == 7 ? 'I' : c == 8 ? 'W' : 0;
@@ -63,38 +69,13 @@ inline char tyre_letter_of_compound(int32_t c)
 
 inline char checked_tyre_letter(uint8_t visual, int32_t compound)
 {
+    if (char f2 = tyre_letter_of_f2_visual(visual))
+        return f2;
     char a = tyre_letter_of_visual(visual), b = tyre_letter_of_compound(compound);
     return a && a == b ? a : 0;
 }
 
-// Length of the longest prefix of s[0..n) that is whole, valid UTF-8 and no longer than max bytes; npos when s holds a
-// control character or an invalid sequence (the string is then not a name).
-inline size_t utf8_prefix(const char *s, size_t n, size_t max)
-{
-    size_t i = 0, keep = 0;
-    while (i < n) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        size_t len = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
-        if (!len || (len == 1 && (c < 0x20 || c == 0x7f)) || (len == 2 && c < 0xc2) || (len == 4 && c > 0xf4) || i + len > n)
-            return ~size_t(0);
-        for (size_t k = 1; k < len; k++)
-            if ((static_cast<unsigned char>(s[i + k]) & 0xc0) != 0x80)
-                return ~size_t(0);
-        if (len == 3) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            if ((c == 0xe0 && d < 0xa0) || (c == 0xed && d > 0x9f))
-                return ~size_t(0);
-        } else if (len == 4) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            if ((c == 0xf0 && d < 0x90) || (c == 0xf4 && d > 0x8f))
-                return ~size_t(0);
-        }
-        i += len;
-        if (i <= max)
-            keep = i;
-    }
-    return keep;
-}
+using swofty_core::utf8_prefix;
 
 struct Event {
     enum Kind : uint8_t { retirement, overtake, collision } kind;

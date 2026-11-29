@@ -536,6 +536,11 @@ static void test_helpers()
     CHECK(checked_tyre_letter(16, 3) == 'S' && checked_tyre_letter(17, 4) == 'M' && checked_tyre_letter(18, 5) == 'H' &&
           checked_tyre_letter(7, 7) == 'I' && checked_tyre_letter(8, 8) == 'W');
     CHECK(checked_tyre_letter(16, 4) == 0 && checked_tyre_letter(99, 3) == 0);
+    CHECK(checked_tyre_letter(19, 0) == 'U' && checked_tyre_letter(20, 0) == 'S' && checked_tyre_letter(21, 0) == 'M' &&
+          checked_tyre_letter(22, 0) == 'H' && checked_tyre_letter(15, 0) == 'W');
+    CHECK(checked_tyre_letter(19, 2) == 'U' && checked_tyre_letter(20, 3) == 'S' && checked_tyre_letter(21, 4) == 'M' &&
+          checked_tyre_letter(22, 5) == 'H' && checked_tyre_letter(15, 8) == 'W');
+    CHECK(checked_tyre_letter(23, 0) == 0 && checked_tyre_letter(14, 0) == 0);
 }
 
 static void test_snapshot()

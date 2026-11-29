@@ -253,23 +253,10 @@ pub fn cause_first(failure: &str) -> String {
     }
 }
 
-pub(super) const CLI: &str = if cfg!(windows) { "swofty.exe" } else { "swofty" };
-
-pub(super) fn beside_launcher() -> Option<PathBuf> {
-    std::env::current_exe()
-        .ok()
-        .and_then(|e| Some(e.parent()?.join(CLI)))
-}
-
 pub(crate) fn cli_path(store: &Store) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    beside_launcher()
-        .into_iter()
-        .chain([store.bin_dir().join(CLI)])
-        .chain(std::env::split_paths(&path).map(|d| d.join(CLI)))
-        .find(|p| p.is_file())
+    swofty_core::platform::cli::find(&store.root)
 }
 
 pub(super) fn expected_cli(store: &Store) -> PathBuf {
-    beside_launcher().unwrap_or_else(|| store.bin_dir().join(CLI))
+    swofty_core::platform::cli::expected(&store.root)
 }

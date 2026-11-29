@@ -141,29 +141,47 @@ impl Session {
     /// The session with every path as the game names it: through Wine's `Z:` drive for the Windows build under
     /// Proton.
     pub fn shown(self, paths: Paths) -> Self {
-        let show = |p: PathBuf| match p.as_os_str().is_empty() {
+        self.map_paths(|p| paths.show(&p))
+    }
+
+    /// The session with every path as the launcher names it, however the game was shown them.
+    pub fn on_host(self) -> Self {
+        self.map_paths(|p| Paths::read(&p.to_string_lossy()))
+    }
+
+    fn map_paths(self, f: impl Fn(PathBuf) -> PathBuf) -> Self {
+        let map = |p: PathBuf| match p.as_os_str().is_empty() {
             true => p,
-            false => paths.show(&p),
+            false => f(p),
         };
         Self {
-            game_dir: show(self.game_dir),
-            data_dir: show(self.data_dir),
-            log: show(self.log),
-            status: show(self.status),
-            levels_dir: show(self.levels_dir),
-            inbox: show(self.inbox),
-            play_level: self.play_level.map(show),
+            game_dir: map(self.game_dir),
+            data_dir: map(self.data_dir),
+            log: map(self.log),
+            status: map(self.status),
+            levels_dir: map(self.levels_dir),
+            inbox: map(self.inbox),
+            play_level: self.play_level.map(map),
             addons: self
                 .addons
                 .into_iter()
-                .map(|a| SessionAddon {
-                    dir: show(a.dir),
-                    ..a
-                })
+                .map(|a| SessionAddon { dir: map(a.dir), ..a })
                 .collect(),
             ..self
         }
     }
+}
+
+/// Writes the session file in `dir` again with its paths shown the `paths` way, when the game that plays it
+/// names files another way than it was written for: a launch Steam ran under Proton after Play expected the
+/// Linux build.
+pub fn reshow(dir: &Path, paths: Paths) -> Result<()> {
+    if paths_of(dir) == paths {
+        return Ok(());
+    }
+    let file = dir.join(SESSION_FILE);
+    let session: Session = crate::read_json(&file)?;
+    crate::write_json(&file, &session.on_host().shown(paths))
 }
 
 /// How the game of the session in `dir` names files, read from the session file.

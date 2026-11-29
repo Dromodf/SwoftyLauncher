@@ -264,34 +264,46 @@ pub fn doorstop_args(target: &Path) -> Vec<String> {
     ]
 }
 
-/// The launch of the copy in `game_dir` with `core`, playing the session at `session`.
-pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Result<Plan> {
-    let build = build_in(game_dir, host)?;
+/// The argument that names the session file to the core, for a launch that can't give the game its own
+/// environment: Steam's `-applaunch` on Windows.
+pub const SESSION_ARG: &str = "-swofty-session";
+
+/// What Swofty Core needs from a launch of the build in `game_dir`, however the game is started: its arguments,
+/// its environment and the files put in the game folder first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreLaunch {
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    pub place: Vec<Place>,
+}
+
+/// [`CoreLaunch`] for `build` in `game_dir` with `core`, playing the session at `session`. `ld_preload` and
+/// `dll_overrides` are the `LD_PRELOAD` and `WINEDLLOVERRIDES` the launch already has, which Doorstop joins.
+pub fn core_launch(
+    build: Build,
+    game_dir: &Path,
+    core: &CoreDir,
+    session: &Path,
+    ld_preload: Option<&str>,
+    dll_overrides: Option<&str>,
+) -> CoreLaunch {
     let paths = build.paths();
-    let exe = game_dir.join(build.exe());
     let session_dir = session.parent().unwrap_or(game_dir);
-    let mut game_args = vec![
+    let shown = |p: &Path| paths.show(p).display().to_string();
+    let mut args = vec![
         "-logFile".to_owned(),
-        paths
-            .show(&session_dir.join(super::session::GAME_LOG_FILE))
-            .display()
-            .to_string(),
+        shown(&session_dir.join(super::session::GAME_LOG_FILE)),
+        SESSION_ARG.to_owned(),
+        shown(session),
     ];
-    let mut env = vec![
-        ("SteamAppId".to_owned(), STEAM_APP_ID.to_owned()),
-        ("SteamGameId".to_owned(), STEAM_APP_ID.to_owned()),
-        (
-            super::session::ENV.to_owned(),
-            paths.show(session).display().to_string(),
-        ),
-    ];
+    let mut env = vec![(super::session::ENV.to_owned(), shown(session))];
     let doorstop = vec![Place::Copy {
-        from: core.doorstop_windows(exe_bits(&exe)),
+        from: core.doorstop_windows(exe_bits(&game_dir.join(build.exe()))),
         to: game_dir.join(DOORSTOP_DLL),
     }];
-    let (program, args, place) = match build {
+    let place = match build {
         Build::Linux => {
-            let preload = match &host.ld_preload {
+            let preload = match ld_preload.filter(|p| !p.is_empty()) {
                 Some(existing) => format!("{}:{existing}", core.doorstop_linux().display()),
                 None => core.doorstop_linux().display().to_string(),
             };
@@ -300,38 +312,71 @@ pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Res
                 "DOORSTOP_TARGET_ASSEMBLY".into(),
                 core.target_assembly().display().to_string(),
             ));
-            match &host.wrapper {
-                Some(wrapper) => {
-                    let mut wrapped = vec![
-                        "env".to_owned(),
-                        format!("LD_PRELOAD={preload}"),
-                        exe.display().to_string(),
-                    ];
-                    wrapped.extend(game_args);
-                    (wrapper.clone(), wrapped, Vec::new())
-                }
-                None => {
-                    env.push(("LD_PRELOAD".into(), preload));
-                    (exe.clone(), game_args, Vec::new())
-                }
-            }
+            env.push(("LD_PRELOAD".into(), preload));
+            Vec::new()
         }
         Build::Windows => {
-            game_args.extend(doorstop_args(&core.target_assembly()));
-            (exe.clone(), game_args, doorstop)
+            args.extend(doorstop_args(&core.target_assembly()));
+            doorstop
         }
+        Build::Proton => {
+            args.extend(doorstop_args(&paths.show(&core.target_assembly())));
+            let overrides = crate::session::with_dll_override(dll_overrides, DOORSTOP_OVERRIDE)
+                .or_else(|| dll_overrides.map(str::to_owned));
+            if let Some(overrides) = overrides {
+                env.push(("WINEDLLOVERRIDES".into(), overrides));
+            }
+            doorstop
+        }
+    };
+    CoreLaunch { args, env, place }
+}
+
+/// The launch of the copy in `game_dir` with `core`, playing the session at `session`.
+pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Result<Plan> {
+    let build = build_in(game_dir, host)?;
+    let exe = game_dir.join(build.exe());
+    let CoreLaunch {
+        args: game_args,
+        env: core_env,
+        place,
+    } = core_launch(
+        build,
+        game_dir,
+        core,
+        session,
+        host.ld_preload.as_deref(),
+        host.dll_overrides.as_deref(),
+    );
+    let mut env = vec![
+        ("SteamAppId".to_owned(), STEAM_APP_ID.to_owned()),
+        ("SteamGameId".to_owned(), STEAM_APP_ID.to_owned()),
+    ];
+    env.extend(core_env);
+    let (program, args) = match build {
+        Build::Linux => match &host.wrapper {
+            Some(wrapper) => {
+                let preload = env
+                    .iter()
+                    .position(|(k, _)| k == "LD_PRELOAD")
+                    .map(|i| env.remove(i).1)
+                    .unwrap_or_default();
+                let mut wrapped = vec![
+                    "env".to_owned(),
+                    format!("LD_PRELOAD={preload}"),
+                    exe.display().to_string(),
+                ];
+                wrapped.extend(game_args);
+                (wrapper.clone(), wrapped)
+            }
+            None => (exe.clone(), game_args),
+        },
+        Build::Windows => (exe.clone(), game_args),
         Build::Proton => {
             let proton = host
                 .proton
                 .as_ref()
                 .ok_or_else(|| Error::Other("no Proton to run the Windows build with".into()))?;
-            game_args.extend(doorstop_args(&paths.show(&core.target_assembly())));
-            let overrides =
-                crate::session::with_dll_override(host.dll_overrides.as_deref(), DOORSTOP_OVERRIDE)
-                    .or_else(|| host.dll_overrides.clone());
-            if let Some(overrides) = overrides {
-                env.push(("WINEDLLOVERRIDES".into(), overrides));
-            }
             env.extend(proton.env(game_dir));
             let mut chain: Vec<String> = Vec::new();
             if let Some(runtime) = &proton.runtime {
@@ -347,7 +392,7 @@ pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Res
             args.push("waitforexitandrun".to_owned());
             args.push(exe.display().to_string());
             args.extend(game_args);
-            (program, args, doorstop)
+            (program, args)
         }
     };
     Ok(Plan {
@@ -361,34 +406,39 @@ pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Res
     })
 }
 
-impl Plan {
-    /// Puts the plan's files in the game folder. A file of the same name already there is refused unless an
-    /// earlier session left it, so a player's own Doorstop or mod loader is never overwritten.
-    pub fn place(&self) -> Result<Vec<PathBuf>> {
-        let mut placed = Vec::new();
-        for p in &self.place {
-            let to = p.path();
-            let ours = match p {
-                Place::Copy { from, to } => std::fs::read(from).ok() == std::fs::read(to).ok(),
-                Place::Write { to, text } => std::fs::read_to_string(to).ok().as_ref() == Some(text),
-            };
-            if to.exists() && !ours {
-                for done in &placed {
-                    std::fs::remove_file(done).ok();
-                }
-                return Err(Error::Other(format!(
-                    "{} is already in the game folder; take it out (another mod loader?) and press Play again",
-                    to.display()
-                )));
+/// Puts `place` in the game folder. A file of the same name already there is refused unless an earlier session
+/// left it, so a player's own Doorstop or mod loader is never overwritten.
+pub fn place_all(place: &[Place]) -> Result<Vec<PathBuf>> {
+    let mut placed = Vec::new();
+    for p in place {
+        let to = p.path();
+        let ours = match p {
+            Place::Copy { from, to } => std::fs::read(from).ok() == std::fs::read(to).ok(),
+            Place::Write { to, text } => std::fs::read_to_string(to).ok().as_ref() == Some(text),
+        };
+        if to.exists() && !ours {
+            for done in &placed {
+                std::fs::remove_file(done).ok();
             }
-            match p {
-                Place::Copy { from, to } => std::fs::copy(from, to).map(|_| ()),
-                Place::Write { to, text } => std::fs::write(to, text),
-            }
-            .map_err(io_err(to))?;
-            placed.push(to.to_path_buf());
+            return Err(Error::Other(format!(
+                "{} is already in the game folder; take it out (another mod loader?) and press Play again",
+                to.display()
+            )));
         }
-        Ok(placed)
+        match p {
+            Place::Copy { from, to } => std::fs::copy(from, to).map(|_| ()),
+            Place::Write { to, text } => std::fs::write(to, text),
+        }
+        .map_err(io_err(to))?;
+        placed.push(to.to_path_buf());
+    }
+    Ok(placed)
+}
+
+impl Plan {
+    /// Puts the plan's files in the game folder, as [`place_all`] does.
+    pub fn place(&self) -> Result<Vec<PathBuf>> {
+        place_all(&self.place)
     }
 
     /// Spawns the game with its output in `output`. Proton packs the game's environment into one Windows block,

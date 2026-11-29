@@ -42,6 +42,8 @@ pub(crate) enum LevelsCommand {
             help = "Game folder (default: the copy the launcher plays, else the first one found)"
         )]
         game_dir: Option<PathBuf>,
+        #[command(flatten)]
+        how: crate::commands::play::HowArgs,
     },
     #[command(about = "Delete a level you uploaded from the server")]
     Delete { id: String },
@@ -100,7 +102,7 @@ impl Execute for LevelsCommand {
                     zip.len()
                 );
             }
-            Self::Play { level, game_dir } => play(invocation, &client, &store, &level, game_dir)?,
+            Self::Play { level, game_dir, how } => play(invocation, &client, &store, &level, game_dir, how)?,
             Self::Delete { id } => {
                 client.delete(&id)?;
                 println!("deleted {id} from {}", client.base);
@@ -251,6 +253,7 @@ fn play(
     store: &Store,
     level: &str,
     game_dir: Option<PathBuf>,
+    how: crate::commands::play::HowArgs,
 ) -> Result<()> {
     let game = invocation.game;
     let root = &invocation.store.root;
@@ -272,8 +275,7 @@ fn play(
         Some(dir) => dir,
         None => crate::commands::play::copy(invocation, game)?,
     };
-    let started = launch
-        .start_level(root, &copy, &dir)
+    let started = crate::commands::play::start(invocation, launch, &copy, Some(&dir), how)
         .with_context(|| format!("starting {} with {}", game.info.name, envelope.name))?;
     println!(
         "started {} (pid {}) to play {}",
