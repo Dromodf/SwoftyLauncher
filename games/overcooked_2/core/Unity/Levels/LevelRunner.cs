@@ -62,9 +62,10 @@ namespace Swofty.Overcooked2.Core
         {
             host = coreHost;
             CustomLevels.Backend = new LevelBackend();
+            HookSet hooks = new HookSet((name, e) => host.Log.Error("custom levels: the " + name + " hook failed: " + Events.Describe(e)));
             if (host.Session != null)
             {
-                inbox = new LevelInbox(host.Session.Inbox, host.Session.Outbox);
+                hooks.Install("session inbox", () => inbox = new LevelInbox(host.Session.Inbox, host.Session.Outbox));
             }
             Type messenger = R.T("ServerMessenger");
             Type state = R.T("GameState");
@@ -73,20 +74,18 @@ namespace Swofty.Overcooked2.Core
                 host.Log.Error("the game has no ServerMessenger; custom levels are off");
                 return;
             }
-            Patch(harmony, AccessTools.Method(messenger, "LoadLevel", new[] { typeof(string), state, typeof(bool), state }), "LoadLevelPrefix", null);
-            Type net = R.T("NetworkUtils");
-            Patch(harmony, AccessTools.Method(net, "LevelLoadByName"), "LoadByNamePrefix", "LoadByNamePostfix");
-            Patch(harmony, AccessTools.Method(R.T("ServerFlowControllerBase"), "StartFlow"), "StartFlowPrefix", null);
-            Type progress = R.T("GameProgress");
-            Patch(harmony, AccessTools.Method(progress, "RecordLevelScore"), "SkipInCustomLevel", null);
-            Patch(harmony, AccessTools.Method(progress, "RecordLevelProgress"), "SkipProgressInCustomLevel", null);
-            Patch(harmony, AccessTools.Method(progress, "SetLastLevelEntered"), "SkipInCustomLevel", null);
-            Patch(harmony, AccessTools.Method(R.T("GameUtils"), "GetLevelID"), null, "LevelIdPostfix");
-            Patch(harmony, AccessTools.DeclaredMethod(R.T("CoopStarRatingUIController"), "SetScoreData", new[] { typeof(object) }), null, "ResultsTitlePostfix");
-            Patch(harmony, AccessTools.Method(R.T("LogicalButtonBase"), "CanProcessInput"), null, "BlockInputPostfix");
-            PatchPadValues(harmony);
-            Patch(harmony, AccessTools.Method(R.T("LogicalKeycodeValue"), "GetValue"), "BlockValuePrefix", null);
-            MainMenu.AddButton("swofty.levels", "Level Editor", () => LevelEditor.OpenPicker());
+            hooks.Install("ServerMessenger.LoadLevel", () => Patch(harmony, AccessTools.Method(messenger, "LoadLevel", new[] { typeof(string), state, typeof(bool), state }), "LoadLevelPrefix", null));
+            hooks.Install("NetworkUtils.LevelLoadByName", () => Patch(harmony, AccessTools.Method(R.T("NetworkUtils"), "LevelLoadByName"), "LoadByNamePrefix", "LoadByNamePostfix"));
+            hooks.Install("ServerFlowControllerBase.StartFlow", () => Patch(harmony, AccessTools.Method(R.T("ServerFlowControllerBase"), "StartFlow"), "StartFlowPrefix", null));
+            hooks.Install("GameProgress.RecordLevelScore", () => Patch(harmony, AccessTools.Method(R.T("GameProgress"), "RecordLevelScore"), "SkipInCustomLevel", null));
+            hooks.Install("GameProgress.RecordLevelProgress", () => Patch(harmony, AccessTools.Method(R.T("GameProgress"), "RecordLevelProgress"), "SkipProgressInCustomLevel", null));
+            hooks.Install("GameProgress.SetLastLevelEntered", () => Patch(harmony, AccessTools.Method(R.T("GameProgress"), "SetLastLevelEntered"), "SkipInCustomLevel", null));
+            hooks.Install("GameUtils.GetLevelID", () => Patch(harmony, AccessTools.Method(R.T("GameUtils"), "GetLevelID"), null, "LevelIdPostfix"));
+            hooks.Install("CoopStarRatingUIController.SetScoreData", () => Patch(harmony, AccessTools.DeclaredMethod(R.T("CoopStarRatingUIController"), "SetScoreData", new[] { typeof(object) }), null, "ResultsTitlePostfix"));
+            hooks.Install("LogicalButtonBase.CanProcessInput", () => Patch(harmony, AccessTools.Method(R.T("LogicalButtonBase"), "CanProcessInput"), null, "BlockInputPostfix"));
+            hooks.Install("LogicalPadValue.CanProcessInput", () => PatchPadValues(harmony));
+            hooks.Install("LogicalKeycodeValue.GetValue", () => Patch(harmony, AccessTools.Method(R.T("LogicalKeycodeValue"), "GetValue"), "BlockValuePrefix", null));
+            hooks.Install("Level Editor menu button", () => MainMenu.AddButton("swofty.levels", "Level Editor", () => LevelEditor.OpenPicker()));
         }
 
         private static void PatchPadValues(Harmony harmony)

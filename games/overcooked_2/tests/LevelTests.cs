@@ -376,5 +376,19 @@ namespace Swofty.Overcooked2.Tests
             Assert.Equal(KindLayer.Item, LevelKinds.Find("extinguisher").Layer);
             Assert.Null(LevelKinds.Find("teleporter"));
         }
+
+        [Fact]
+        public void HookThatThrowsDoesNotStopTheRest()
+        {
+            List<string> installed = new List<string>();
+            List<string> failures = new List<string>();
+            HookSet hooks = new HookSet((name, e) => failures.Add(name + ": " + e.Message));
+            hooks.Install("first", () => installed.Add("first"));
+            hooks.Install("lookup", () => { throw new System.Reflection.AmbiguousMatchException("two GetLevelID"); });
+            hooks.Install("last", () => installed.Add("last"));
+            Assert.Equal(new[] { "first", "last" }, installed);
+            Assert.Equal(new[] { "lookup: two GetLevelID" }, failures);
+            Assert.Equal(new[] { "lookup" }, hooks.Broken);
+        }
     }
 }
