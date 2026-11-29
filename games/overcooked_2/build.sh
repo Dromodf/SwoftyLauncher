@@ -82,6 +82,8 @@ dotnet build examples/hello-kitchen/HelloKitchen.csproj -c "$config" -nologo -v 
 dotnet build examples/taco-stand/TacoStand.csproj -c "$config" -nologo -v quiet
 dotnet build examples/haunted-larder/HauntedLarder.csproj -c "$config" -nologo -v quiet
 dotnet build examples/carousel-cafe/CarouselCafe.csproj -c "$config" -nologo -v quiet
+dotnet build examples/dungeon-larder/DungeonLarder.csproj -c "$config" -nologo -v quiet
+dotnet build examples/dungeon-works/DungeonWorks.csproj -c "$config" -nologo -v quiet
 
 prop() {
   sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" Directory.Build.props | head -n1
@@ -127,7 +129,7 @@ mkdir -p "$sample/dist/swofty.taco-stand"
 cp -r "$sample/swofty.json" "$sample/icon.png" "$sample/models" "$sample/textures" "$sample/icons" "$sample/bin/$config/TacoStand.dll" "$sample/dist/swofty.taco-stand/"
 zip_addon "$sample/dist/swofty.taco-stand" "$sample/dist/swofty.taco-stand-$sample_version.zip"
 
-for map in haunted-larder:HauntedLarder carousel-cafe:CarouselCafe; do
+for map in haunted-larder:HauntedLarder carousel-cafe:CarouselCafe dungeon-larder:DungeonLarder dungeon-works:DungeonWorks; do
   example=examples/${map%%:*}
   id=swofty.${map%%:*}
   version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$example/swofty.json" | head -n1)
