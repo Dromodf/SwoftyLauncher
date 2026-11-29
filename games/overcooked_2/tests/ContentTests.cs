@@ -369,7 +369,7 @@ public sealed class " + className + @" : IAddon
             stock.Ingredients.Add("Cheese");
             stock.Preps.Add("chopped");
 
-            Assert.Equal(new[] { "no station in the kitchen makes it fried", "no crate gives Lettuce" }, RecipeCheck.Problems(Taco(), stock));
+            Assert.Equal(new[] { "no station in the kitchen makes Meat fried", "no crate gives Lettuce" }, RecipeCheck.Problems(Taco(), stock));
         }
 
         [Fact]
@@ -396,7 +396,7 @@ public sealed class " + className + @" : IAddon
             {
                 "Meat doesn't go on the toasted station",
                 "Tortilla can't be chopped",
-                "no station in the kitchen makes it chopped",
+                "no station in the kitchen makes Tortilla chopped",
                 "space/moon-cheese isn't loaded; it needs the addon space",
             }, RecipeCheck.Problems(bad, stock));
         }
@@ -519,5 +519,21 @@ public sealed class " + className + @" : IAddon
 
             Assert.Equal(new[] { "a" }, seen);
         }
-    }
+    
+        [Fact]
+        public void AssetPathsMustBeAbsolute()
+        {
+            ArgumentException e = Assert.Throws<ArgumentException>(() => Assets.Mesh("models/bell.obj"));
+
+            Assert.Equal("asset paths are absolute: use Path.Combine(ctx.Directory, \"models/bell.obj\")", e.Message);
+            Assert.Throws<ArgumentException>(() => Assets.Material(null, "red"));
+        }
+
+        [Fact]
+        public void OutsideTheGameThereAreNoChefs()
+        {
+            Assert.Empty(Content.Chefs);
+            Assert.Throws<InvalidOperationException>(() => Assets.Texture(typeof(ContentTests).Assembly.Location));
+        }
+}
 }

@@ -173,7 +173,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
-        /// <summary>Its own OBJ model and PNG texture, drawn in place of the base station's.</summary>
+        /// <summary>Its own OBJ model and PNG texture, drawn on the base station's worktop (a griddle on a counter).</summary>
         public StationBuilder Model(string obj, string png = null, float scale = 1f)
         {
             Open();
@@ -321,6 +321,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
+        /// <summary>Running speed.</summary>
         public MovementBuilder Speed(float multiplier)
         {
             Open();
@@ -328,6 +329,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
+        /// <summary>How quickly chefs turn to face where they run.</summary>
         public MovementBuilder Acceleration(float multiplier)
         {
             Open();
@@ -467,7 +469,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
-        /// <summary>An emote: chefs play it with the emote key and this slot's direction (1 up, 2 right, 3 down, 4 left).</summary>
+        /// <summary>An emote in slot 1 to 4: the player on the keyboard plays it on their chef with that number key.</summary>
         public AnimationBuilder Emote(int slot)
         {
             Open();

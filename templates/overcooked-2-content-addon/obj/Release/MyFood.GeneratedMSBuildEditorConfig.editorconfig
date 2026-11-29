@@ -1,0 +1,5 @@
+is_global = true
+build_property.RootNamespace = MyFood
+build_property.ProjectDir = /mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/
+build_property.EnableComHosting = 
+build_property.EnableGeneratedComInterfaceComImportInterop = 

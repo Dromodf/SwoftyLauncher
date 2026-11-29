@@ -109,7 +109,7 @@ namespace Swofty.Overcooked2.Content
         /// <summary>Seconds of work (a board) or of cooking (the others) to finish one item.</summary>
         public float Time { get; internal set; }
 
-        /// <summary>Its own model, or null to keep the base station's model.</summary>
+        /// <summary>A model drawn on the base station's worktop, or null.</summary>
         public ModelRef Model { get; internal set; }
 
         /// <summary>A tint over the base station's model, "#rrggbb", or null.</summary>

@@ -1,0 +1,7 @@
+/mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/bin/Release/MyFood.dll
+/mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/obj/Release/MyFood.csproj.AssemblyReference.cache
+/mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/obj/Release/MyFood.GeneratedMSBuildEditorConfig.editorconfig
+/mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/obj/Release/MyFood.AssemblyInfoInputs.cache
+/mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/obj/Release/MyFood.AssemblyInfo.cs
+/mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/obj/Release/MyFood.csproj.CoreCompileInputs.cache
+/mnt/work/F1/wt/oc2-content/templates/overcooked-2-content-addon/obj/Release/MyFood.dll
