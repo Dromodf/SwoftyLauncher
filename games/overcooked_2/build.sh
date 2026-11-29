@@ -55,6 +55,8 @@ fetch "doorstop_LICENSE_$doorstop_version" "$doorstop_license_sha256" "https://r
 
 dotnet build core/Swofty.Overcooked2.Core.csproj -c "$config" -nologo -v quiet
 dotnet build examples/hello-kitchen/HelloKitchen.csproj -c "$config" -nologo -v quiet
+dotnet build examples/haunted-larder/HauntedLarder.csproj -c "$config" -nologo -v quiet
+dotnet build examples/carousel-cafe/CarouselCafe.csproj -c "$config" -nologo -v quiet
 
 prop() {
   sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" Directory.Build.props | head -n1
@@ -76,6 +78,15 @@ example=examples/hello-kitchen
 rm -rf "$example/dist"
 mkdir -p "$example/dist"
 cp "$example/swofty.json" "$example/bin/$config/HelloKitchen.dll" "$example/dist/"
+
+for map in haunted-larder:HauntedLarder carousel-cafe:CarouselCafe; do
+  example=examples/${map%%:*}
+  rm -rf "$example/dist"
+  mkdir -p "$example/dist/art"
+  cp "$example/swofty.json" "$example/bin/$config/${map##*:}.dll" "$example/dist/"
+  cp "$example/art/icon.png" "$example/dist/icon.png"
+  cp "$example"/art/*.png "$example"/art/*.obj "$example/dist/art/"
+done
 
 template=../../templates/overcooked-2-addon
 dotnet build "$template/MyKitchen.csproj" -c "$config" -nologo -v quiet -p:SwoftyCoreDir="$here/dist"
