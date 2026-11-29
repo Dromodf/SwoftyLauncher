@@ -25,6 +25,14 @@ export default {
             { text: "Playing with the launcher", link: "/overcooked-2/guide/playing" },
           ],
         },
+        {
+          text: "Custom levels",
+          items: [
+            { text: "Levels", link: "/overcooked-2/levels/" },
+            { text: "Level editor", link: "/overcooked-2/levels/editor" },
+            { text: "Custom levels online", link: "/overcooked-2/levels/online" },
+          ],
+        },
         launcher,
         releases,
       ],

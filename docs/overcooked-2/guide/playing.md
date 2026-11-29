@@ -9,7 +9,7 @@ description: Pick Overcooked 2 in the bottom-left of the launcher, install and t
 
 The **Game** picker is in the bottom-left of the launcher, on the game art. Select it and pick **Overcooked 2**. Each game shows **Found**, **Found · 2 copies** or **Not found**.
 
-With Overcooked 2 picked, the launcher has four tabs: **Home** with the news, **Library** with your Overcooked 2 addons, **Discover** with the Overcooked 2 Addon Browser, and **Donate**. **Online** and the F1 25 pages, such as Shaders, the DB Editor and Saves, show with F1 25 picked. The launcher remembers the game you picked.
+With Overcooked 2 picked, the launcher has five tabs: **Home** with the news, **Library** with your Overcooked 2 addons, **Discover** with the Overcooked 2 Addon Browser, **Levels** with the custom levels players made (see [Levels](/overcooked-2/levels/)), and **Donate**. **Online** and the F1 25 pages, such as Shaders, the DB Editor and Saves, show with F1 25 picked. The launcher remembers the game you picked.
 
 Next to **Play**, the play bar shows the copy of Overcooked 2 it plays: its Steam build, **STEAM** or **EPIC**, and its folder. With more than one copy, select it and pick **Play this copy** on another.
 
@@ -65,6 +65,7 @@ $DATA/games/overcooked_2/
 ├── addons/<id>/           installed addons
 ├── enabled.json           {"enabled": ["swofty.hello-kitchen"]}
 ├── addon-data/<id>/       each addon's own folder
+├── levels/                custom levels: mine/ and downloaded/ (see Levels)
 ├── sessions/<stamp>/      session.json, core.log, status.json, player.log (Unity's log), output.log
 ├── catalog.json           the Addon Browser's cache
 └── downloads/

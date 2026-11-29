@@ -348,9 +348,10 @@ swofty --game overcooked_2 addons list
 swofty --game overcooked_2 addons install <zip or folder>
 swofty --game overcooked_2 addons enable|disable|remove <id>
 swofty --game overcooked_2 play [--dir <folder>] [--dry-run] [--wait]
+swofty --game overcooked_2 levels list|mine|download <id>|upload <folder or id>|play <id or folder>|delete <id>
 ```
 
-`--game` goes before the command and names the game it is for: `f1_25` (the default) or `overcooked_2`. `swofty games` lists every game the launcher knows, whether it is supported and where it was found. For Overcooked 2, `addons` and `play` work; every other command is for F1 25. See [Playing Overcooked 2 with the launcher](/overcooked-2/guide/playing).
+`--game` goes before the command and names the game it is for: `f1_25` (the default) or `overcooked_2`. `swofty games` lists every game the launcher knows, whether it is supported and where it was found. For Overcooked 2, `addons`, `levels` and `play` work; every other command is for F1 25. `levels` is described in [Levels](/overcooked-2/levels/#the-command-line). See [Playing Overcooked 2 with the launcher](/overcooked-2/guide/playing).
 
 `play` writes the session file, starts Overcooked 2 with [Swofty Core](/overcooked-2/core), and prints the game's process ID and the session folder. `--dir` picks the game folder. `--dry-run` prints the session and the launch without writing or starting anything. `--wait` waits for the game to close, then prints what Swofty Core reported in `status.json`.
 
