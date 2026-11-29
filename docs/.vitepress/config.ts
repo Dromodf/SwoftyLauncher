@@ -45,6 +45,8 @@ const moved: Record<string, string> = {
   "/reference/mods/publishing": "/reference/addons/publishing",
   "/support/index": "/using/donate",
   "/support/thanks": "/using/donate",
+  "/overcooked-2/levels/haunted-larder": "/overcooked-2/levels/rat-run",
+  "/overcooked-2/levels/carousel-cafe": "/overcooked-2/levels/rat-run",
 };
 
 export default defineConfigWithTheme<DocsThemeConfig>({

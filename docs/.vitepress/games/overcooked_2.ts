@@ -31,8 +31,6 @@ export default {
             { text: "Levels", link: "/overcooked-2/levels/" },
             { text: "Level editor", link: "/overcooked-2/levels/editor" },
             { text: "Custom levels online", link: "/overcooked-2/levels/online" },
-            { text: "Haunted Larder", link: "/overcooked-2/levels/haunted-larder" },
-            { text: "Carousel Cafe", link: "/overcooked-2/levels/carousel-cafe" },
             { text: "Rat Run", link: "/overcooked-2/levels/rat-run" },
           ],
         },
