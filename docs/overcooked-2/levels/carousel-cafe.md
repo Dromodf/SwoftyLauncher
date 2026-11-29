@@ -9,10 +9,10 @@ A fairground food stall where the middle of the kitchen is a merry-go-round.
 
 ![Carousel Cafe mid-turn](/screenshots/oc2-map-carousel-cafe.png)
 
-**The shtick:** every 18 seconds the carousel turns a quarter, taking your spinners, boards and half-made food with it.
+**The shtick:** every 18 seconds the carousel turns a quarter, taking your spinners, crates and half-made food with it.
 
 - **HOLD ON!** The bulbs flash for two seconds, then the 3x3 island under the canopy turns.
-- Everything on it rides along: stations, pans, plates, food. Stand too close to a corner and you get shoved.
+- Everything on it rides along: stations, plates, food. Chefs standing next to it go dizzy.
 - Every fourth turn it goes the other way: **REVERSE!**
 - Food left on the ring is delivered to whoever stands on the other side next turn.
 
@@ -29,8 +29,8 @@ The first turn is at 0:15. Every player in an online game sees the same turn at 
 
 ## The addon
 
-The level needs **Carousel Cafe** (`swofty.carousel-cafe`); the launcher installs it when you get or play the level.
-Pick it in your own levels from the editor's addon list and build a full 3x3 island of stations: the island
+The level needs **Carousel Cafe** (`swofty.carousel-cafe`). Install it from Discover or from the level's
+description; the level plays once it is installed. Pick it in your own levels from the editor's addon list and build a full 3x3 island of stations: the island
 nearest the middle of the kitchen is the carousel. Only stations the level placed can turn.
 
-Emote 2 is **Carousel Horse**, and serving any floss gets a twirl.
+Emote 2 is **Carousel Horse**, and serving any floss gets a **Ta-da!**

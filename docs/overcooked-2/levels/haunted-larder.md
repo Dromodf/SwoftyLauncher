@@ -7,7 +7,7 @@ description: A Swofty Launcher showcase level for Overcooked 2. Every 40 seconds
 
 A manor kitchen at midnight, with a ghost in the pantry.
 
-![Haunted Larder in a blackout](/screenshots/oc2-map-haunted-larder.png)
+![Haunted Larder as the lights come back](/screenshots/oc2-map-haunted-larder.png)
 
 **The shtick:** every 40 seconds the candles blow out, and when they relight the ghost has moved the pantry.
 
@@ -21,7 +21,7 @@ The first haunt is at 0:25. Which crates swap is the same for every player in an
 
 | | |
 |---|---|
-| Pumpkin | from a crate; chop it, then brew it |
+| Pumpkin | from a crate; brew it whole |
 | Eyeball | from a crate; brew it whole |
 | Cauldron | a hob that brews, 12 s |
 | Pumpkin Soup | brewed pumpkin, on a plate |
@@ -29,8 +29,8 @@ The first haunt is at 0:25. Which crates swap is the same for every player in an
 
 ## The addon
 
-The level needs **Haunted Larder** (`swofty.haunted-larder`); the launcher installs it when you get or play the
-level. Pick it in your own levels from the editor's addon list: its haunt works in any kitchen, and swaps every crate
+The level needs **Haunted Larder** (`swofty.haunted-larder`). Install it from Discover or from the level's
+description; the level plays once it is installed. Pick it in your own levels from the editor's addon list: its haunt works in any kitchen, and swaps every crate
 the level placed. Crates that are part of the base kitchen stay put.
 
 Emote 1 is **Boo!**, and serving a soup or a stew makes the chef float.
