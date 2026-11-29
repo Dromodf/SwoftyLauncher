@@ -216,7 +216,8 @@ pub(crate) fn rtss_title() -> &'static str {
 pub(crate) fn rtss_text(addons: &[String]) -> String {
     trf!(
         "RivaTuner Statistics Server is running, and while it is, {addons} can't draw over the game. Exit \
-         RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play.",
+         RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play. To keep them \
+         running, add F1_25.exe in RivaTuner Statistics Server and set its Application detection level to None.",
         addons = addons.join(", ")
     )
 }
@@ -1014,7 +1015,8 @@ mod tests {
             rtss_text(&["F1 Broadcast Overlay".into(), "Pitlane".into()]),
             "RivaTuner Statistics Server is running, and while it is, F1 Broadcast Overlay, Pitlane can't draw \
              over the game. Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then \
-             press Play."
+             press Play. To keep them running, add F1_25.exe in RivaTuner Statistics Server and set its \
+             Application detection level to None."
         );
     }
 

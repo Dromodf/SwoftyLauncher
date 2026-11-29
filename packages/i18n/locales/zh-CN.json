@@ -490,7 +490,7 @@
   "Driver Manager is on in {profile}. When you play, its Game drivers changes replace these values from this addon:": "Driver Manager 已在 {profile} 中开启。开始游戏时，它在“Game drivers”中的更改会替换此插件的这些值：",
   "Play anyway": "仍然开始",
   "RivaTuner Statistics Server is running": "RivaTuner Statistics Server 正在运行",
-  "RivaTuner Statistics Server is running, and while it is, {addons} can't draw over the game. Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play.": "RivaTuner Statistics Server 正在运行时，{addons} 无法在游戏画面上绘制。请从系统托盘退出 RivaTuner Statistics Server 和 MSI Afterburner，然后点击“开始游戏”。",
+  "RivaTuner Statistics Server is running, and while it is, {addons} can't draw over the game. Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play. To keep them running, add F1_25.exe in RivaTuner Statistics Server and set its Application detection level to None.": "RivaTuner Statistics Server 正在运行时，{addons} 无法在游戏画面上绘制。请从系统托盘退出 RivaTuner Statistics Server 和 MSI Afterburner，然后点击“开始游戏”。 若要让它们继续运行，请在 RivaTuner Statistics Server 中添加 F1_25.exe，并将其 Application detection level 设为 None。",
   "To use this addon's values, open Driver Manager, go to Game drivers and press Use the stock head and helmet on the driver.": "要使用此插件的值，请打开 Driver Manager，进入“Game drivers”，然后在该车手上点击“Use the stock head and helmet”。",
   "Head": "头部",
   "Helmet": "头盔",
