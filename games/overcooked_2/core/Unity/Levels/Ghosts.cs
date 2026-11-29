@@ -8,17 +8,17 @@ namespace Swofty.Overcooked2.Core
     {
         internal static readonly Dictionary<Renderer, bool> Hidden = new Dictionary<Renderer, bool>();
 
-        internal static GameObject Make(GameObject template, string name)
+        internal static GameObject Make(GameObject template, string name, bool inactive = false)
         {
             Transform src = template.transform;
             GameObject root = new GameObject(name);
             UnityEngine.Object.DontDestroyOnLoad(root);
             root.hideFlags = HideFlags.DontSave;
-            foreach (Renderer r in template.GetComponentsInChildren<Renderer>(false))
+            foreach (Renderer r in template.GetComponentsInChildren<Renderer>(inactive))
             {
                 bool was;
                 bool on = Hidden.TryGetValue(r, out was) ? was : r.enabled;
-                if (!on || !r.gameObject.activeInHierarchy || Inside(r.transform, src))
+                if (!on || (!inactive && !r.gameObject.activeInHierarchy) || (inactive && !r.gameObject.activeSelf) || Inside(r.transform, src))
                 {
                     continue;
                 }

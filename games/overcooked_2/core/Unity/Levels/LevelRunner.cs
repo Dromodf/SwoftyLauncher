@@ -747,12 +747,7 @@ namespace Swofty.Overcooked2.Core
             {
                 KitchenScan scan = KitchenScan.Run();
                 ContentRuntime.BeforeLayout(scan);
-                string movement = armed.Layout.Movement;
-                ContentMovement.LevelWide = movement;
-                if (movement != null)
-                {
-                    CoreBehaviour.Post(() => ContentRuntime.ApplyLevelMovement(movement));
-                }
+                ContentRuntime.LevelMovement(armed.Layout.Movement);
                 List<string> problems = LayoutApplier.Apply(armed, scan);
                 host.Log.Info("custom level " + armed.Id + " built on " + name + ": " + armed.Layout.Place.Count + " placed, " + armed.Layout.Remove.Count + " removed, " + problems.Count + " problem(s)");
                 foreach (string p in problems)

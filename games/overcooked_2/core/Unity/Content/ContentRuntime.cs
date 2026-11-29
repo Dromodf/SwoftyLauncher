@@ -84,7 +84,7 @@ namespace Swofty.Overcooked2.Core
             ContentKitchen.Prepare(scan);
         }
 
-        internal static void ApplyLevelMovement(string id)
+        private static void ApplyLevelMovement(string id)
         {
             ContentItem item = Content.Content.Find(id);
             MovementDefinition def = item == null ? null : item.Definition as MovementDefinition;

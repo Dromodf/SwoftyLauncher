@@ -27,6 +27,7 @@ namespace Swofty.Overcooked2.Core
         internal GUIStyle Heading;
         internal GUIStyle Label;
         internal GUIStyle LabelBold;
+        internal GUIStyle LabelAccent;
         internal GUIStyle Small;
         internal GUIStyle SmallCenter;
         internal GUIStyle Button;
@@ -82,6 +83,7 @@ namespace Swofty.Overcooked2.Core
             s.Label.wordWrap = true;
             s.LabelBold = Text(19, Ink, FontStyle.Bold, s.Font);
             s.LabelBold.wordWrap = true;
+            s.LabelAccent = Text(19, OrangeDark, FontStyle.Bold, s.Font);
             s.Small = Text(15, InkSoft, FontStyle.Normal, s.Font);
             s.Small.wordWrap = true;
             s.SmallCenter = Text(14, Ink, FontStyle.Normal, s.Font);

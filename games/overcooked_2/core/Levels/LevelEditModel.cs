@@ -983,13 +983,13 @@ namespace Swofty.Overcooked2.Core
 
         internal List<string> SpecMissing(RecipeSpec spec)
         {
-            const string noStation = "no station in the kitchen makes it ";
+            const string noStation = "no station in the kitchen makes ";
             List<string> missing = new List<string>();
             foreach (string problem in RecipeCheck.Problems(spec, Stock()))
             {
                 string m = problem;
                 List<string> kinds;
-                if (m.StartsWith(noStation, StringComparison.Ordinal) && Facts.PrepKinds.TryGetValue(m.Substring(noStation.Length), out kinds) && kinds.Count > 0)
+                if (m.StartsWith(noStation, StringComparison.Ordinal) && Facts.PrepKinds.TryGetValue(m.Substring(m.LastIndexOf(' ') + 1), out kinds) && kinds.Count > 0)
                 {
                     m += " (place a " + Label(kinds[0], null, Facts).ToLowerInvariant() + ")";
                 }
