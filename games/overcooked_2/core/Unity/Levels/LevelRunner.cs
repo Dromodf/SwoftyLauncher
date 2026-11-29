@@ -86,6 +86,7 @@ namespace Swofty.Overcooked2.Core
             hooks.Install("LogicalPadValue.CanProcessInput", () => PatchPadValues(harmony));
             hooks.Install("LogicalKeycodeValue.GetValue", () => Patch(harmony, AccessTools.Method(R.T("LogicalKeycodeValue"), "GetValue"), "BlockValuePrefix", null));
             hooks.Install("ClientCutsceneController.StartCutscene", () => Patch(harmony, AccessTools.Method(R.T("ClientCutsceneController"), "StartCutscene"), null, "SkipCutscenePostfix"));
+            hooks.Install("level instructions", () => InstructionsPopup.Install(harmony, host));
             hooks.Install("Level Editor menu button", () => MainMenu.AddButton("swofty.levels", "Level Editor", () => LevelEditor.OpenPicker()));
         }
 
@@ -764,6 +765,7 @@ namespace Swofty.Overcooked2.Core
             {
                 return;
             }
+            InstructionsPopup.OnSceneLoaded();
             EndCurrent();
             LevelEditor.OnSceneLeft();
             if (name.StartsWith(MainMenuScene, StringComparison.Ordinal))

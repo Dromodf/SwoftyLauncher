@@ -100,7 +100,7 @@ namespace Swofty.Overcooked2.Content
             {
                 InstructionsPage page = pages[i];
                 string where = "page " + (i + 1);
-                if (string.IsNullOrEmpty(page.Text) && page.Image == null)
+                if ((page.Text == null || page.Text.Trim().Length == 0) && page.Image == null)
                 {
                     p.Add(where + " needs text or an image");
                 }
