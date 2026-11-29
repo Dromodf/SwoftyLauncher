@@ -115,8 +115,8 @@ namespace Swofty.Overcooked2.Core
                 problems.Add(p.Kind + " at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Kind);
                 return null;
             }
-            GameObject ingredient = p.Kind == "crate" && p.Item != null && p.Item.IndexOf('/') >= 0 ? ContentKitchen.IngredientPrefab(p.Item) : null;
-            if (p.Kind == "crate" && ingredient == null && !scan.Ingredients.TryGetValue(p.Item, out ingredient))
+            GameObject ingredient = p.Kind == "crate" ? CrateItem(scan, p.Item) : null;
+            if (p.Kind == "crate" && ingredient == null)
             {
                 problems.Add("crate at " + p.X + "," + p.Z + ": the base kitchen has no " + p.Item);
                 return null;
@@ -147,6 +147,20 @@ namespace Swofty.Overcooked2.Core
             clone.transform.SetParent(parent, false);
             clone.transform.SetAsLastSibling();
             return clone;
+        }
+
+        internal static GameObject CrateItem(KitchenScan scan, string item)
+        {
+            if (item == null)
+            {
+                return null;
+            }
+            if (item.IndexOf('/') >= 0)
+            {
+                return ContentKitchen.IngredientPrefab(item);
+            }
+            GameObject prefab;
+            return scan.Ingredients.TryGetValue(item, out prefab) ? prefab : null;
         }
 
         private static void Unbatch(GameObject template, GameObject clone)
