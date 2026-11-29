@@ -48,6 +48,7 @@ namespace Swofty.Overcooked2.Core
         private static readonly Dictionary<string, string> hashes = new Dictionary<string, string>();
         private static readonly Dictionary<ulong, string> names = new Dictionary<ulong, string>();
         private static readonly Dictionary<ulong, float> firstSeen = new Dictionary<ulong, float>();
+        private static readonly Dictionary<ulong, string> announced = new Dictionary<ulong, string>();
         private static List<MemberInfo> members = new List<MemberInfo>();
         private static List<FakeMember> fakes = new List<FakeMember>();
         private static bool warned;
@@ -104,6 +105,7 @@ namespace Swofty.Overcooked2.Core
             {
                 host.Log.Warn(FakeMembers.Variable + " is set: showing " + fakes.Count + " fake lobby member(s); debug only");
             }
+            OnlineLog.Install(harmony, host);
             Chalkboard.Install(harmony, host);
             OnlineLevels.Install(harmony, host);
             LobbyMessages.Install(host);
@@ -131,6 +133,7 @@ namespace Swofty.Overcooked2.Core
                     host.Log.Warn("lobby presence failed: " + Events.Describe(e));
                 }
             }
+            OnlineLog.Tick(coordinatorField == null ? null : coordinatorField.GetValue(null));
             OnlineLevels.Tick(now);
             LobbyMessages.Tick();
             Chalkboard.RefreshAll();
@@ -306,8 +309,75 @@ namespace Swofty.Overcooked2.Core
                 f.Addons = fakes[i].OnSwofty && !fakes[i].NoAddons ? localAddons : new List<AddonRef>();
                 now2.Add(f);
             }
+            Announce(now2, now);
             members = now2;
             Publish();
+        }
+
+        private static void Announce(List<MemberInfo> now2, float now)
+        {
+            HashSet<ulong> here = new HashSet<ulong>();
+            foreach (MemberInfo m in now2)
+            {
+                if (m.Fake)
+                {
+                    continue;
+                }
+                here.Add(m.SteamId);
+                string state = m.IsLocal ? "local" : m.Core != null ? "swofty " + m.Core + " " + m.Addons.Count : now - m.Since < UnknownGrace ? "pending" : "vanilla";
+                string was;
+                bool known = announced.TryGetValue(m.SteamId, out was);
+                if (known && was == state)
+                {
+                    continue;
+                }
+                announced[m.SteamId] = state;
+                string who = (string.IsNullOrEmpty(m.Name) ? m.SteamId.ToString() : m.Name) + (m.IsHost ? " (host)" : "");
+                if (!known)
+                {
+                    host.Log.Info("lobby: " + who + (m.IsLocal ? " (you)" : "") + " is in the lobby, " + now2.Count + " player(s)");
+                }
+                if (m.IsLocal || state == "pending")
+                {
+                    continue;
+                }
+                if (m.Core != null)
+                {
+                    host.Log.Info("lobby: " + who + " is on Swofty Launcher, core " + m.Core + ", " + m.Addons.Count + " addon(s): " + AddonList(m.Addons));
+                }
+                else
+                {
+                    host.Log.Info("lobby: " + who + " isn't on Swofty Launcher (no Swofty data after " + UnknownGrace + " s)");
+                }
+            }
+            foreach (ulong id in new List<ulong>(announced.Keys))
+            {
+                if (here.Contains(id))
+                {
+                    continue;
+                }
+                announced.Remove(id);
+                string name = NameOf(id, id == localId);
+                host.Log.Info("lobby: " + (string.IsNullOrEmpty(name) ? id.ToString() : name) + " left");
+            }
+        }
+
+        private static string AddonList(List<AddonRef> addons)
+        {
+            if (addons.Count == 0)
+            {
+                return "none";
+            }
+            StringBuilder sb = new StringBuilder();
+            foreach (AddonRef a in addons)
+            {
+                if (sb.Length > 0)
+                {
+                    sb.Append(", ");
+                }
+                sb.Append(a.Id).Append(' ').Append(a.Version).Append(a.Sha == null ? string.Empty : " #" + a.Sha);
+            }
+            return sb.ToString();
         }
 
         private static void Publish()
