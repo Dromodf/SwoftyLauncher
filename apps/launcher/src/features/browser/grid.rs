@@ -285,7 +285,7 @@ impl Shell {
         self.empty(IconName::PackageSearch, title, body, action, p)
     }
 
-    pub(super) fn browser_columns(
+    pub(crate) fn browser_columns(
         &self,
         filters: Div,
         bar: Div,
@@ -463,21 +463,8 @@ impl Shell {
     }
 
     pub(super) fn scroll_area(&self, body: Stateful<Div>, cx: &Context<Self>) -> Div {
-        div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .child(
-                div()
-                    .id("browser-scroll")
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.browser.scroll)
-                    .child(body.flex_none()),
-            )
-            .child(self.browser.smooth.overlay(&self.browser.scroll, cx))
+        self.browser
+            .smooth
+            .area("browser-scroll", body, &self.browser.scroll, cx)
     }
 }
