@@ -690,11 +690,52 @@ fn turn_off(
     (ours, off)
 }
 
-/// The board of a screen whose records are `members`, beside a stock cap of `cap` slots.
-fn board_of(cap: usize, members: &[usize], own_slots: &[usize]) -> walk::Board {
+/// The warning for the standings board when HUD customisation's tree is past the slot limit.
+fn editor_over(
+    key: &str,
+    board: walk::Board,
+    recs: &[Rec],
+    members: &[usize],
+    own_slots: &[usize],
+) -> Option<walk::EditorOver> {
+    if key != "standings" || !board.editor_over() {
+        return None;
+    }
+    let (addons, off) = turn_off(board, recs, members, own_slots, walk::Board::editor_over);
+    Some(walk::EditorOver { addons, off, board })
+}
+
+type Fragments = Vec<Vec<u8>>;
+
+/// The slots another addon's own tower adds to the board of `facts`: what its layered copy of the
+/// board's instance and mask scenes holds beyond the game's own copy.
+fn foreign_slots(stock: &dyn Stock, facts: &ScreenFacts) -> usize {
+    let slots = |read: &dyn Fn(&str, &str) -> Result<Fragments>, name: &str| -> usize {
+        [facts.stock_erp.as_str(), screens::FLOW_RACE]
+            .iter()
+            .find_map(|erp| {
+                let bytes = read(erp, name).ok()?.into_iter().next()?;
+                let pkg = Pkg::parse(&bytes).ok()?;
+                Some(walk::cost(stock_edit::scene_root(&pkg).ok()?).slots)
+            })
+            .unwrap_or(0)
+    };
+    let mut scenes = vec![facts.instance.scene.clone()];
+    scenes.extend(facts.mask_wraps().into_iter().map(|(_, _, scene)| scene));
+    scenes.sort();
+    scenes.dedup();
+    scenes
+        .iter()
+        .map(|s| slots(&|e, n| stock.read(e, n), s).saturating_sub(slots(&|e, n| stock.game_copy(e, n), s)))
+        .sum()
+}
+
+/// The board of a screen whose records are `members`, beside a stock cap of `cap` slots and the
+/// `foreign` slots of another addon's tower on it.
+fn board_of(cap: usize, members: &[usize], own_slots: &[usize], foreign: usize) -> walk::Board {
     walk::Board {
         cap,
-        hosts: members.iter().map(|i| own_slots[*i]).sum(),
+        hosts: foreign + members.iter().map(|i| own_slots[*i]).sum::<usize>(),
         records: members.len(),
     }
 }
@@ -843,14 +884,17 @@ pub fn compose_screens(
         }
     }
     for (key, (facts, members)) in &by_screen {
-        let board = board_of(cap_slots, members, &own_slots);
+        let foreign = match shared.contains_key(key) {
+            true => foreign_slots(stock, facts),
+            false => 0,
+        };
+        let board = board_of(cap_slots, members, &own_slots, foreign);
         out.lines.push(walk::board_line(key, board));
         if board.over() {
             return Err(too_big(key, facts, board, &recs, members, &own_slots));
         }
-        if key == "standings" && board.editor_over() {
-            let (addons, off) = turn_off(board, &recs, members, &own_slots, walk::Board::editor_over);
-            out.editor = Some(walk::EditorOver { addons, off, board });
+        if let Some(over) = editor_over(key, board, &recs, members, &own_slots) {
+            out.editor = Some(over);
         }
     }
     let mut replay: Option<(Pkg, Pkg)> = None;
@@ -1760,10 +1804,82 @@ mod tests {
     /// SWOFTY 2010, SWOFTY 2011 and TV Timing Tower with the walk slots their own host scenes take
     /// (each record's root and editor copy beside a copy of the cap): one shared host scene took the
     /// race tree past the limit, a host scene each keeps it inside.
+    struct Layered {
+        layered: BTreeMap<String, Vec<u8>>,
+        game: BTreeMap<String, Vec<u8>>,
+    }
+
+    impl Stock for Layered {
+        fn read(&self, _: &str, resource: &str) -> Result<Vec<Vec<u8>>> {
+            self.layered
+                .get(resource)
+                .map(|b| vec![b.clone()])
+                .ok_or_else(|| err(format!("no {resource}")))
+        }
+
+        fn layout(&self, _: &str, _: &str, _: usize) -> Result<swofty_formats::erp::Resource> {
+            Err(err("no layout"))
+        }
+
+        fn header(&self) -> Result<([u8; swofty_formats::erp::HEADER_LEN], u32)> {
+            Err(err("no header"))
+        }
+
+        fn carriers(&self, _: &[&str]) -> Result<BTreeMap<String, Vec<String>>> {
+            Ok(BTreeMap::new())
+        }
+
+        fn game_copy(&self, _: &str, resource: &str) -> Result<Vec<Vec<u8>>> {
+            self.game
+                .get(resource)
+                .map(|b| vec![b.clone()])
+                .ok_or_else(|| err(format!("no {resource}")))
+        }
+    }
+
+    #[test]
+    fn another_addons_tower_on_the_board_counts_toward_the_editor_tree() {
+        let tower = |n: usize| {
+            scene_bytes(
+                screens::STACKED,
+                vec![el(
+                    "tower",
+                    "eNull",
+                    (0..n).map(|i| leaf(&format!("row{i}"))).collect(),
+                )],
+            )
+        };
+        let stock = Layered {
+            layered: BTreeMap::from([(screens::STACKED.to_owned(), tower(13_000))]),
+            game: BTreeMap::from([(screens::STACKED.to_owned(), tower(10))]),
+        };
+        let facts = screens::standings();
+        let foreign = foreign_slots(&stock, &facts);
+        assert!(foreign > 13_000, "{foreign}");
+        let plain = Layered {
+            layered: stock.game.clone(),
+            game: stock.game.clone(),
+        };
+        assert_eq!(foreign_slots(&plain, &facts), 0);
+
+        let input = screen_input("ours.tower", "t");
+        let recs = vec![rec(&input)];
+        let own = [9510 + CAP_SLOTS];
+        let alone = board_of(CAP_SLOTS, &[0], &own, 0);
+        assert!(editor_over("standings", alone, &recs, &[0], &own).is_none());
+        let both = board_of(CAP_SLOTS, &[0], &own, foreign);
+        assert_eq!(both.editor(), 3 * (CAP_SLOTS + own[0] + foreign) + 816);
+        assert!(!both.over());
+        let over = editor_over("standings", both, &recs, &[0], &own).expect("the editor tree is over");
+        assert_eq!(over.off, ["ours.tower"]);
+        let text = super::super::integrate::editor_text(&|a| a.to_owned(), &over);
+        assert!(text.contains("too big for HUD customisation"), "{text}");
+    }
+
     #[test]
     fn the_players_three_towers_fit_the_board() {
         let own = [2291 + CAP_SLOTS, 2292 + CAP_SLOTS, 9510 + CAP_SLOTS];
-        let board = board_of(CAP_SLOTS, &[0, 1, 2], &own);
+        let board = board_of(CAP_SLOTS, &[0, 1, 2], &own, 0);
         let shared = walk::Board {
             cap: 0,
             hosts: 4 * (CAP_SLOTS + 2291 + 2292 + 9510),
@@ -1784,7 +1900,7 @@ mod tests {
         own.extend([9518; 6]);
         own.push(9518);
         let members: Vec<usize> = (0..7).collect();
-        let board = board_of(CAP_SLOTS, &members, &own);
+        let board = board_of(CAP_SLOTS, &members, &own, 0);
         assert_eq!(
             (board.instances(), board.slots(), board.tree()),
             (8, 59416, 76916)
