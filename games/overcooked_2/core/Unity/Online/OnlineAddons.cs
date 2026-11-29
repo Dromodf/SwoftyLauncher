@@ -234,7 +234,7 @@ namespace Swofty.Overcooked2.Core
     internal static class AddonCheck
     {
         internal const string MissingTitle = "Missing addons";
-        internal const string RefusedTitle = "Can't start this level";
+        internal const string RefusedTitle = "Can't start";
 
         internal static List<AddonRef> ParseList(Dictionary<string, object> obj, string key)
         {

@@ -29,7 +29,7 @@ Some players aren't on Swofty Launcher. Things may break.
 A level that lists addons starts only when every player has the host's copy of each one loaded: the same id, version and files. There is no Play anyway.
 
 ```text
-Can't start this level
+Can't start
 Sam isn't on Swofty Launcher, and this level needs addons.
 ```
 
