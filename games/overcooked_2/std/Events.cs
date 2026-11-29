@@ -97,6 +97,46 @@ namespace Swofty.Overcooked2
             }
         }
 
+        internal static void Raise<T1, T2>(Action<T1, T2> handlers, T1 a, T2 b, string what)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+            foreach (Delegate d in handlers.GetInvocationList())
+            {
+                Action<T1, T2> one = (Action<T1, T2>)d;
+                try
+                {
+                    one(a, b);
+                }
+                catch (Exception e)
+                {
+                    LogSink.Write(LogLevel.Error, OwnerOf(one), what + " handler threw: " + Describe(e));
+                }
+            }
+        }
+
+        internal static void Raise<T1, T2, T3>(Action<T1, T2, T3> handlers, T1 a, T2 b, T3 c, string what)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+            foreach (Delegate d in handlers.GetInvocationList())
+            {
+                Action<T1, T2, T3> one = (Action<T1, T2, T3>)d;
+                try
+                {
+                    one(a, b, c);
+                }
+                catch (Exception e)
+                {
+                    LogSink.Write(LogLevel.Error, OwnerOf(one), what + " handler threw: " + Describe(e));
+                }
+            }
+        }
+
         internal static void Invoke(Action action, string what)
         {
             if (action == null)

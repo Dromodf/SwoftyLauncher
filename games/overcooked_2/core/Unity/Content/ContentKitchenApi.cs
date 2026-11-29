@@ -15,6 +15,9 @@ namespace Swofty.Overcooked2.Core
 
         internal void Reset()
         {
+            audio = null;
+            sounds = null;
+            solidMask = -1;
             flow = null;
             timeLimit = -1f;
             scene = null;
@@ -204,6 +207,272 @@ namespace Swofty.Overcooked2.Core
                 }
                 return best ?? Camera.main;
             }
+        }
+
+        public bool IsHost
+        {
+            get { return ContentCooker.IsServer(); }
+        }
+
+        public GameObject ItemOn(GameObject station)
+        {
+            Component c = station == null ? null : station.GetComponent(R.Need("ClientAttachStation"));
+            return c == null ? null : R.Call(c, "InspectItem") as GameObject;
+        }
+
+        public bool TakeAway(GameObject item)
+        {
+            if (item == null || !IsHost || item.GetComponent(R.Need("ServerPhysicalAttachment")) == null)
+            {
+                return false;
+            }
+            for (Transform t = item.transform.parent; t != null; t = t.parent)
+            {
+                if (t.GetComponent(R.Need("PlayerControls")) != null)
+                {
+                    return false;
+                }
+                Component server = t.GetComponent(R.Need("ServerAttachStation"));
+                if (server != null)
+                {
+                    if (R.Call(server, "InspectItem") as GameObject != item)
+                    {
+                        return false;
+                    }
+                    R.Call(server, "TakeItem");
+                    break;
+                }
+            }
+            R.SCall(R.Need("ServerPlayerRespawnManager"), "KillOrRespawn", item, null);
+            return true;
+        }
+
+        public bool IsLocal(GameObject chef)
+        {
+            Component id = chef == null ? null : chef.GetComponent(R.Need("PlayerIDProvider"));
+            return id != null && (bool)R.Call(id, "IsLocallyControlled");
+        }
+
+        public bool Shove(GameObject chef, Vector3 velocity, float seconds)
+        {
+            if (!IsLocal(chef))
+            {
+                return false;
+            }
+            Behaviour impl = chef.GetComponent(R.Need("ClientPlayerControlsImpl_Default")) as Behaviour;
+            if (impl != null && impl.enabled)
+            {
+                R.Call(impl, "ApplyImpact", new Vector2(velocity.x, velocity.z), seconds);
+                return true;
+            }
+            Rigidbody rb = chef.GetComponent<Rigidbody>();
+            if (rb == null)
+            {
+                return false;
+            }
+            rb.velocity = new Vector3(velocity.x, rb.velocity.y, velocity.z);
+            return true;
+        }
+
+        public bool ClearCell(Cell cell, Vector3 axis, float speed)
+        {
+            Vector3 dir = new Vector3(axis.x, 0f, axis.z);
+            if (dir.sqrMagnitude < 1e-6f)
+            {
+                throw new ArgumentException("the axis must point somewhere along the floor");
+            }
+            dir.Normalize();
+            Vector3 centre = PosOf(cell, 0f);
+            Vector3 size = CellSize;
+            float step = Mathf.Abs(dir.x) > Mathf.Abs(dir.z) ? size.x : size.z;
+            Cell plus = CellOf(centre + dir * step);
+            Cell minus = CellOf(centre - dir * step);
+            bool plusFree = Walkable(plus);
+            bool minusFree = Walkable(minus);
+            bool clear = true;
+            foreach (Component c in ContentMovement.Chefs())
+            {
+                GameObject chef = c.gameObject;
+                if (!chef.activeInHierarchy || !IsLocal(chef) || CellOf(chef.transform.position) != cell)
+                {
+                    continue;
+                }
+                clear = false;
+                Vector3 off = chef.transform.position - centre;
+                int side = Kitchen.PushSide(off.x * dir.x + off.z * dir.z, plusFree, minusFree);
+                Shove(chef, dir * side * speed, 0.2f);
+            }
+            if (IsHost)
+            {
+                foreach (GameObject item in LooseItemsIn(cell))
+                {
+                    Vector3 off = item.transform.position - centre;
+                    int side = Kitchen.PushSide(off.x * dir.x + off.z * dir.z, plusFree, minusFree);
+                    Cell? to = side > 0 && plusFree ? plus : (side < 0 && minusFree ? minus : Kitchen.Nearest(cell, Walkable, 6));
+                    if (to.HasValue)
+                    {
+                        Drop(item, to.Value);
+                    }
+                }
+            }
+            return clear;
+        }
+
+        private void Drop(GameObject item, Cell cell)
+        {
+            Vector3 to = PosOf(cell, Mathf.Max(item.transform.position.y, 0.4f));
+            Rigidbody rb = item.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.position = to;
+                rb.velocity = Vector3.zero;
+            }
+            item.transform.position = to;
+        }
+
+        private List<GameObject> LooseItemsIn(Cell cell)
+        {
+            List<GameObject> found = new List<GameObject>();
+            Type attachment = R.T("ServerPhysicalAttachment");
+            if (attachment == null)
+            {
+                return found;
+            }
+            Vector3 centre = PosOf(cell, 0.6f);
+            Vector3 half = CellSize * 0.48f;
+            half.y = 0.8f;
+            foreach (Collider col in Physics.OverlapBox(centre, half))
+            {
+                Component a = col.GetComponentInParent(attachment);
+                if (a != null && !found.Contains(a.gameObject) && !(bool)R.Call(a, "IsAttached"))
+                {
+                    found.Add(a.gameObject);
+                }
+            }
+            return found;
+        }
+
+        private int solidMask = -1;
+
+        public bool Walkable(Cell cell)
+        {
+            Vector3 size = CellSize;
+            Vector3 centre = PosOf(cell, 0f);
+            if (CellOf(centre) != cell || Occupant(cell) != null)
+            {
+                return false;
+            }
+            if (solidMask == -1)
+            {
+                solidMask = SolidMask();
+            }
+            RaycastHit hit;
+            if (!Physics.Raycast(centre + Vector3.up * 3f, Vector3.down, out hit, 6f, ~0, QueryTriggerInteraction.Ignore) || hit.point.y > 1.2f)
+            {
+                return false;
+            }
+            Vector3 half = new Vector3(size.x * 0.3f, 0.45f, size.z * 0.3f);
+            return !Physics.CheckBox(new Vector3(centre.x, hit.point.y + 0.6f, centre.z), half, Quaternion.identity, solidMask, QueryTriggerInteraction.Ignore);
+        }
+
+        private static int SolidMask()
+        {
+            int players = LayerMask.NameToLayer("Players");
+            int mask = 0;
+            for (int l = 0; l < 32; l++)
+            {
+                string name = LayerMask.LayerToName(l);
+                if (l == players || (players >= 0 && Physics.GetIgnoreLayerCollision(players, l)))
+                {
+                    continue;
+                }
+                if (name == "Ground" || name == "SlopedGround" || name == "Attachments" || name == "KillPlane" || name == "Default")
+                {
+                    continue;
+                }
+                mask |= 1 << l;
+            }
+            return mask;
+        }
+
+        public bool Pressed(GameObject chef, ChefButton button)
+        {
+            if (!IsLocal(chef))
+            {
+                return false;
+            }
+            Component controls = chef.GetComponent(R.Need("PlayerControls"));
+            object scheme = controls == null ? null : R.Get(controls, "ControlScheme");
+            if (scheme == null)
+            {
+                return false;
+            }
+            string field = button == ChefButton.PickUp ? "m_pickupButton" : button == ChefButton.Use ? "m_worksurfaceUseButton" : "m_dashButton";
+            object b = R.Get(scheme, field);
+            return b != null && (bool)R.Call(b, "JustPressed");
+        }
+
+        private UnityEngine.Object audio;
+        private HashSet<string> sounds;
+        private MethodInfo trigger;
+        private readonly HashSet<string> missing = new HashSet<string>(StringComparer.Ordinal);
+
+        public bool PlaySound(string name)
+        {
+            Type tags = R.Need("GameOneShotAudioTag");
+            if (string.IsNullOrEmpty(name) || !Enum.IsDefined(tags, name))
+            {
+                throw new ArgumentException("the game has no sound " + name + "; Kitchen.Sounds lists them");
+            }
+            Type manager = R.Need("AudioManager");
+            if (audio == null)
+            {
+                audio = UnityEngine.Object.FindObjectOfType(manager);
+                sounds = null;
+                if (audio == null)
+                {
+                    return false;
+                }
+            }
+            if (sounds == null)
+            {
+                sounds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (object dir in R.List(R.Get(audio, "m_audioDirectories")))
+                {
+                    foreach (object entry in R.List(dir == null ? null : R.Get(dir, "OneShotAudio")))
+                    {
+                        sounds.Add(R.Get(entry, "Tag").ToString());
+                    }
+                }
+                trigger = manager.GetMethod("TriggerAudio", new[] { tags, typeof(int) });
+            }
+            if (!sounds.Contains(name) || trigger == null)
+            {
+                if (missing.Add(name))
+                {
+                    ContentRuntime.Log.Warn("content: the game has no recording for the sound " + name + " in this kitchen");
+                }
+                return false;
+            }
+            trigger.Invoke(audio, new object[] { Enum.Parse(tags, name), 0 });
+            return true;
+        }
+
+        public List<string> Sounds()
+        {
+            Type tags = R.T("GameOneShotAudioTag");
+            List<string> list = new List<string>();
+            if (tags != null)
+            {
+                foreach (string n in Enum.GetNames(tags))
+                {
+                    if (n != "COUNT")
+                    {
+                        list.Add(n);
+                    }
+                }
+            }
+            return list;
         }
     }
 }
