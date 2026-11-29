@@ -3,14 +3,16 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::f32::consts::PI;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::ui::scale::px;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, Side, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_i18n::{tr, trn};
@@ -20,18 +22,30 @@ use crate::shell::Shell;
 use crate::ui::theme::Palette;
 
 /// The side of a card in the stack.
-const CARD: f32 = 42.;
-/// The back card's offset from the front one and its tilt in degrees, at rest and fanned out on hover. Fanned out,
-/// it still fits in the button, which clips what is outside it.
-const REST: (f32, f32, f32) = (7., -7., 9.);
-const FAN: (f32, f32, f32) = (12., -12., 18.);
-/// How many tilts between rest and fanned out the back card is drawn at.
-const FRAMES: usize = 9;
-/// The back card's picture is this much larger than the card, so a tilted card fits in it.
+const CARD: f32 = 52.;
+/// Where a card sits around the front card's centre: its offset and its tilt in degrees.
+type Pose = (f32, f32, f32);
+/// The back card at rest and fanned out on hover.
+const REST: Pose = (6., -6., 8.);
+const FAN: Pose = (13., -8., 15.);
+/// The room left of the stack at rest, and from the stack to the game's name.
+const EDGE: f32 = 12.;
+/// The play bar's padding before the game's name.
+const NAME_PAD: f32 = 16.;
+/// How far the hover highlight reaches past the stack at rest.
+const HIGHLIGHT_PAD: f32 = 5.;
+/// How far the two cards swing apart halfway through a swap.
+const SWING: f32 = 6.;
+/// The card drawn at every whole degree from flat to fanned out.
+const FRAMES: usize = FAN.2 as usize + 1;
+/// A card's picture is this much larger than the card, so a tilted card fits in it.
 const ROOM: f32 = 1.34;
-/// The card's side in the back card's picture, in pixels.
+/// The card's side in a tilted card's picture, in pixels.
 const CARD_PIXELS: u32 = 120;
-const FAN_TIME: Duration = Duration::from_millis(240);
+const FAN_TIME: Duration = Duration::from_millis(220);
+const SWAP_TIME: Duration = Duration::from_millis(300);
+/// The page and the tabs fading in after the game changes.
+const TICK: Duration = Duration::from_millis(16);
 /// How bright the card behind is, and how wide its light rim is in pixels.
 const BEHIND: f32 = 0.88;
 const RIM: f32 = 2.5;
@@ -71,14 +85,106 @@ pub(crate) fn art(image: Option<ImageSource>, size: f32, p: Palette) -> Div {
     }
 }
 
-/// The picker's stack: each game's card, square with rounded corners, and drawn behind at each tilt, and whether the
-/// pointer is over it.
+/// The picker's stack: each game's card, flat and drawn at each tilt, and its motion: the back card fanning out
+/// while the pointer is over it, and the cards swapping when the game changes.
 #[derive(Default)]
 pub(crate) struct Stack {
     cards: HashMap<GameId, Arc<RenderImage>>,
     tilted: HashMap<GameId, Arc<[Arc<RenderImage>]>>,
     started: Cell<bool>,
     hovered: bool,
+    /// How far the back card was fanned out when the pointer last came or went, and when.
+    fan_from: f32,
+    fan_since: Option<Instant>,
+    /// The game on top, and the one it replaced and when.
+    shown: Cell<Option<GameId>>,
+    swap: Cell<Option<(GameId, Instant)>>,
+    ticking: Cell<bool>,
+}
+
+impl Stack {
+    fn fan(&self, now: Instant) -> f32 {
+        let to = f32::from(u8::from(self.hovered));
+        match self.fan_since {
+            Some(since) => {
+                self.fan_from + (to - self.fan_from) * ease_out_quint()(progress(since, now, FAN_TIME))
+            }
+            None => to,
+        }
+    }
+
+    /// The game that was on top while it swaps with the one now on top, and how far along that is.
+    fn swapping(&self, now: Instant) -> Option<(GameId, f32)> {
+        let (from, since) = self.swap.get()?;
+        let t = progress(since, now, SWAP_TIME);
+        (t < 1.).then(|| (from, ease_in_out(t)))
+    }
+
+    fn moving(&self, now: Instant) -> bool {
+        self.swapping(now).is_some() || self.fan_since.is_some_and(|since| now < since + FAN_TIME)
+    }
+
+    /// Starts a swap when the game shown is no longer `active`, from the dropdown or anywhere else.
+    fn note_game(&self, active: GameId) {
+        match self.shown.replace(Some(active)) {
+            Some(was) if was != active => {
+                self.swap.set(Some((was, Instant::now())));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// How far along `time` from `since` it is at `now`, from 0 to 1.
+fn progress(since: Instant, now: Instant, time: Duration) -> f32 {
+    (now.saturating_duration_since(since).as_secs_f32() / time.as_secs_f32()).min(1.)
+}
+
+/// How far a card tilted by `degrees` reaches from its centre, sideways or up and down, with its rounded corners.
+fn reach(degrees: f32) -> f32 {
+    let (sin, cos) = degrees.abs().to_radians().sin_cos();
+    let radius = CARD * 0.21;
+    (CARD / 2. - radius) * (sin + cos) + radius
+}
+
+/// The stack at rest around the front card's centre: left, top, right and bottom.
+fn rest_bounds() -> [f32; 4] {
+    let r = reach(REST.2);
+    [
+        -CARD / 2.,
+        (REST.1 - r).min(-CARD / 2.),
+        (REST.0 + r).max(CARD / 2.),
+        CARD / 2.,
+    ]
+}
+
+/// The picker's width and height in the play bar, and the front card's centre in it, which puts the stack at rest in
+/// the middle of the bar and as far from the window's edge as from the game's name.
+fn slot() -> (f32, f32, (f32, f32)) {
+    let [left, top, right, bottom] = rest_bounds();
+    let height = super::HEIGHT - 1.;
+    let width = EDGE + (right - left) + EDGE - NAME_PAD;
+    (width, height, (EDGE - left, (height - top - bottom) / 2.))
+}
+
+fn mix(a: Pose, b: Pose, t: f32) -> Pose {
+    (
+        a.0 + (b.0 - a.0) * t,
+        a.1 + (b.1 - a.1) * t,
+        a.2 + (b.2 - a.2) * t,
+    )
+}
+
+/// The card coming forward and the one going behind, `t` of the way through a swap with the card behind at `back`:
+/// they swing apart, the new one up and right and the old one down and left, and pass halfway.
+fn swap_poses(t: f32, back: Pose) -> (Pose, Pose) {
+    let swing = SWING * (PI * t).sin();
+    let coming = mix(back, (0., 0., 0.), t);
+    let going = mix((0., 0., 0.), back, t);
+    (
+        (coming.0 + swing, coming.1 - swing, coming.2),
+        (going.0 - swing, going.1 + swing, going.2),
+    )
 }
 
 /// The art's bytes to draw the cards from for each game: F1 25's own, the Steam art of the others.
@@ -102,22 +208,32 @@ fn sources(games: &[(GameId, Option<Arc<Image>>)]) -> Vec<(GameId, Vec<u8>, imag
 
 /// The tilt in degrees of frame `i` of [`FRAMES`].
 fn tilt(i: usize) -> f32 {
-    REST.2 + (FAN.2 - REST.2) * i as f32 / (FRAMES - 1) as f32
+    FAN.2 * i as f32 / (FRAMES - 1) as f32
+}
+
+/// The frame for a card tilted by `degrees`.
+fn frame(degrees: f32) -> usize {
+    ((degrees / FAN.2 * (FRAMES - 1) as f32).round().max(0.) as usize).min(FRAMES - 1)
+}
+
+/// How much a card tilted by `degrees` looks like the one behind: none flat, all from the tilt at rest on.
+fn behind(degrees: f32) -> f32 {
+    (degrees / REST.2).clamp(0., 1.)
 }
 
 /// The card `source` (any size; a square from its middle, nearer the top of a tall one, where the title usually is)
 /// with rounded corners, `pixels` wide, in straight RGBA.
 fn card(source: &image::RgbaImage, pixels: u32) -> (u32, Vec<u8>) {
-    drawn(source, pixels, 0., false)
+    drawn(source, pixels, 1., 0.)
 }
 
-/// The card `source` drawn tilted by `degrees`, a little darker as the card behind, with a light rim, rounded corners
-/// and clear around it, in straight RGBA.
+/// The card `source` drawn tilted by `degrees` with clear around it, in straight RGBA; the more it tilts towards the
+/// rest of the card behind, the darker it is and the lighter its rim.
 fn tilted(source: &image::RgbaImage, degrees: f32) -> (u32, Vec<u8>) {
-    drawn(source, CARD_PIXELS, degrees, true)
+    drawn(source, CARD_PIXELS, ROOM, degrees)
 }
 
-fn drawn(source: &image::RgbaImage, pixels: u32, degrees: f32, behind: bool) -> (u32, Vec<u8>) {
+fn drawn(source: &image::RgbaImage, pixels: u32, room: f32, degrees: f32) -> (u32, Vec<u8>) {
     let side = source.width().min(source.height());
     let square = image::imageops::crop_imm(
         source,
@@ -128,14 +244,11 @@ fn drawn(source: &image::RgbaImage, pixels: u32, degrees: f32, behind: bool) -> 
     )
     .to_image();
     let card = image::imageops::resize(&square, pixels, pixels, image::imageops::FilterType::Triangle);
-    let out = if behind {
-        (pixels as f32 * ROOM).ceil() as u32
-    } else {
-        pixels
-    };
+    let out = (pixels as f32 * room).ceil() as u32;
     let (half_out, half_card) = (out as f32 / 2., pixels as f32 / 2.);
     let radius = pixels as f32 * 0.21;
-    let shade = if behind { BEHIND } else { 1. };
+    let behind = behind(degrees);
+    let shade = 1. - (1. - BEHIND) * behind;
     let (sin, cos) = degrees.to_radians().sin_cos();
     let mut bytes = vec![0u8; (out * out * 4) as usize];
     for y in 0..out {
@@ -148,11 +261,7 @@ fn drawn(source: &image::RgbaImage, pixels: u32, degrees: f32, behind: bool) -> 
             if cover <= 0. {
                 continue;
             }
-            let rim = if behind {
-                (edge + RIM).clamp(0., 1.) * 0.45
-            } else {
-                0.
-            };
+            let rim = (edge + RIM).clamp(0., 1.) * 0.45 * behind;
             let pixel = sample(&card, u + half_card - 0.5, v + half_card - 0.5);
             let at = ((y * out + x) * 4) as usize;
             for c in 0..3 {
@@ -181,7 +290,7 @@ fn sample(card: &image::RgbaImage, x: f32, y: f32) -> [f32; 4] {
     })
 }
 
-/// A game's card and its back card at each tilt.
+/// A game's card, flat and at each tilt.
 type Drawn = (Arc<RenderImage>, Option<Arc<[Arc<RenderImage>]>>);
 
 fn draw(bytes: &[u8], format: image::ImageFormat) -> Option<Drawn> {
@@ -269,38 +378,53 @@ impl Shell {
         .detach();
     }
 
-    /// The card behind: the next game's, tilted, fanning out further while the pointer is over the stack.
-    fn back_card(&self, game: GameId, p: Palette) -> AnyElement {
-        let hovered = self.picker.hovered;
-        let front = (CARD / 2., 56. - CARD / 2.);
-        let Some(frames) = self.picker.tilted.get(&game).cloned() else {
+    /// Keeps the window redrawing while the stack moves.
+    fn tick_picker(&self, cx: &mut Context<Self>) {
+        if self.picker.ticking.replace(true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(TICK).await;
+                let more = this
+                    .update(cx, |s, cx| {
+                        cx.notify();
+                        let more = s.picker.moving(Instant::now());
+                        s.picker.ticking.set(more);
+                        more
+                    })
+                    .unwrap_or(false);
+                if !more {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// `game`'s card at `pose` around the front card's centre `at`: drawn tilted, else its art flat.
+    fn posed(&self, game: GameId, at: (f32, f32), pose: Pose, p: Palette) -> AnyElement {
+        let Some(frames) = self.picker.tilted.get(&game) else {
             return art(self.art_of(game), CARD, p)
                 .absolute()
-                .left(px(front.0 - CARD / 2. + REST.0))
-                .top(px(front.1 - CARD / 2. + REST.1))
-                .opacity(0.7)
+                .left(px(at.0 + pose.0 - CARD / 2.))
+                .top(px(at.1 + pose.1 - CARD / 2.))
+                .when(pose.2 > 0., |d| d.opacity(0.7))
                 .into_any_element();
         };
         let side = CARD * ROOM;
         div()
             .absolute()
+            .left(px(at.0 + pose.0 - side / 2.))
+            .top(px(at.1 + pose.1 - side / 2.))
             .size(px(side))
-            .with_animation(
-                ("game-picker-fan", usize::from(hovered)),
-                Animation::new(FAN_TIME).with_easing(ease_out_quint()),
-                move |el, t| {
-                    let f = if hovered { t } else { 1. - t };
-                    let (ox, oy) = (REST.0 + (FAN.0 - REST.0) * f, REST.1 + (FAN.1 - REST.1) * f);
-                    let frame = &frames[((FRAMES - 1) as f32 * f).round() as usize];
-                    el.left(px(front.0 + ox - side / 2.))
-                        .top(px(front.1 + oy - side / 2.))
-                        .child(img(frame.clone()).size_full())
-                },
-            )
+            .child(img(frames[frame(pose.2)].clone()).size_full())
             .into_any_element()
     }
 
-    fn stack(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The cards: the game's on top and the next game's tilted behind, fanning out while the pointer is over them
+    /// and swapping places when the game changes.
+    fn stack(&self, at: (f32, f32), p: Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let active = self.games.active;
         let offered = self.games.offered();
         let next = offered
@@ -309,30 +433,39 @@ impl Shell {
             .map(|i| offered[(i + 1) % offered.len()])
             .filter(|g| *g != active);
         self.draw_cards(cx);
+        self.picker.note_game(active);
+        let now = Instant::now();
+        if self.picker.moving(now) {
+            self.tick_picker(cx);
+        }
+        let Some(next) = next else {
+            let (width, height, _) = slot();
+            let centre = ((width + NAME_PAD) / 2., height / 2.);
+            return vec![self.posed(active, centre, (0., 0., 0.), p)];
+        };
+        let back = mix(REST, FAN, self.picker.fan(now));
+        let swap = self
+            .picker
+            .swapping(now)
+            .filter(|_| self.picker.tilted.contains_key(&active));
+        if let Some((was, t)) = swap {
+            let (coming, going) = swap_poses(t, back);
+            let coming = self.posed(active, at, coming, p);
+            let going = self.posed(was, at, going, p);
+            return if t < 0.5 {
+                vec![coming, going]
+            } else {
+                vec![going, coming]
+            };
+        }
         let front = div()
             .absolute()
-            .left(px(-2.))
-            .bottom(px(-2.))
-            .p(px(2.))
-            .rounded(px(CARD * 0.21 + 2.))
-            .bg(p.chrome)
+            .left(px(at.0 - CARD / 2.))
+            .top(px(at.1 - CARD / 2.))
+            .rounded(px(CARD * 0.21))
             .shadow_md()
             .child(art(self.art_of(active), CARD, p));
-        div()
-            .id("game-picker-stack")
-            .relative()
-            .size(px(56.))
-            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                if this.picker.hovered != *hovered {
-                    this.picker.hovered = *hovered;
-                    cx.notify();
-                }
-            }))
-            .children(next.map(|g| self.back_card(g, p)))
-            .child(match next {
-                Some(_) => front.into_any_element(),
-                None => art(self.art_of(active), 56., p).into_any_element(),
-            })
+        vec![self.posed(next, at, back, p), front.into_any_element()]
     }
 
     pub(super) fn game_picker(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -347,14 +480,17 @@ impl Shell {
                 (g, self.art_of(g), found, line)
             })
             .collect();
+        let (width, height, at) = slot();
+        let [left, top, right, bottom] = rest_bounds();
+        let highlight = (
+            right - left + 2. * HIGHLIGHT_PAD,
+            (bottom - top + 2. * HIGHLIGHT_PAD).min(height - 8.),
+        );
         let button = Button::new("game-picker")
             .ghost()
-            .w(px(64.))
-            .h(px(64.))
-            .m(px(4.))
-            .p(px(4.))
+            .w(px(highlight.0))
+            .h(px(highlight.1))
             .rounded(px(14.))
-            .child(self.stack(p, cx))
             .tooltip(tr("Pick the game"))
             .dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, _, _| {
                 menu = menu.min_w(px(300.)).check_side(Side::Right).label(tr("Game"));
@@ -402,14 +538,35 @@ impl Shell {
                 menu
             });
         div()
+            .id("game-picker-slot")
             .relative()
             .flex_shrink_0()
+            .w(px(width))
+            .h(px(height))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                let stack = &mut this.picker;
+                if stack.hovered != *hovered {
+                    let now = Instant::now();
+                    stack.fan_from = stack.fan(now);
+                    stack.fan_since = Some(now);
+                    stack.hovered = *hovered;
+                    this.tick_picker(cx);
+                    cx.notify();
+                }
+            }))
             .capture_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, window, cx| {
                 if ev.button == MouseButton::Left {
                     this.tour_target_pressed(GAME_PICKER.target, window, cx);
                 }
             }))
-            .child(button)
+            .child(
+                div()
+                    .absolute()
+                    .left(px(EDGE - HIGHLIGHT_PAD))
+                    .top(px((height - highlight.1) / 2.))
+                    .child(button),
+            )
+            .children(self.stack(at, p, cx))
             .child(self.tours.target(GAME_PICKER.target))
             .into_any_element()
     }
@@ -417,13 +574,80 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{BEHIND, CARD_PIXELS, FAN, FRAMES, REST, ROOM, card, tilt, tilted};
+    use super::{
+        BEHIND, CARD_PIXELS, EDGE, FAN, FRAMES, NAME_PAD, Pose, REST, ROOM, card, frame, mix, reach,
+        rest_bounds, slot, swap_poses, tilt, tilted,
+    };
 
     #[test]
-    fn the_back_card_tilts_from_rest_to_fanned_out() {
-        assert_eq!(tilt(0), REST.2);
+    fn the_frames_go_from_flat_to_fanned_out_and_rest_has_its_own() {
+        assert_eq!(tilt(0), 0.);
         assert_eq!(tilt(FRAMES - 1), FAN.2);
         assert!((1..FRAMES).all(|i| tilt(i) > tilt(i - 1)));
+        assert_eq!(tilt(frame(REST.2)), REST.2);
+        assert_eq!(frame(-1.), 0);
+        assert_eq!(frame(FAN.2 + 5.), FRAMES - 1);
+    }
+
+    /// The box a card at `pose` covers in the picker, with the front card's centre at `at`.
+    fn covers(at: (f32, f32), pose: Pose) -> [f32; 4] {
+        let r = reach(pose.2);
+        [
+            at.0 + pose.0 - r,
+            at.1 + pose.1 - r,
+            at.0 + pose.0 + r,
+            at.1 + pose.1 + r,
+        ]
+    }
+
+    #[test]
+    fn the_stack_at_rest_sits_in_the_middle_of_the_bar_as_far_from_the_edge_as_from_the_name() {
+        let (width, height, at) = slot();
+        let [left, top, right, bottom] = rest_bounds();
+        let (left, top, right, bottom) = (at.0 + left, at.1 + top, at.0 + right, at.1 + bottom);
+        assert!((top - (height - bottom)).abs() < 0.01);
+        assert!((left - EDGE).abs() < 0.01);
+        assert!((width + NAME_PAD - right - EDGE).abs() < 0.01);
+        assert!(bottom - top > 0.8 * height, "the stack fills most of the bar");
+    }
+
+    #[test]
+    fn no_card_leaves_the_bar_or_reaches_the_name_at_rest_fanned_out_or_swapping() {
+        let (width, height, at) = slot();
+        let inside = |pose: Pose| {
+            let [l, t, r, b] = covers(at, pose);
+            l >= 0. && t >= 0. && r <= width + NAME_PAD && b <= height
+        };
+        for f in 0..=10 {
+            let back = mix(REST, FAN, f as f32 / 10.);
+            assert!(inside(back), "back card at {back:?}");
+            for s in 0..=20 {
+                let (coming, going) = swap_poses(s as f32 / 20., back);
+                assert!(inside(coming) && inside(going), "swap at {s}/20 with {back:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_swap_brings_the_back_card_forward_and_sends_the_front_one_behind() {
+        let (coming, going) = swap_poses(0., REST);
+        assert_eq!((coming, going), (REST, (0., 0., 0.)));
+        let (coming, going) = swap_poses(1., REST);
+        assert!((coming.0.abs() + coming.1.abs() + coming.2.abs()) < 1e-4);
+        assert!((going.0 - REST.0).abs() < 1e-4 && (going.1 - REST.1).abs() < 1e-4 && going.2 == REST.2);
+        let (coming, going) = swap_poses(0.5, REST);
+        assert!(
+            coming.0 > going.0 && coming.1 < going.1,
+            "halfway they swing apart"
+        );
+    }
+
+    #[test]
+    fn a_flat_frame_is_not_darkened() {
+        let source = image::RgbaImage::from_pixel(100, 100, image::Rgba([200, 100, 50, 255]));
+        let (side, pixels) = tilted(&source, 0.);
+        let middle = &pixels[(((side / 2) * side + side / 2) * 4) as usize..][..4];
+        assert_eq!(middle, [200, 100, 50, 255]);
     }
 
     #[test]
