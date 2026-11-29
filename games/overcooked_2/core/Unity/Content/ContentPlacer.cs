@@ -67,13 +67,13 @@ namespace Swofty.Overcooked2.Core
             {
                 pos = station != null ? LayoutApplier.AttachPoint(station) : scan.PosOf(p.X, p.Z, scan.FloorY);
             }
-            clone.transform.SetParent(parent, false);
-            clone.transform.position = pos;
-            clone.transform.rotation = rot;
+            clone.transform.localPosition = parent == null ? pos : parent.InverseTransformPoint(pos);
+            clone.transform.localRotation = parent == null ? rot : Quaternion.Inverse(parent.rotation) * rot;
             if (info.HasTemplate)
             {
                 clone.transform.localScale = info.Scale;
             }
+            clone.transform.SetParent(parent, false);
             clone.transform.SetAsLastSibling();
             ContentProps.Placed(clone, p.X, p.Z);
             return clone;
