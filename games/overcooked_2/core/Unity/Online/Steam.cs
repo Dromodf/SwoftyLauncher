@@ -20,10 +20,19 @@ namespace Swofty.Overcooked2.Core
         private static MethodInfo getSteamId;
         private static MethodInfo getFriendName;
         private static MethodInfo getPersonaName;
+        private static MethodInfo sendPacket;
+        private static MethodInfo packetAvailable;
+        private static MethodInfo readPacket;
+        private static object reliable;
 
         internal static bool Ready
         {
             get { return getNumMembers != null; }
+        }
+
+        internal static bool CanSendPackets
+        {
+            get { return sendPacket != null && packetAvailable != null && readPacket != null; }
         }
 
         internal static bool Resolve(Type idType)
@@ -58,6 +67,15 @@ namespace Swofty.Overcooked2.Core
             {
                 getFriendName = AccessTools.Method(friends, "GetFriendPersonaName", new[] { steamIdType });
                 getPersonaName = AccessTools.Method(friends, "GetPersonaName");
+            }
+            Type networking = steamworks.GetType("Steamworks.SteamNetworking");
+            Type sendType = steamworks.GetType("Steamworks.EP2PSend");
+            if (networking != null && sendType != null)
+            {
+                sendPacket = AccessTools.Method(networking, "SendP2PPacket", new[] { steamIdType, typeof(byte[]), typeof(uint), sendType, typeof(int) });
+                packetAvailable = AccessTools.Method(networking, "IsP2PPacketAvailable", new[] { typeof(uint).MakeByRefType(), typeof(int) });
+                readPacket = AccessTools.Method(networking, "ReadP2PPacket", new[] { typeof(byte[]), typeof(uint), typeof(uint).MakeByRefType(), steamIdType.MakeByRefType(), typeof(int) });
+                reliable = Enum.Parse(sendType, "k_EP2PSendReliable");
             }
             MethodInfo count = AccessTools.Method(mm, "GetNumLobbyMembers", new[] { steamIdType });
             if (steamIdCtor == null || steamIdValue == null || getMemberData == null || setMemberData == null || getLobbyData == null || setLobbyData == null
@@ -123,6 +141,37 @@ namespace Swofty.Overcooked2.Core
         internal static bool SetLobbyData(ulong lobby, string key, string value)
         {
             return (bool)setLobbyData.Invoke(null, new[] { Id(lobby), key, value });
+        }
+
+        internal static bool SendPacket(ulong to, byte[] data, int channel)
+        {
+            return (bool)sendPacket.Invoke(null, new object[] { Id(to), data, (uint)data.Length, reliable, channel });
+        }
+
+        internal static byte[] ReadPacket(int channel, out ulong from)
+        {
+            from = 0;
+            object[] probe = { 0u, channel };
+            if (!(bool)packetAvailable.Invoke(null, probe))
+            {
+                return null;
+            }
+            uint size = (uint)probe[0];
+            byte[] buffer = new byte[size];
+            object[] args = { buffer, size, 0u, null, channel };
+            if (!(bool)readPacket.Invoke(null, args))
+            {
+                return null;
+            }
+            from = Value(args[3]);
+            uint read = (uint)args[2];
+            if (read < size)
+            {
+                byte[] exact = new byte[read];
+                Array.Copy(buffer, exact, (int)read);
+                return exact;
+            }
+            return buffer;
         }
 
         internal static string Name(ulong member, bool local)

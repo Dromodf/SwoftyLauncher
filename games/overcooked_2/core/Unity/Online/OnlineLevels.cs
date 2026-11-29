@@ -11,6 +11,9 @@ namespace Swofty.Overcooked2.Core
         internal const string ConfirmTitle = "Custom level";
         internal const string ConfirmBody = "Some players aren't on Swofty Launcher. Things may break.";
         private const float AckTimeout = 15f;
+        private const float ResendAfter = 3f;
+        private const int MaxSends = 3;
+        private const int MaxPacketsPerTick = 8;
 
         private static CoreHost host;
         private static bool bypass;
@@ -19,6 +22,16 @@ namespace Swofty.Overcooked2.Core
         private static PendingConfirm confirm;
         private static readonly LevelReceiver<LevelFile> receiver = new LevelReceiver<LevelFile>(CustomLevels.Parse);
         private static ulong clientLobby;
+        private static readonly PacketStore packets = new PacketStore();
+        private static string sentSha;
+        private static string sentJson;
+        private static readonly Dictionary<ulong, Sent> sends = new Dictionary<ulong, Sent>();
+
+        private sealed class Sent
+        {
+            internal int Count;
+            internal float At;
+        }
 
         private sealed class HeldLoad
         {
@@ -85,6 +98,10 @@ namespace Swofty.Overcooked2.Core
             {
                 host.Log.Warn("custom levels online: only " + patched + " of 4 level load hooks found");
             }
+            if (!Steam.CanSendPackets)
+            {
+                host.Log.Warn("no Steam P2P access; custom levels over " + LevelShare.MaxInlineBytes + " bytes can't be played online");
+            }
         }
 
         private static HarmonyMethod First(string name)
@@ -125,7 +142,7 @@ namespace Swofty.Overcooked2.Core
             }
             try
             {
-                string sha = LevelShare.Publish(Data(), CustomLevels.ToJson(level));
+                string sha = Share(Data(), CustomLevels.ToJson(level));
                 host.Log.Info("published the armed custom level to the lobby (sha " + Short(sha) + ")");
             }
             catch (Exception e)
@@ -183,7 +200,7 @@ namespace Swofty.Overcooked2.Core
                     SharedLevel shared = LevelShare.Read(data);
                     if (shared.State != SharedLevelState.Ready || shared.Sha != load.Sha)
                     {
-                        LevelShare.Publish(data, json);
+                        Share(data, json);
                         host.Log.Info("published custom level " + env.Id + " to the lobby (sha " + Short(load.Sha) + ")");
                     }
                 }
@@ -193,7 +210,7 @@ namespace Swofty.Overcooked2.Core
                     if (shared.State != SharedLevelState.None)
                     {
                         string was = shared.State == SharedLevelState.Ready ? SceneOf(shared.Json) : null;
-                        LevelShare.Clear(data);
+                        Unshare(data);
                         host.Log.Info("cleared the custom level from the lobby before loading " + scene);
                         if (was != null && was != scene)
                         {
@@ -236,6 +253,7 @@ namespace Swofty.Overcooked2.Core
                         confirm = null;
                     }
                 }
+                SendMissing();
                 if (held != null)
                 {
                     HeldLoad load = held;
@@ -357,7 +375,7 @@ namespace Swofty.Overcooked2.Core
                 CustomLevels.Disarm();
                 if (OnlinePresence.IsHost)
                 {
-                    LevelShare.Clear(Data());
+                    Unshare(Data());
                 }
             }
             catch (Exception e)
@@ -369,6 +387,99 @@ namespace Swofty.Overcooked2.Core
                 Dialogs.Message(ConfirmTitle, reason);
             }
             WriteOutbox(Outbox.LevelRefused(id, reason));
+        }
+
+        private static string Share(ILobbyData data, string json)
+        {
+            if (!LevelShare.Fits(json) && !Steam.CanSendPackets)
+            {
+                throw new InvalidOperationException("the level is over " + LevelShare.MaxInlineBytes + " bytes and this game has no Steam P2P access");
+            }
+            string sha = LevelShare.Publish(data, json);
+            if (sha != sentSha)
+            {
+                sentSha = sha;
+                sentJson = LevelShare.Fits(json) ? null : json;
+                sends.Clear();
+            }
+            SendMissing();
+            return sha;
+        }
+
+        private static void Unshare(ILobbyData data)
+        {
+            LevelShare.Clear(data);
+            sentSha = null;
+            sentJson = null;
+            sends.Clear();
+        }
+
+        private static void SendMissing()
+        {
+            if (sentJson == null || !OnlinePresence.IsHost)
+            {
+                return;
+            }
+            float now = Time.realtimeSinceStartup;
+            byte[] packet = null;
+            foreach (MemberInfo m in OnlinePresence.Members)
+            {
+                string failure;
+                if (m.IsLocal || m.Fake || m.Core == null || LevelShare.IsAckFor(m.Ack, sentSha, out failure))
+                {
+                    continue;
+                }
+                Sent sent;
+                if (!sends.TryGetValue(m.SteamId, out sent))
+                {
+                    sent = new Sent();
+                    sends[m.SteamId] = sent;
+                }
+                else if (sent.Count >= MaxSends || now - sent.At < ResendAfter)
+                {
+                    continue;
+                }
+                sent.Count++;
+                sent.At = now;
+                if (packet == null)
+                {
+                    packet = LevelPacket.Encode(sentSha, sentJson);
+                }
+                bool ok = Steam.SendPacket(m.SteamId, packet, LevelPacket.Channel);
+                host.Log.Info((ok ? "sent" : "Steam refused to send") + " the custom level (" + packet.Length + " bytes) to " + m.Name + " by Steam P2P");
+            }
+        }
+
+        private static void ReceivePackets(ulong owner)
+        {
+            if (!Steam.CanSendPackets)
+            {
+                return;
+            }
+            for (int i = 0; i < MaxPacketsPerTick; i++)
+            {
+                ulong from;
+                byte[] data = Steam.ReadPacket(LevelPacket.Channel, out from);
+                if (data == null)
+                {
+                    return;
+                }
+                string sha;
+                string json;
+                if (from != owner)
+                {
+                    host.Log.Warn("ignored a level packet from " + from + ", who isn't the host");
+                }
+                else if (!LevelPacket.Decode(data, out sha, out json))
+                {
+                    host.Log.Warn("got an unreadable level packet (" + data.Length + " bytes) from the host");
+                }
+                else
+                {
+                    packets.Add(sha, json);
+                    host.Log.Info("got the custom level (" + data.Length + " bytes, sha " + Short(sha) + ") from the host by Steam P2P");
+                }
+            }
         }
 
         private static void Started(string id)
@@ -403,14 +514,16 @@ namespace Swofty.Overcooked2.Core
             {
                 clientLobby = lobby;
                 receiver.Reset();
+                packets.Clear();
             }
             if (lobby == 0 || OnlinePresence.IsHost)
             {
                 return;
             }
+            ReceivePackets(Steam.Owner(lobby));
             string had = receiver.Sha;
             string ack;
-            bool changed = receiver.Update(Data(), out ack);
+            bool changed = receiver.Update(Data(), packets.Get, out ack);
             if (ack != null)
             {
                 OnlinePresence.SetAck(ack);
@@ -421,7 +534,11 @@ namespace Swofty.Overcooked2.Core
             }
             if (receiver.Sha == null)
             {
-                if (had != null)
+                if (receiver.Waiting != null)
+                {
+                    host.Log.Info("waiting for the host's custom level (sha " + Short(receiver.Waiting) + ") by Steam P2P");
+                }
+                else if (had != null)
                 {
                     host.Log.Info("the host dropped the custom level");
                 }

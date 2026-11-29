@@ -18,6 +18,7 @@ namespace Swofty.Overcooked2.Core
     {
         None,
         Incomplete,
+        Remote,
         Ready,
     }
 
@@ -33,15 +34,9 @@ namespace Swofty.Overcooked2.Core
         internal const string PresenceKey = "swofty";
         internal const string AckKey = "swofty.ack";
         internal const string LevelKey = "swofty.level";
-        internal const string CountKey = "swofty.level.n";
         internal const string ShaKey = "swofty.level.sha";
-        internal const int MaxValueBytes = 8000;
-        internal const int MaxChunks = 96;
-
-        internal static string ChunkKey(int i)
-        {
-            return LevelKey + "." + i.ToString(CultureInfo.InvariantCulture);
-        }
+        internal const int MaxInlineBytes = 4000;
+        internal const int MaxLevelBytes = 1000 * 1000;
 
         internal static string Sha256(string json)
         {
@@ -57,31 +52,9 @@ namespace Swofty.Overcooked2.Core
             }
         }
 
-        internal static List<string> Chunk(string text, int maxBytes)
+        internal static bool Fits(string json)
         {
-            List<string> chunks = new List<string>();
-            int start = 0;
-            int bytes = 0;
-            int i = 0;
-            while (i < text.Length)
-            {
-                char c = text[i];
-                int width = char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
-                int size = width == 2 ? 4 : c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
-                if (bytes + size > maxBytes && i > start)
-                {
-                    chunks.Add(text.Substring(start, i - start));
-                    start = i;
-                    bytes = 0;
-                }
-                bytes += size;
-                i += width;
-            }
-            if (start < text.Length || chunks.Count == 0)
-            {
-                chunks.Add(text.Substring(start));
-            }
-            return chunks;
+            return Encoding.UTF8.GetByteCount(json) <= MaxInlineBytes;
         }
 
         internal static string Publish(ILobbyData lobby, string json)
@@ -90,31 +63,13 @@ namespace Swofty.Overcooked2.Core
             {
                 throw new ArgumentException("no level JSON to publish");
             }
-            List<string> chunks = Chunk(json, MaxValueBytes);
-            if (chunks.Count > MaxChunks)
+            int bytes = Encoding.UTF8.GetByteCount(json);
+            if (bytes > MaxLevelBytes)
             {
-                throw new InvalidOperationException("the level is " + Encoding.UTF8.GetByteCount(json) + " bytes, too big for the lobby");
+                throw new InvalidOperationException("the level is " + bytes + " bytes, too big to send");
             }
-            int previous = Count(lobby);
             string sha = Sha256(json);
-            if (chunks.Count == 1)
-            {
-                Require(lobby, LevelKey, json);
-                Require(lobby, CountKey, string.Empty);
-            }
-            else
-            {
-                Require(lobby, LevelKey, string.Empty);
-                for (int i = 0; i < chunks.Count; i++)
-                {
-                    Require(lobby, ChunkKey(i), chunks[i]);
-                }
-                Require(lobby, CountKey, chunks.Count.ToString(CultureInfo.InvariantCulture));
-            }
-            for (int i = chunks.Count == 1 ? 0 : chunks.Count; i < previous; i++)
-            {
-                lobby.Set(ChunkKey(i), string.Empty);
-            }
+            Require(lobby, LevelKey, bytes <= MaxInlineBytes ? json : string.Empty);
             Require(lobby, ShaKey, sha);
             return sha;
         }
@@ -129,13 +84,7 @@ namespace Swofty.Overcooked2.Core
 
         internal static void Clear(ILobbyData lobby)
         {
-            int previous = Count(lobby);
             lobby.Set(LevelKey, string.Empty);
-            lobby.Set(CountKey, string.Empty);
-            for (int i = 0; i < previous; i++)
-            {
-                lobby.Set(ChunkKey(i), string.Empty);
-            }
             lobby.Set(ShaKey, string.Empty);
         }
 
@@ -143,45 +92,20 @@ namespace Swofty.Overcooked2.Core
         {
             SharedLevel level = new SharedLevel();
             string sha = lobby.Get(ShaKey) ?? string.Empty;
-            string countText = lobby.Get(CountKey);
-            int count = Count(lobby);
-            string json;
-            if (count > 0)
+            string json = lobby.Get(LevelKey);
+            if (sha.Length == 0)
             {
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < count; i++)
-                {
-                    string part = lobby.Get(ChunkKey(i));
-                    if (string.IsNullOrEmpty(part))
-                    {
-                        level.State = SharedLevelState.Incomplete;
-                        return level;
-                    }
-                    sb.Append(part);
-                }
-                json = sb.ToString();
-                if (sha.Length == 0)
-                {
-                    level.State = SharedLevelState.Incomplete;
-                    return level;
-                }
-            }
-            else if (!string.IsNullOrEmpty(countText))
-            {
-                level.State = SharedLevelState.Incomplete;
+                level.State = string.IsNullOrEmpty(json) ? SharedLevelState.None : SharedLevelState.Incomplete;
                 return level;
             }
-            else
+            if (string.IsNullOrEmpty(json))
             {
-                json = lobby.Get(LevelKey);
-                if (string.IsNullOrEmpty(json))
-                {
-                    level.State = sha.Length == 0 ? SharedLevelState.None : SharedLevelState.Incomplete;
-                    return level;
-                }
+                level.State = SharedLevelState.Remote;
+                level.Sha = sha.ToLowerInvariant();
+                return level;
             }
             string actual = Sha256(json);
-            if (sha.Length > 0 && !string.Equals(sha, actual, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(sha, actual, StringComparison.OrdinalIgnoreCase))
             {
                 level.State = SharedLevelState.Incomplete;
                 return level;
@@ -190,17 +114,6 @@ namespace Swofty.Overcooked2.Core
             level.Json = json;
             level.Sha = actual;
             return level;
-        }
-
-        internal static int Count(ILobbyData lobby)
-        {
-            string text = lobby.Get(CountKey);
-            int n;
-            if (string.IsNullOrEmpty(text) || !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < 0 || n > MaxChunks)
-            {
-                return 0;
-            }
-            return n;
         }
 
         internal static string PresenceValue(string coreVersion)
@@ -294,9 +207,12 @@ namespace Swofty.Overcooked2.Core
             Level = null;
             Envelope = null;
             Error = null;
+            Waiting = null;
         }
 
-        internal bool Update(ILobbyData lobby, out string ack)
+        internal string Waiting { get; private set; }
+
+        internal bool Update(ILobbyData lobby, Func<string, string> fetch, out string ack)
         {
             ack = null;
             SharedLevel shared = LevelShare.Read(lobby);
@@ -306,7 +222,7 @@ namespace Swofty.Overcooked2.Core
             }
             if (shared.State == SharedLevelState.None)
             {
-                bool changed = Sha != null;
+                bool changed = Sha != null || Waiting != null;
                 Reset();
                 ack = string.Empty;
                 return changed;
@@ -315,12 +231,23 @@ namespace Swofty.Overcooked2.Core
             {
                 return false;
             }
+            string json = shared.State == SharedLevelState.Ready ? shared.Json : fetch == null ? null : fetch(shared.Sha);
+            if (json == null)
+            {
+                if (Waiting == shared.Sha)
+                {
+                    return false;
+                }
+                Reset();
+                Waiting = shared.Sha;
+                return true;
+            }
             Reset();
             Sha = shared.Sha;
             try
             {
-                Envelope = LevelEnvelope.Parse(shared.Json);
-                Level = parse(shared.Json);
+                Envelope = LevelEnvelope.Parse(json);
+                Level = parse(json);
                 if (Level == null)
                 {
                     throw new FormatException("the level could not be read");
@@ -340,6 +267,83 @@ namespace Swofty.Overcooked2.Core
         internal T LevelFor(string scene)
         {
             return Level != null && Envelope != null && !string.IsNullOrEmpty(scene) && Envelope.Scene == scene ? Level : null;
+        }
+    }
+
+    internal static class LevelPacket
+    {
+        internal const int Channel = 5;
+        private const string Magic = "SWOFTYLV1\n";
+
+        internal static byte[] Encode(string sha, string json)
+        {
+            return Encoding.UTF8.GetBytes(Magic + sha + "\n" + json);
+        }
+
+        internal static bool Decode(byte[] data, out string sha, out string json)
+        {
+            sha = null;
+            json = null;
+            if (data == null || data.Length < Magic.Length)
+            {
+                return false;
+            }
+            string text;
+            try
+            {
+                text = new UTF8Encoding(false, true).GetString(data);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            int newline = text.StartsWith(Magic, StringComparison.Ordinal) ? text.IndexOf('\n', Magic.Length) : -1;
+            if (newline < 0)
+            {
+                return false;
+            }
+            string claimed = text.Substring(Magic.Length, newline - Magic.Length);
+            string body = text.Substring(newline + 1);
+            if (!string.Equals(claimed, LevelShare.Sha256(body), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            sha = claimed.ToLowerInvariant();
+            json = body;
+            return true;
+        }
+    }
+
+    internal sealed class PacketStore
+    {
+        private const int Keep = 2;
+        private readonly List<KeyValuePair<string, string>> levels = new List<KeyValuePair<string, string>>();
+
+        internal void Add(string sha, string json)
+        {
+            levels.RemoveAll(kv => kv.Key == sha);
+            levels.Add(new KeyValuePair<string, string>(sha, json));
+            while (levels.Count > Keep)
+            {
+                levels.RemoveAt(0);
+            }
+        }
+
+        internal string Get(string sha)
+        {
+            foreach (KeyValuePair<string, string> kv in levels)
+            {
+                if (kv.Key == sha)
+                {
+                    return kv.Value;
+                }
+            }
+            return null;
+        }
+
+        internal void Clear()
+        {
+            levels.Clear();
         }
     }
 

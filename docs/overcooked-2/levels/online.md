@@ -29,8 +29,8 @@ Some players aren't on Swofty Launcher. Things may break.
 Swofty Core uses the Steam lobby the game already makes for online play.
 
 1. Every Swofty player sets lobby member data `swofty` to `{"core":"<version>"}`.
-2. The host puts the level JSON in lobby data: `swofty.level`, or `swofty.level.0` to `swofty.level.<n-1>` with `swofty.level.n` = `n` when it is over 8000 bytes, and `swofty.level.sha` = its SHA-256.
-3. Each Swofty guest reads it, checks the SHA-256 and answers in member data `swofty.ack`: the SHA-256 when it can play the level, `!<sha> <reason>` when it can't.
+2. The host puts the level's SHA-256 in lobby data `swofty.level.sha`. A level up to 4000 bytes goes in lobby data `swofty.level` too. Steam keeps about 8 KB of lobby data in all, so a bigger level goes to each Swofty guest as one reliable Steam P2P packet on channel 5.
+3. Each Swofty guest checks the SHA-256 and answers in member data `swofty.ack`: the SHA-256 when it can play the level, `!<sha> <reason>` when it can't.
 4. The host sends the level load once every Swofty guest has answered. Each guest applies the level before the game links the kitchen's objects, so the objects match on every machine.
 
 A guest that can't read the level, or doesn't answer within 15 seconds, stops the start:
@@ -46,7 +46,7 @@ The launcher gets the result in the session outbox:
 {"event": "level_refused", "id": "a1b2c3d4e5f6", "reason": "Two players aren't on Swofty Launcher"}
 ```
 
-A level is at most 512 KB of JSON, so at most 66 lobby values.
+A level is at most 512 KB of JSON.
 
 ## Lobby in addons
 

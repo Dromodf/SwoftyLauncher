@@ -24,7 +24,12 @@ namespace Swofty.Overcooked2.Tests
 
             public bool Set(string key, string value)
             {
-                if (key == Refuse || Encoding.UTF8.GetByteCount(value) > 8192)
+                int total = Encoding.UTF8.GetByteCount(key + (value ?? string.Empty));
+                foreach (KeyValuePair<string, string> kv in Values)
+                {
+                    total += kv.Key == key ? 0 : Encoding.UTF8.GetByteCount(kv.Key + kv.Value);
+                }
+                if (key == Refuse || total > 8192)
                 {
                     return false;
                 }
@@ -80,20 +85,7 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
-        public void ChunksStayUnderTheSteamValueLimitAndRejoin()
-        {
-            string text = Mixed(60000);
-            List<string> chunks = LevelShare.Chunk(text, LevelShare.MaxValueBytes);
-
-            Assert.True(chunks.Count > 1);
-            Assert.All(chunks, c => Assert.True(Encoding.UTF8.GetByteCount(c) <= LevelShare.MaxValueBytes));
-            Assert.All(chunks, c => Assert.False(char.IsHighSurrogate(c[c.Length - 1])));
-            Assert.Equal(text, string.Concat(chunks));
-            Assert.Single(LevelShare.Chunk("{}", LevelShare.MaxValueBytes));
-        }
-
-        [Fact]
-        public void ASmallLevelIsOneValueWithItsSha()
+        public void ASmallLevelGoesInTheLobbyWithItsSha()
         {
             FakeLobby lobby = new FakeLobby();
             string json = Level("a1b2c3d4e5f6", "s_dynamic_stage_01", 100);
@@ -102,8 +94,8 @@ namespace Swofty.Overcooked2.Tests
             SharedLevel read = LevelShare.Read(lobby);
 
             Assert.Equal(json, lobby.Get(LevelShare.LevelKey));
-            Assert.Equal(string.Empty, lobby.Get(LevelShare.CountKey));
             Assert.Equal(sha, lobby.Get(LevelShare.ShaKey));
+            Assert.Equal(LevelShare.ShaKey, lobby.Writes.Last());
             Assert.Equal(64, sha.Length);
             Assert.Equal(SharedLevelState.Ready, read.State);
             Assert.Equal(json, read.Json);
@@ -111,76 +103,43 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
-        public void ABigLevelIsChunkedAndRoundTrips()
+        public void ABigLevelLeavesOnlyItsShaInTheLobby()
         {
             FakeLobby lobby = new FakeLobby();
+            LevelShare.Publish(lobby, Level("aaaaaaaaaaaa", "s1", 100));
             string json = Level("a1b2c3d4e5f6", "s_dynamic_stage_01", 500 * 1024);
 
             string sha = LevelShare.Publish(lobby, json);
             SharedLevel read = LevelShare.Read(lobby);
 
-            int n = int.Parse(lobby.Get(LevelShare.CountKey));
-            Assert.True(n > 60);
+            Assert.False(LevelShare.Fits(json));
             Assert.Equal(string.Empty, lobby.Get(LevelShare.LevelKey));
-            Assert.Equal(LevelShare.ShaKey, lobby.Writes.Last());
-            Assert.Equal(SharedLevelState.Ready, read.State);
-            Assert.Equal(json, read.Json);
+            Assert.Equal(SharedLevelState.Remote, read.State);
             Assert.Equal(sha, read.Sha);
+            Assert.Null(read.Json);
         }
 
         [Fact]
-        public void ASmallerLevelClearsTheOldChunks()
+        public void TamperedOrShalessDataIsNotReady()
         {
             FakeLobby lobby = new FakeLobby();
-            LevelShare.Publish(lobby, Level("aaaaaaaaaaaa", "s1", 40000));
-            string small = Level("bbbbbbbbbbbb", "s2", 10);
+            LevelShare.Publish(lobby, Level("a1b2c3d4e5f6", "s1", 300));
 
-            LevelShare.Publish(lobby, small);
-
-            Assert.DoesNotContain(lobby.Values.Keys, k => k.StartsWith(LevelShare.LevelKey + ".", StringComparison.Ordinal) && char.IsDigit(k[k.Length - 1]));
-            Assert.Equal(small, LevelShare.Read(lobby).Json);
-        }
-
-        [Fact]
-        public void HalfArrivedOrTamperedDataIsNotReady()
-        {
-            FakeLobby lobby = new FakeLobby();
-            LevelShare.Publish(lobby, Level("a1b2c3d4e5f6", "s1", 30000));
-
-            FakeLobby missing = lobby.Copy();
-            missing.Values.Remove(LevelShare.ChunkKey(1));
             FakeLobby noSha = lobby.Copy();
             noSha.Values.Remove(LevelShare.ShaKey);
             FakeLobby tampered = lobby.Copy();
-            tampered.Values[LevelShare.ChunkKey(0)] = "x" + tampered.Values[LevelShare.ChunkKey(0)].Substring(1);
-            FakeLobby shaFirst = new FakeLobby();
-            shaFirst.Values[LevelShare.ShaKey] = lobby.Get(LevelShare.ShaKey);
+            tampered.Values[LevelShare.LevelKey] = "x" + tampered.Values[LevelShare.LevelKey].Substring(1);
 
-            Assert.Equal(SharedLevelState.Incomplete, LevelShare.Read(missing).State);
             Assert.Equal(SharedLevelState.Incomplete, LevelShare.Read(noSha).State);
             Assert.Equal(SharedLevelState.Incomplete, LevelShare.Read(tampered).State);
-            Assert.Equal(SharedLevelState.Incomplete, LevelShare.Read(shaFirst).State);
             Assert.Equal(SharedLevelState.None, LevelShare.Read(new FakeLobby()).State);
-        }
-
-        [Fact]
-        public void APlainSingleValueWithoutShaIsAccepted()
-        {
-            FakeLobby lobby = new FakeLobby();
-            string json = Level("a1b2c3d4e5f6", "s1", 5);
-            lobby.Values[LevelShare.LevelKey] = json;
-
-            SharedLevel read = LevelShare.Read(lobby);
-
-            Assert.Equal(SharedLevelState.Ready, read.State);
-            Assert.Equal(LevelShare.Sha256(json), read.Sha);
         }
 
         [Fact]
         public void ClearRemovesEverything()
         {
             FakeLobby lobby = new FakeLobby();
-            LevelShare.Publish(lobby, Level("a1b2c3d4e5f6", "s1", 20000));
+            LevelShare.Publish(lobby, Level("a1b2c3d4e5f6", "s1", 2000));
 
             LevelShare.Clear(lobby);
 
@@ -192,10 +151,59 @@ namespace Swofty.Overcooked2.Tests
         public void TooBigOrRefusedLevelsThrow()
         {
             FakeLobby lobby = new FakeLobby();
-            Assert.Throws<InvalidOperationException>(() => LevelShare.Publish(lobby, Level("a1b2c3d4e5f6", "s1", 800 * 1024)));
+            Assert.Throws<InvalidOperationException>(() => LevelShare.Publish(lobby, Level("a1b2c3d4e5f6", "s1", 1100 * 1000)));
             FakeLobby refusing = new FakeLobby();
             refusing.Refuse = LevelShare.ShaKey;
             Assert.Throws<InvalidOperationException>(() => LevelShare.Publish(refusing, Level("a1b2c3d4e5f6", "s1", 10)));
+        }
+
+        [Fact]
+        public void TheLargestInlineLevelFitsBesideTheGamesOwnLobbyData()
+        {
+            FakeLobby lobby = new FakeLobby();
+            for (int i = 0; i < 8; i++)
+            {
+                lobby.Set("game.key." + i, new string('g', 200));
+            }
+            string json = Level("a1b2c3d4e5f6", "s1", 1);
+            json = Level("a1b2c3d4e5f6", "s1", LevelShare.MaxInlineBytes - Encoding.UTF8.GetByteCount(json) + 1);
+
+            Assert.Equal(LevelShare.MaxInlineBytes, Encoding.UTF8.GetByteCount(json));
+            LevelShare.Publish(lobby, json);
+            Assert.Equal(SharedLevelState.Ready, LevelShare.Read(lobby).State);
+        }
+
+        [Fact]
+        public void PacketsCarryTheLevelAndRejectTampering()
+        {
+            string json = Level("a1b2c3d4e5f6", "s1", 10) + Mixed(300000);
+            string sha = LevelShare.Sha256(json);
+            byte[] packet = LevelPacket.Encode(sha, json);
+            string gotSha;
+            string gotJson;
+
+            Assert.True(LevelPacket.Decode(packet, out gotSha, out gotJson));
+            Assert.Equal(sha, gotSha);
+            Assert.Equal(json, gotJson);
+
+            packet[packet.Length - 1] ^= 1;
+            Assert.False(LevelPacket.Decode(packet, out gotSha, out gotJson));
+            Assert.False(LevelPacket.Decode(Encoding.UTF8.GetBytes("hello"), out gotSha, out gotJson));
+            Assert.False(LevelPacket.Decode(new byte[0], out gotSha, out gotJson));
+        }
+
+        [Fact]
+        public void ThePacketStoreKeepsTheLastTwoLevels()
+        {
+            PacketStore store = new PacketStore();
+            store.Add("a", "1");
+            store.Add("b", "2");
+            store.Add("a", "1");
+            store.Add("c", "3");
+
+            Assert.Null(store.Get("b"));
+            Assert.Equal("1", store.Get("a"));
+            Assert.Equal("3", store.Get("c"));
         }
 
         [Fact]
@@ -264,32 +272,65 @@ namespace Swofty.Overcooked2.Tests
         {
             FakeLobby hostSide = new FakeLobby();
             LevelReceiver<Parsed> client = new LevelReceiver<Parsed>(json => new Parsed { Json = json });
-            string json = Level("a1b2c3d4e5f6", "s_dynamic_stage_01", 30000);
+            string json = Level("a1b2c3d4e5f6", "s_dynamic_stage_01", 1000);
             string ack;
 
-            Assert.False(client.Update(hostSide.Copy(), out ack));
+            Assert.False(client.Update(hostSide.Copy(), null, out ack));
             Assert.Equal(string.Empty, ack);
 
             string sha = LevelShare.Publish(hostSide, json);
-            FakeLobby partial = hostSide.Copy();
-            partial.Values.Remove(LevelShare.ChunkKey(2));
-            Assert.False(client.Update(partial, out ack));
+            FakeLobby tampered = hostSide.Copy();
+            tampered.Values[LevelShare.LevelKey] = json.Replace("Pass", "Fail");
+            Assert.False(client.Update(tampered, null, out ack));
             Assert.Null(ack);
 
-            Assert.True(client.Update(hostSide.Copy(), out ack));
+            Assert.True(client.Update(hostSide.Copy(), null, out ack));
             Assert.Equal(sha, ack);
             Assert.Equal(json, client.LevelFor("s_dynamic_stage_01").Json);
             Assert.Null(client.LevelFor("s_dynamic_stage_02"));
             Assert.Equal("a1b2c3d4e5f6", client.Envelope.Id);
-            Assert.False(client.Update(hostSide.Copy(), out ack));
+            Assert.False(client.Update(hostSide.Copy(), null, out ack));
 
             List<GateMember> members = new List<GateMember> { new GateMember { Name = "Client", OnSwofty = true, Ack = sha } };
             Assert.Equal(GateState.Ready, LevelGate.Check(members, sha).State);
 
             LevelShare.Clear(hostSide);
-            Assert.True(client.Update(hostSide.Copy(), out ack));
+            Assert.True(client.Update(hostSide.Copy(), null, out ack));
             Assert.Equal(string.Empty, ack);
             Assert.Null(client.LevelFor("s_dynamic_stage_01"));
+        }
+
+        [Fact]
+        public void AClientWaitsForABigLevelsPacketAndDropsTheOldLevel()
+        {
+            FakeLobby hostSide = new FakeLobby();
+            PacketStore store = new PacketStore();
+            LevelReceiver<Parsed> client = new LevelReceiver<Parsed>(json => new Parsed { Json = json });
+            string small = Level("aaaaaaaaaaaa", "s1", 100);
+            string big = Level("bbbbbbbbbbbb", "s1", 200 * 1024);
+            string ack;
+            LevelShare.Publish(hostSide, small);
+            Assert.True(client.Update(hostSide.Copy(), store.Get, out ack));
+            Assert.NotNull(client.LevelFor("s1"));
+
+            string sha = LevelShare.Publish(hostSide, big);
+            Assert.True(client.Update(hostSide.Copy(), store.Get, out ack));
+            Assert.Null(ack);
+            Assert.Equal(sha, client.Waiting);
+            Assert.Null(client.LevelFor("s1"));
+            Assert.False(client.Update(hostSide.Copy(), store.Get, out ack));
+
+            string gotSha;
+            string gotJson;
+            Assert.True(LevelPacket.Decode(LevelPacket.Encode(sha, big), out gotSha, out gotJson));
+            store.Add(gotSha, gotJson);
+            Assert.True(client.Update(hostSide.Copy(), store.Get, out ack));
+            Assert.Equal(sha, ack);
+            Assert.Null(client.Waiting);
+            Assert.Equal(big, client.LevelFor("s1").Json);
+
+            List<GateMember> members = new List<GateMember> { new GateMember { Name = "Client", OnSwofty = true, Ack = ack } };
+            Assert.Equal(GateState.Ready, LevelGate.Check(members, sha).State);
         }
 
         [Fact]
@@ -300,7 +341,7 @@ namespace Swofty.Overcooked2.Tests
             string sha = LevelShare.Publish(hostSide, Level("a1b2c3d4e5f6", "s1", 10));
             string ack;
 
-            Assert.True(client.Update(hostSide, out ack));
+            Assert.True(client.Update(hostSide, null, out ack));
 
             string failure;
             Assert.True(LevelShare.IsAckFor(ack, sha, out failure));
@@ -308,7 +349,7 @@ namespace Swofty.Overcooked2.Tests
             Assert.Null(client.LevelFor("s1"));
             FakeLobby noBase = new FakeLobby();
             LevelShare.Publish(noBase, "{\"id\": \"a1b2c3d4e5f6\"}");
-            Assert.True(new LevelReceiver<Parsed>(j => new Parsed()).Update(noBase, out ack));
+            Assert.True(new LevelReceiver<Parsed>(j => new Parsed()).Update(noBase, null, out ack));
             Assert.StartsWith("!", ack);
         }
 
