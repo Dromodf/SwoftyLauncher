@@ -67,6 +67,18 @@ export default {
             { text: "Harmony patches", link: "/overcooked-2/std/harmony", icon: "file" },
           ],
         },
+        {
+          text: "Level content",
+          items: [
+            { text: "Level content", link: "/overcooked-2/std/content", icon: "file" },
+            { text: "Foods and stations", link: "/overcooked-2/std/content-foods", icon: "file" },
+            { text: "Recipes", link: "/overcooked-2/std/content-recipes", icon: "file" },
+            { text: "Movement", link: "/overcooked-2/std/content-movement", icon: "file" },
+            { text: "Animations", link: "/overcooked-2/std/content-animations", icon: "file" },
+            { text: "Kitchen and props", link: "/overcooked-2/std/content-kitchen", icon: "file" },
+            { text: "Walkthrough: Taco Stand", link: "/overcooked-2/std/content-taco-stand", icon: "file" },
+          ],
+        },
       ],
     },
   ],

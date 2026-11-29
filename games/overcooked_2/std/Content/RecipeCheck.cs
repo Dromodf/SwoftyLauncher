@@ -19,7 +19,7 @@ namespace Swofty.Overcooked2.Content
         /// <summary>Built-in preps and station prep ids. "raw" is always there.</summary>
         public HashSet<string> Preps { get; private set; }
 
-        /// <summary>Dishes the kitchen has; empty for any.</summary>
+        /// <summary>Dishes the kitchen has. Not checked: a recipe whose dish the kitchen lacks is served on a plate.</summary>
         public HashSet<string> Containers { get; private set; }
     }
 
@@ -29,10 +29,6 @@ namespace Swofty.Overcooked2.Content
         public static IList<string> Problems(RecipeSpec spec, KitchenStock stock)
         {
             List<string> p = new List<string>(spec.Problems());
-            if (stock != null && stock.Containers.Count > 0 && spec.Container != null && !stock.Containers.Contains(spec.Container))
-            {
-                p.Add("the kitchen has no " + spec.Container + "s");
-            }
             foreach (RecipePart part in spec.Parts)
             {
                 if (part == null || string.IsNullOrEmpty(part.Ingredient))
@@ -78,7 +74,7 @@ namespace Swofty.Overcooked2.Content
                 }
                 if (stock != null && !stock.Preps.Contains(prep))
                 {
-                    p.Add("no station in the kitchen makes it " + PrepName(prep));
+                    p.Add("no station in the kitchen makes " + NameOf(part.Ingredient) + " " + PrepName(prep));
                 }
             }
             return p;

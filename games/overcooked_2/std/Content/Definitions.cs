@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using UnityEngine;
 
 namespace Swofty.Overcooked2.Content
 {
@@ -286,6 +287,32 @@ namespace Swofty.Overcooked2.Content
 
         /// <summary>An item the editor places; a chef that picks it up gets the movement for its duration.</summary>
         Pickup,
+    }
+
+    /// <summary>A prop: a model in a cell that chefs walk around or through.</summary>
+    public sealed class PropDefinition : ContentDefinition
+    {
+        internal PropDefinition()
+        {
+            Blocks = true;
+        }
+
+        public ModelRef Model { get; internal set; }
+
+        public string Tint { get; internal set; }
+
+        public bool Blocks { get; internal set; }
+
+        internal Action<GameObject, Cell> Placed;
+
+        internal void RaisePlaced(GameObject go, Cell cell)
+        {
+            Action<GameObject, Cell> placed = Placed;
+            if (placed != null)
+            {
+                placed(go, cell);
+            }
+        }
     }
 
     /// <summary>A movement type. Multipliers are 1 for the game's own handling.</summary>

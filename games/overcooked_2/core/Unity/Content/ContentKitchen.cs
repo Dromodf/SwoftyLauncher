@@ -13,8 +13,28 @@ namespace Swofty.Overcooked2.Core
         public List<string> VariantPreps = new List<string>();
         public List<GameObject> Variants = new List<GameObject>();
 
+        private static readonly Dictionary<string, ContentItemTag> byName = new Dictionary<string, ContentItemTag>(StringComparer.Ordinal);
+
+        internal static void Remember(ContentItemTag tag)
+        {
+            byName[tag.gameObject.name] = tag;
+        }
+
+        internal static void Forget()
+        {
+            byName.Clear();
+        }
+
         private void Awake()
         {
+            ContentItemTag from;
+            if (string.IsNullOrEmpty(Id) && byName.TryGetValue(gameObject.name.Replace("(Clone)", string.Empty).Trim(), out from) && from != null && from != this)
+            {
+                Id = from.Id;
+                Prep = from.Prep;
+                VariantPreps = new List<string>(from.VariantPreps);
+                Variants = new List<GameObject>(from.Variants);
+            }
             Type net = R.T("NetworkUtils");
             for (int i = 0; i < Variants.Count; i++)
             {
@@ -41,6 +61,7 @@ namespace Swofty.Overcooked2.Core
         private static readonly Dictionary<string, ScriptableObject> nodes = new Dictionary<string, ScriptableObject>(StringComparer.Ordinal);
         private static readonly Dictionary<string, ScriptableObject> orders = new Dictionary<string, ScriptableObject>(StringComparer.Ordinal);
         private static readonly Dictionary<int, string> recipeByUid = new Dictionary<int, string>();
+        private static readonly Dictionary<int, int> timeByUid = new Dictionary<int, int>();
         private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         private static readonly Dictionary<string, GameObject> prototypes = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         private static GameObject root;
@@ -56,6 +77,12 @@ namespace Swofty.Overcooked2.Core
         {
             string id;
             return recipeByUid.TryGetValue(uid, out id) ? id : null;
+        }
+
+        internal static int TimeFor(int uid)
+        {
+            int t;
+            return timeByUid.TryGetValue(uid, out t) ? t : 0;
         }
 
         internal static ScriptableObject Node(string ingredient, string prep)
@@ -155,10 +182,18 @@ namespace Swofty.Overcooked2.Core
             }
             prefabs.Clear();
             prototypes.Clear();
+            ContentItemTag.Forget();
             root = new GameObject("Swofty content");
             root.SetActive(false);
             UnityEngine.Object.DontDestroyOnLoad(root);
             Templates t = Templates.From(scan);
+            GameObject look = t.AnyPlateable ?? t.Counter;
+            Material lookMaterial = look == null ? null : ContentAssets.FirstMaterial(look);
+            if (lookMaterial != null)
+            {
+                ContentAssets.DefaultTemplate = new Material(lookMaterial);
+                ContentAssets.DefaultTemplate.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            }
             BuiltIns.Add(BuiltIns.Ingredients, Templates.CrateNames);
             foreach (ContentItem item in Content.Content.All)
             {
@@ -176,6 +211,9 @@ namespace Swofty.Overcooked2.Core
                         case ContentKind.Pickup:
                             prototypes[item.Id] = ContentMovement.BuildPrototype(item, root.transform);
                             break;
+                        case ContentKind.Prop:
+                            prototypes[item.Id] = ContentProps.BuildPrototype(item, root.transform, t.Counter);
+                            break;
                     }
                 }
                 catch (Exception e)
@@ -183,7 +221,26 @@ namespace Swofty.Overcooked2.Core
                     log.Error("content " + item.Id + " could not be built: " + Events.Describe(e));
                 }
             }
-            log.Info("content: built " + prefabs.Count + " ingredient prefab(s) and " + prototypes.Count + " placeable(s) for " + key);
+            List<KeyValuePair<ScriptableObject, GameObject>> plated = new List<KeyValuePair<ScriptableObject, GameObject>>();
+            foreach (KeyValuePair<string, GameObject> f in prefabs)
+            {
+                ContentItemTag tag = f.Value == null || f.Key.EndsWith("|crate", StringComparison.Ordinal) ? null : f.Value.GetComponent<ContentItemTag>();
+                ScriptableObject node = tag == null ? null : Node(tag.Id, tag.Prep);
+                if (node != null && f.Value.GetComponent(R.Need("IngredientPropertiesComponent")) != null)
+                {
+                    plated.Add(new KeyValuePair<ScriptableObject, GameObject>(node, f.Value));
+                }
+            }
+            int lookups = 0;
+            try
+            {
+                lookups = ContentPlates.Add(plated, root.transform);
+            }
+            catch (Exception e)
+            {
+                log.Warn("content: plate looks: " + Events.Describe(e));
+            }
+            log.Info("content: built " + prefabs.Count + " ingredient prefab(s) and " + prototypes.Count + " placeable(s) for " + key + "; " + plated.Count + " plated look(s) in " + lookups + " meal lookup(s)");
         }
 
         internal static GameObject IngredientPrefab(string id)
@@ -280,6 +337,7 @@ namespace Swofty.Overcooked2.Core
             ContentItemTag tag = go.AddComponent<ContentItemTag>();
             tag.Id = item.Id;
             tag.Prep = prep;
+            ContentItemTag.Remember(tag);
             prefabs[item.Id + "|" + prep] = go;
             return go;
         }
@@ -327,9 +385,23 @@ namespace Swofty.Overcooked2.Core
                 mods.Add(mod);
             }
             object plating = Plating(spec.Container, kitchen);
+            if (plating == null && !string.Equals(spec.Container, RecipeSpec.DefaultContainer, StringComparison.OrdinalIgnoreCase))
+            {
+                plating = Plating(RecipeSpec.DefaultContainer, kitchen);
+                if (plating != null)
+                {
+                    log.Warn("content: " + spec.Id + " is served on a plate: this kitchen has no " + spec.Container + "s");
+                }
+            }
             if (plating == null)
             {
                 problems.Add(spec.Id + ": the kitchen has no " + spec.Container);
+                return null;
+            }
+            GameObject platingPrefab = PlatingPrefab(plating, kitchen);
+            if (platingPrefab == null)
+            {
+                problems.Add(spec.Id + ": the kitchen has no dish on a " + spec.Container + " to show it with");
                 return null;
             }
             ScriptableObject order = ScriptableObject.CreateInstance(R.Need("CompositeOrderNode"));
@@ -343,6 +415,7 @@ namespace Swofty.Overcooked2.Core
             R.Set(order, "m_composition", composition);
             R.Set(order, "m_optional", Array.CreateInstance(nodeType, 0));
             R.Set(order, "m_platingStep", plating);
+            R.Set(order, "m_platingPrefab", platingPrefab);
             R.Set(order, "m_uID", uid);
             ContentItem recipeItem = Content.Content.Find(spec.Id);
             Sprite head = recipeItem != null ? IconFor(recipeItem) : null;
@@ -353,11 +426,15 @@ namespace Swofty.Overcooked2.Core
             R.Set(twin, "m_composition", Array.CreateInstance(nodeType, 0));
             R.Set(twin, "m_optional", composition);
             R.Set(twin, "m_platingStep", plating);
+            R.Set(twin, "m_platingPrefab", platingPrefab);
             R.Set(twin, "m_uID", uid + 1);
             R.Set(twin, "m_orderGuiDescription", Array.CreateInstance(R.Need("RecipeWidgetUIController+RecipeTileData"), 0));
             orders[key] = order;
             orders[key + " (any part)"] = twin;
-            recipeByUid[uid] = spec.Id;
+            recipeByUid[uid] = key;
+            recipeByUid[uid + 1] = key;
+            timeByUid[uid] = spec.Time;
+            timeByUid[uid + 1] = spec.Time;
             return order;
         }
 
@@ -500,6 +577,40 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             return any;
+        }
+
+        private static GameObject PlatingPrefab(object plating, IList<UnityEngine.Object> kitchen)
+        {
+            Type node = R.Need("OrderDefinitionNode");
+            Type overlap = R.T("OverlapModelsMealDecisions");
+            GameObject subclass = null;
+            GameObject any = null;
+            foreach (UnityEngine.Object o in kitchen)
+            {
+                if (o == null || !node.IsInstanceOfType(o) || !ReferenceEquals(R.Get(o, "m_platingStep"), plating))
+                {
+                    continue;
+                }
+                GameObject prefab = R.Get(o, "m_platingPrefab") as GameObject;
+                if (prefab == null)
+                {
+                    continue;
+                }
+                Component meal = overlap == null ? null : prefab.GetComponentInChildren(overlap, true);
+                if (meal != null && meal.GetType() == overlap)
+                {
+                    return prefab;
+                }
+                if (meal != null && subclass == null)
+                {
+                    subclass = prefab;
+                }
+                if (any == null)
+                {
+                    any = prefab;
+                }
+            }
+            return subclass ?? any;
         }
 
         private static Array Tiles(Sprite head, List<Sprite> icons, List<Sprite> mods)

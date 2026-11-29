@@ -99,6 +99,8 @@ namespace Swofty.Overcooked2.Content
                     return new RecipeSpec();
                 case ContentKind.Animation:
                     return new AnimationDefinition();
+                case ContentKind.Prop:
+                    return new PropDefinition();
                 default:
                     return new MovementDefinition();
             }

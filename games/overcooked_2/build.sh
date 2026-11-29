@@ -120,6 +120,7 @@ done
 
 template=../../templates/overcooked-2-addon
 dotnet build "$template/MyKitchen.csproj" -c "$config" -nologo -v quiet -p:SwoftyCoreDir="$here/dist"
+dotnet build ../../templates/overcooked-2-content-addon/MyFood.csproj -c "$config" -nologo -v quiet -p:SwoftyCoreDir="$here/dist"
 
 if [ "$tests" = 1 ]; then
   dotnet test tests/Swofty.Overcooked2.Tests.csproj -c "$config" -nologo -v quiet

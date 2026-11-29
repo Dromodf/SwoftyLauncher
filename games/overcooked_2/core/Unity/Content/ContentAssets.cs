@@ -117,22 +117,72 @@ namespace Swofty.Overcooked2.Core
 
         internal static Material Material(Material template, Texture2D tex, string tint)
         {
-            Material m = template != null ? new Material(template) : new Material(Shader.Find("Standard") ?? Shader.Find("Diffuse"));
-            m.name = "Swofty " + (tex != null ? tex.name : "tint");
+            Material m = new Material(template ?? DefaultTemplate ?? new Material(FallbackShader()));
+            m.name = "Swofty " + (tex != null ? tex.name : "tint " + tint);
             m.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            if (tex != null)
+            Texture2D use = tex == null ? (template == null || tint != null ? Tinted(null, tint ?? "#ffffff") : null) : (tint == null ? tex : Tinted(tex, tint));
+            if (use != null)
             {
-                m.mainTexture = tex;
-                if (m.HasProperty("_Color"))
+                foreach (string p in TextureProperties)
                 {
-                    m.color = ContentAssets.Colour(tint, Color.white);
+                    if (m.HasProperty(p))
+                    {
+                        m.SetTexture(p, use);
+                    }
+                }
+                if (m.HasProperty("_BumpMap"))
+                {
+                    m.SetTexture("_BumpMap", null);
                 }
             }
-            else if (tint != null && m.HasProperty("_Color"))
+            if (m.HasProperty("_Color"))
             {
-                m.color = ContentAssets.Colour(tint, Color.white);
+                m.color = Color.white;
             }
             return m;
+        }
+
+        private static readonly string[] TextureProperties = { "_MainTex", "_DiffuseMap" };
+
+        private static readonly Dictionary<string, Texture2D> tinted = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+
+        internal static Texture2D Tinted(Texture2D tex, string tint)
+        {
+            string key = (tex == null ? "solid" : tex.GetInstanceID().ToString()) + tint;
+            Texture2D t;
+            if (tinted.TryGetValue(key, out t) && t != null)
+            {
+                return t;
+            }
+            Color32 c = Colour(tint, Color.white);
+            Color32[] pixels;
+            if (tex == null)
+            {
+                t = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                pixels = new Color32[16];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    pixels[i] = c;
+                }
+            }
+            else
+            {
+                t = new Texture2D(tex.width, tex.height, TextureFormat.RGBA32, true);
+                t.wrapMode = tex.wrapMode;
+                t.filterMode = tex.filterMode;
+                pixels = tex.GetPixels32();
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    Color32 p = pixels[i];
+                    pixels[i] = new Color32((byte)(p.r * c.r / 255), (byte)(p.g * c.g / 255), (byte)(p.b * c.b / 255), p.a);
+                }
+            }
+            t.SetPixels32(pixels);
+            t.Apply(true);
+            t.name = (tex == null ? "Swofty solid " : tex.name + " ") + tint;
+            t.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            tinted[key] = t;
+            return t;
         }
 
         internal static void ReplaceModel(GameObject root, Mesh mesh, Material material)
@@ -155,17 +205,30 @@ namespace Swofty.Overcooked2.Core
             }
             GameObject holder = new GameObject("Swofty model");
             holder.layer = keep != null ? keep.gameObject.layer : root.layer;
-            Transform parent = keep != null ? keep.transform.parent ?? root.transform : root.transform;
-            holder.transform.SetParent(parent, false);
+            holder.transform.SetParent(root.transform, false);
             if (keep != null)
             {
-                holder.transform.localPosition = keep.transform.localPosition;
-                holder.transform.localRotation = Quaternion.identity;
+                holder.transform.localPosition = root.transform.InverseTransformPoint(keep.bounds.center) - new Vector3(0f, root.transform.InverseTransformVector(keep.bounds.extents).y, 0f);
                 keep.enabled = false;
             }
             holder.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer mr = holder.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
+        }
+
+        internal static Material DefaultTemplate;
+
+        private static Shader FallbackShader()
+        {
+            foreach (string name in new[] { "Standard", "Legacy Shaders/Diffuse", "Diffuse", "Unlit/Texture", "Sprites/Default" })
+            {
+                Shader s = Shader.Find(name);
+                if (s != null)
+                {
+                    return s;
+                }
+            }
+            throw new InvalidOperationException("no shader to draw addon models with: open a kitchen first");
         }
 
         internal static Material FirstMaterial(GameObject root)

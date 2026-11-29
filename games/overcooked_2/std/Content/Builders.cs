@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Swofty.Overcooked2.Content
 {
@@ -123,6 +124,56 @@ namespace Swofty.Overcooked2.Content
         {
             Open();
             Def.PreparedModelMap[Clean(prep) ?? "raw"] = Paths.Model(obj, png, scale);
+            return this;
+        }
+    }
+
+    /// <summary>Builds a prop: scenery or a marker the editor places in a cell.</summary>
+    public sealed class PropBuilder : ContentBuilder<PropBuilder>
+    {
+        internal PropBuilder(ContentItem item)
+            : base(item)
+        {
+            Item.Placeable = true;
+        }
+
+        private PropDefinition Def
+        {
+            get { return (PropDefinition)Item.Definition; }
+        }
+
+        /// <summary>An OBJ model and its PNG texture. Without one the prop is an invisible marker.</summary>
+        public PropBuilder Model(string obj, string png = null, float scale = 1f)
+        {
+            Open();
+            Def.Model = Paths.Model(obj, png, scale);
+            return this;
+        }
+
+        /// <summary>A colour over the model, "#rrggbb".</summary>
+        public PropBuilder Tint(string hex)
+        {
+            Open();
+            Def.Tint = Paths.Colour(hex, "Tint");
+            return this;
+        }
+
+        /// <summary>Chefs can't walk through its cell; true by default.</summary>
+        public PropBuilder Blocks(bool blocks = true)
+        {
+            Open();
+            Def.Blocks = blocks;
+            return this;
+        }
+
+        /// <summary>
+        /// Runs on every machine for each one a level places, while the level loads, with the placed object and its
+        /// cell (see <see cref="Kitchen"/>). An exception is logged and the level carries on.
+        /// </summary>
+        public PropBuilder OnPlaced(Action<GameObject, Cell> placed)
+        {
+            Open();
+            Def.Placed += placed;
             return this;
         }
     }
@@ -321,6 +372,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
+        /// <summary>Running speed.</summary>
         public MovementBuilder Speed(float multiplier)
         {
             Open();
@@ -328,6 +380,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
+        /// <summary>How quickly chefs turn to face where they run.</summary>
         public MovementBuilder Acceleration(float multiplier)
         {
             Open();
@@ -467,7 +520,7 @@ namespace Swofty.Overcooked2.Content
             return this;
         }
 
-        /// <summary>An emote: chefs play it with the emote key and this slot's direction (1 up, 2 right, 3 down, 4 left).</summary>
+        /// <summary>An emote in slot 1 to 4: the player on the keyboard plays it on their chef with that number key.</summary>
         public AnimationBuilder Emote(int slot)
         {
             Open();

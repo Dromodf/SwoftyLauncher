@@ -17,20 +17,33 @@ namespace Swofty.Overcooked2.Tests
             return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), "..", "examples", "taco-stand"));
         }
 
+        private static string ContentTemplate([CallerFilePath] string here = "")
+        {
+            return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), "..", "..", "..", "templates", "overcooked-2-content-addon"));
+        }
+
         private string Install()
         {
-            string from = Sample();
-            string to = AddonDir("swofty.taco-stand");
+            return Install(Sample(), "swofty.taco-stand", Path.Combine("src", "TacoStand.cs"), "TacoStand.dll");
+        }
+
+        private string Install(string from, string id, string source, string assembly)
+        {
+            string to = AddonDir(id);
             foreach (string dir in new[] { "models", "textures", "icons" })
             {
                 Directory.CreateDirectory(Path.Combine(to, dir));
+                if (!Directory.Exists(Path.Combine(from, dir)))
+                {
+                    continue;
+                }
                 foreach (string f in Directory.GetFiles(Path.Combine(from, dir)))
                 {
                     File.Copy(f, Path.Combine(to, dir, Path.GetFileName(f)));
                 }
             }
-            string dll = BuildAddon("swofty.taco-stand", File.ReadAllText(Path.Combine(from, "src", "TacoStand.cs")));
-            string manifest = File.ReadAllText(Path.Combine(from, "swofty.json")).Replace("TacoStand.dll", dll);
+            string dll = BuildAddon(id, File.ReadAllText(Path.Combine(from, source)));
+            string manifest = File.ReadAllText(Path.Combine(from, "swofty.json")).Replace(assembly, dll);
             File.WriteAllText(Path.Combine(to, "swofty.json"), manifest);
             return to;
         }
@@ -46,14 +59,15 @@ namespace Swofty.Overcooked2.Tests
             Assert.Equal(new[]
             {
                 "Ingredient swofty.taco-stand/tortilla", "Ingredient swofty.taco-stand/avocado", "Station swofty.taco-stand/comal",
-                "Recipe swofty.taco-stand/taco", "Recipe swofty.taco-stand/veggie-taco", "Pickup swofty.taco-stand/hot-sauce",
+                "Recipe swofty.taco-stand/taco", "Recipe swofty.taco-stand/veggie-taco", "Recipe swofty.taco-stand/fish-taco",
+                "Pickup swofty.taco-stand/hot-sauce",
                 "Surface swofty.taco-stand/salsa-spill", "Animation swofty.taco-stand/taco-cheer", "Animation swofty.taco-stand/salsa-dance",
             }, Content.All.Select(i => i.ToString()));
             RecipeSpec taco = (RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition;
             Assert.Equal("Taco: swofty.taco-stand/toasted swofty.taco-stand/tortilla + fried Meat + chopped Lettuce on a plate", taco.ToString());
             IngredientDefinition tortilla = (IngredientDefinition)Content.Find("swofty.taco-stand/tortilla").Definition;
             Assert.NotNull(tortilla.PreparedModel("swofty.taco-stand/toasted"));
-            Assert.Equal(new[] { "swofty.taco-stand/taco", "swofty.taco-stand/veggie-taco" }, ((AnimationDefinition)Content.Find("swofty.taco-stand/taco-cheer").Definition).Recipes);
+            Assert.Equal(new[] { "swofty.taco-stand/taco", "swofty.taco-stand/veggie-taco", "swofty.taco-stand/fish-taco" }, ((AnimationDefinition)Content.Find("swofty.taco-stand/taco-cheer").Definition).Recipes);
         }
 
         [Fact]
@@ -73,7 +87,20 @@ namespace Swofty.Overcooked2.Tests
             Assert.Empty(RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition, stock));
             Assert.Empty(RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/veggie-taco").Definition, stock));
             stock.Preps.Remove("swofty.taco-stand/toasted");
-            Assert.Contains("no station in the kitchen makes it toasted", RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition, stock));
+            Assert.Contains("no station in the kitchen makes Tortilla toasted", RecipeCheck.Problems((RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition, stock));
+        }
+
+        [Fact]
+        public void TheContentTemplateLoads()
+        {
+            string dir = Install(ContentTemplate(), "example.my-food", Path.Combine("src", "MyFoodAddon.cs"), "MyFood.dll");
+
+            HotLoadResult r = new AddonLoader(Log).LoadMore(new[] { dir }, SessionWith(), new List<AddonInfo>());
+
+            Assert.Empty(r.Failed.Select(f => f.Error));
+            Assert.Equal(6, Content.All.Count);
+            Assert.Equal("Dumpling Plate: example.my-food/steamed example.my-food/dumpling + chopped Lettuce on a plate",
+                Content.Find("example.my-food/dumpling-plate").Definition.ToString());
         }
 
         [Fact]

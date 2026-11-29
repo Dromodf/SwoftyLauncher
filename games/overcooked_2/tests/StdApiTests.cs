@@ -172,9 +172,9 @@ namespace Swofty.Overcooked2.Tests
         {
             string[] types =
             {
-                "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Content", "ContentBuilder`1",
-                "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "IngredientBuilder", "IngredientDefinition", "KitchenStock",
-                "ModelRef", "MovementBuilder", "MovementDefinition", "MovementUse", "RecipeBuilder", "RecipeCheck", "RecipePart", "RecipeSpec",
+                "AnimationBuilder", "AnimationChannel", "AnimationDefinition", "AnimationKey", "AnimationTrigger", "Assets", "Cell", "Content", "ContentBuilder`1",
+                "ContentDefinition", "ContentException", "ContentItem", "ContentKind", "IngredientBuilder", "IngredientDefinition", "Kitchen", "KitchenStock",
+                "ModelRef", "MovementBuilder", "MovementDefinition", "MovementUse", "PropBuilder", "PropDefinition", "RecipeBuilder", "RecipeCheck", "RecipePart", "RecipeSpec",
                 "StationBase", "StationBuilder", "StationDefinition",
             };
             Type[] exported = typeof(IAddon).Assembly.GetExportedTypes().Where(t => t.Namespace == "Swofty.Overcooked2.Content").ToArray();
@@ -196,7 +196,7 @@ namespace Swofty.Overcooked2.Tests
             {
                 Assert.Contains(m, item);
             }
-            Assert.Equal(new[] { "Ingredient", "Station", "Recipe", "Movement", "Surface", "Pickup", "Animation" }, Enum.GetNames(typeof(Swofty.Overcooked2.Content.ContentKind)));
+            Assert.Equal(new[] { "Ingredient", "Station", "Recipe", "Movement", "Surface", "Pickup", "Animation", "Prop" }, Enum.GetNames(typeof(Swofty.Overcooked2.Content.ContentKind)));
         }
 
         private static string[] Members(Type t)
