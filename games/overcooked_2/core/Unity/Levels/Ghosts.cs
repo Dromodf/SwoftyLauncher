@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Swofty.Overcooked2.Core
+{
+    internal static class Ghosts
+    {
+        internal static GameObject Make(GameObject template, string name)
+        {
+            Transform src = template.transform;
+            GameObject root = new GameObject(name);
+            UnityEngine.Object.DontDestroyOnLoad(root);
+            root.hideFlags = HideFlags.DontSave;
+            foreach (Renderer r in template.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy || Inside(r.transform, src))
+                {
+                    continue;
+                }
+                Mesh mesh = null;
+                MeshRenderer mr = r as MeshRenderer;
+                SkinnedMeshRenderer sr = r as SkinnedMeshRenderer;
+                if (mr != null)
+                {
+                    MeshFilter mf = r.GetComponent<MeshFilter>();
+                    mesh = mf == null ? null : mf.sharedMesh;
+                }
+                else if (sr != null)
+                {
+                    mesh = sr.sharedMesh;
+                }
+                if (mesh == null)
+                {
+                    continue;
+                }
+                GameObject piece = new GameObject(r.name);
+                piece.layer = r.gameObject.layer;
+                piece.transform.SetParent(root.transform, false);
+                Transform t = r.transform;
+                piece.transform.localPosition = src.InverseTransformPoint(t.position);
+                piece.transform.localRotation = Quaternion.Inverse(src.rotation) * t.rotation;
+                Vector3 a = t.lossyScale;
+                Vector3 b = src.lossyScale;
+                piece.transform.localScale = new Vector3(Div(a.x, b.x), Div(a.y, b.y), Div(a.z, b.z));
+                piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer copy = piece.AddComponent<MeshRenderer>();
+                copy.sharedMaterials = r.sharedMaterials;
+            }
+            root.transform.localScale = src.lossyScale;
+            return root;
+        }
+
+        internal static List<Material> Tint(GameObject ghost, Color tint)
+        {
+            List<Material> made = new List<Material>();
+            foreach (Renderer r in ghost.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null)
+                    {
+                        continue;
+                    }
+                    Material m = new Material(mats[i]);
+                    m.hideFlags = HideFlags.HideAndDontSave;
+                    foreach (string prop in new[] { "_Color", "_TintColor", "_MainColor", "_BaseColor" })
+                    {
+                        if (m.HasProperty(prop))
+                        {
+                            Color c = m.GetColor(prop);
+                            m.SetColor(prop, new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                        }
+                    }
+                    mats[i] = m;
+                    made.Add(m);
+                }
+                r.sharedMaterials = mats;
+            }
+            return made;
+        }
+
+        internal static void SetLayer(GameObject go, int layer)
+        {
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = layer;
+            }
+        }
+
+        private static float Div(float a, float b)
+        {
+            return Math.Abs(b) < 1e-6f ? a : a / b;
+        }
+
+        private static bool Inside(Transform t, Transform root)
+        {
+            for (Transform p = t; p != null && p != root; p = p.parent)
+            {
+                if (KitchenScan.Nested(p))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal static void Hide(GameObject go, Dictionary<Renderer, bool> hidden)
+        {
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (Inside(r.transform, go.transform))
+                {
+                    continue;
+                }
+                if (!hidden.ContainsKey(r))
+                {
+                    hidden.Add(r, r.enabled);
+                }
+                r.enabled = false;
+            }
+        }
+
+        internal static void Restore(Dictionary<Renderer, bool> hidden)
+        {
+            foreach (KeyValuePair<Renderer, bool> kv in hidden)
+            {
+                if (kv.Key != null)
+                {
+                    kv.Key.enabled = kv.Value;
+                }
+            }
+            hidden.Clear();
+        }
+
+        internal static Material LineMaterial()
+        {
+            string[] names = { "Hidden/Internal-Colored", "Sprites/Default", "UI/Default", "Unlit/Color" };
+            foreach (string n in names)
+            {
+                Shader s = Shader.Find(n);
+                if (s != null)
+                {
+                    Material m = new Material(s);
+                    m.hideFlags = HideFlags.HideAndDontSave;
+                    if (m.HasProperty("_ZWrite"))
+                    {
+                        m.SetInt("_ZWrite", 0);
+                    }
+                    if (m.HasProperty("_Cull"))
+                    {
+                        m.SetInt("_Cull", 0);
+                    }
+                    if (m.HasProperty("_ZTest"))
+                    {
+                        m.SetInt("_ZTest", 8);
+                    }
+                    return m;
+                }
+            }
+            return null;
+        }
+    }
+}

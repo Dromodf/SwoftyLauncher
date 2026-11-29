@@ -89,6 +89,54 @@ namespace Swofty.Overcooked2.Core
             }
         }
 
+        internal static void Bundles(string label)
+        {
+            if (!Enabled)
+            {
+                return;
+            }
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                MethodInfo all = typeof(AssetBundle).GetMethod("GetAllLoadedAssetBundles", BindingFlags.Public | BindingFlags.Static);
+                System.Collections.IEnumerable bundles = all == null ? null : all.Invoke(null, null) as System.Collections.IEnumerable;
+                if (bundles != null)
+                {
+                    foreach (object o in bundles)
+                    {
+                        AssetBundle b = o as AssetBundle;
+                        if (b == null)
+                        {
+                            continue;
+                        }
+                        string[] names = b.isStreamedSceneAssetBundle ? b.GetAllScenePaths() : b.GetAllAssetNames();
+                        sb.Append("== ").Append(b.name).Append(" (").Append(names.Length).Append(")\n");
+                        foreach (string n in names)
+                        {
+                            sb.Append("  ").Append(n).Append('\n');
+                        }
+                    }
+                }
+                foreach (GameObject go in Resources.FindObjectsOfTypeAll(typeof(GameObject)))
+                {
+                    if (!go.scene.IsValid() && go.transform.parent == null)
+                    {
+                        sb.Append("prefab ").Append(go.name).Append(" [");
+                        foreach (Component c in go.GetComponents<Component>())
+                        {
+                            sb.Append(c == null ? "null" : c.GetType().Name).Append(' ');
+                        }
+                        sb.Append("]\n");
+                    }
+                }
+                File.WriteAllText(target + ".bundles-" + label + ".txt", sb.ToString());
+            }
+            catch (Exception e)
+            {
+                CoreHost.Instance.Log.Warn("bundle dump failed: " + e.Message);
+            }
+        }
+
         internal static string Describe(Transform t, int depth, StringBuilder sb)
         {
             sb.Append(' ', depth * 2).Append(t.gameObject.activeSelf ? "+ " : "- ").Append(t.name);
