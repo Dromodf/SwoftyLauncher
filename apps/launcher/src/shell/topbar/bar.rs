@@ -102,7 +102,11 @@ impl Shell {
                     .items_stretch()
                     .gap(fixed(fit::GAP))
                     .child(h_flex().id("top-bar-left").flex_1().child(left))
-                    .child(h_flex().id("top-bar-tabs").flex_shrink_0().child(tabs))
+                    .child(self.game_fade(
+                        "game-fade-tabs",
+                        0.,
+                        h_flex().id("top-bar-tabs").flex_shrink_0().child(tabs),
+                    ))
                     .child(right),
             )
     }

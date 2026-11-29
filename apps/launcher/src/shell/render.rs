@@ -155,26 +155,30 @@ impl Render for Shell {
             .text_size(px(14.))
             .child(self.top_bar(p, layout_width, window, cx))
             .child(
-                h_flex().flex_1().min_h_0().items_start().bg(p.background).child(
-                    h_flex()
-                        .flex_1()
-                        .h_full()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .bg(p.background)
-                        .children(side)
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .h_full()
-                                .min_w_0()
-                                .pt(crate::ui::scale::fixed(if has_sub {
-                                    super::topbar::SUB_HEIGHT - 20.
-                                } else {
-                                    0.
-                                }))
-                                .child(content),
-                        ),
+                self.game_fade(
+                    "game-fade-page",
+                    8.,
+                    h_flex().flex_1().min_h_0().items_start().bg(p.background).child(
+                        h_flex()
+                            .flex_1()
+                            .h_full()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .bg(p.background)
+                            .children(side)
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .h_full()
+                                    .min_w_0()
+                                    .pt(crate::ui::scale::fixed(if has_sub {
+                                        super::topbar::SUB_HEIGHT - 20.
+                                    } else {
+                                        0.
+                                    }))
+                                    .child(content),
+                            ),
+                    ),
                 ),
             )
             .children(self.sub_row(p, layout_width, cx))

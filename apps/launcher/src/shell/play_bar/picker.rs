@@ -45,6 +45,7 @@ const CARD_PIXELS: u32 = 120;
 const FAN_TIME: Duration = Duration::from_millis(220);
 const SWAP_TIME: Duration = Duration::from_millis(300);
 /// The page and the tabs fading in after the game changes.
+const FADE_TIME: Duration = Duration::from_millis(260);
 const TICK: Duration = Duration::from_millis(16);
 /// How bright the card behind is, and how wide its light rim is in pixels.
 const BEHIND: f32 = 0.88;
@@ -96,9 +97,10 @@ pub(crate) struct Stack {
     /// How far the back card was fanned out when the pointer last came or went, and when.
     fan_from: f32,
     fan_since: Option<Instant>,
-    /// The game on top, and the one it replaced and when.
+    /// The game on top, the one it replaced and when, and how many times the game changed.
     shown: Cell<Option<GameId>>,
     swap: Cell<Option<(GameId, Instant)>>,
+    swaps: Cell<usize>,
     ticking: Cell<bool>,
 }
 
@@ -129,6 +131,7 @@ impl Stack {
         match self.shown.replace(Some(active)) {
             Some(was) if was != active => {
                 self.swap.set(Some((was, Instant::now())));
+                self.swaps.set(self.swaps.get() + 1);
             }
             _ => {}
         }
@@ -400,6 +403,25 @@ impl Shell {
             }
         })
         .detach();
+    }
+
+    /// `element` fading in, and sliding up `slide` pixels, after the game changes.
+    pub(crate) fn game_fade<E>(&self, id: &'static str, slide: f32, element: E) -> AnyElement
+    where
+        E: IntoElement + Styled + 'static,
+    {
+        self.picker.note_game(self.games.active);
+        let swaps = self.picker.swaps.get();
+        if swaps == 0 {
+            return element.into_any_element();
+        }
+        element
+            .with_animation(
+                (id, swaps),
+                Animation::new(FADE_TIME).with_easing(ease_out_quint()),
+                move |el, t| el.opacity(0.15 + 0.85 * t).relative().top(px(slide * (1. - t))),
+            )
+            .into_any_element()
     }
 
     /// `game`'s card at `pose` around the front card's centre `at`: drawn tilted, else its art flat.
