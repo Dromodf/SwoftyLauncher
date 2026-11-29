@@ -156,33 +156,60 @@ namespace HauntedLarder
 
         private void PlanSwaps()
         {
-            float limit = Kitchen.TimeLimit;
-            for (int k = 0; ; k++)
+            List<int[]> pairs = Pairs(levelId, crates.Count, Kitchen.TimeLimit);
+            foreach (int[] p in pairs)
             {
-                float start = First + k * Period;
-                if (start + Warn + Dark + Fade > limit - 2f)
-                {
-                    break;
-                }
-                Rng rng = new Rng(G.Hash(levelId) + k * 7919);
-                int n = crates.Count;
+                swaps.Add(new Swap { A = p[1], B = p[2], Start = First + p[0] * Period + SwapAt[p[3]], Haunt = p[0] });
+            }
+        }
+
+        internal static List<int[]> Pairs(string levelId, int n, float limit)
+        {
+            List<int[]> list = new List<int[]>();
+            HashSet<int> last = new HashSet<int>();
+            for (int k = 0; First + k * Period + Warn + Dark + Fade <= limit - 2f; k++)
+            {
+                Rng rng = new Rng(G.Hash(levelId + "/haunt " + k));
                 int[] order = new int[n];
-                for (int i = 0; i < n; i++)
+                HashSet<int> now = new HashSet<int>();
+                for (int attempt = 0; attempt < 24; attempt++)
                 {
-                    order[i] = i;
-                }
-                for (int i = n - 1; i > 0; i--)
-                {
-                    int j = rng.Next(i + 1);
-                    int t = order[i];
-                    order[i] = order[j];
-                    order[j] = t;
+                    for (int i = 0; i < n; i++)
+                    {
+                        order[i] = i;
+                    }
+                    for (int i = n - 1; i > 0; i--)
+                    {
+                        int j = rng.Next(i + 1);
+                        int t = order[i];
+                        order[i] = order[j];
+                        order[j] = t;
+                    }
+                    now.Clear();
+                    bool undoes = false;
+                    for (int p = 0; p < SwapAt.Length && p * 2 + 1 < n; p++)
+                    {
+                        int key = PairKey(order[p * 2], order[p * 2 + 1]);
+                        undoes |= last.Contains(key);
+                        now.Add(key);
+                    }
+                    if (!undoes)
+                    {
+                        break;
+                    }
                 }
                 for (int p = 0; p < SwapAt.Length && p * 2 + 1 < n; p++)
                 {
-                    swaps.Add(new Swap { A = order[p * 2], B = order[p * 2 + 1], Start = start + SwapAt[p], Haunt = k });
+                    list.Add(new[] { k, order[p * 2], order[p * 2 + 1], p });
                 }
+                last = new HashSet<int>(now);
             }
+            return list;
+        }
+
+        private static int PairKey(int a, int b)
+        {
+            return a < b ? a * 1000 + b : b * 1000 + a;
         }
 
         internal static int HauntAt(float t, out float local)

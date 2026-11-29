@@ -1,7 +1,7 @@
 {
   "id": "swofty.haunted-larder",
   "name": "Haunted Larder",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Swofty",
   "description": "A manor kitchen with a ghost in it. Every 40 seconds the candles blow out, and when they relight the ghost has moved the pantry. Adds pumpkins, eyeballs, a bubbling cauldron, Pumpkin Soup and Witch's Stew, and spooked chefs.",
   "compat": { "game": "overcooked_2", "std": ">=0.3.0" },

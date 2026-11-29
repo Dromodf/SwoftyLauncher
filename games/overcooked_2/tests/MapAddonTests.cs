@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -70,6 +71,24 @@ namespace Swofty.Overcooked2.Tests
             Assert.Equal(0.93f, at(25f + 2.5f + 4f), 3);
             Assert.Equal(0.93f, at(65f + 2.5f + 4f), 3);
             Assert.Equal(0f, at(25f + 13.1f));
+        }
+
+        [Fact]
+        public void AHauntNeverSwapsBackThePairsOfTheOneBefore()
+        {
+            MethodInfo pairs = Internal("haunted-larder", "HauntedLarder.dll", "HauntedLarder.Haunt", "Pairs");
+            foreach (string id in new[] { "0c2b00b00001", "0c2ca4005e11", "abc", "f1c7a0000001" })
+            {
+                foreach (int crates in new[] { 3, 4, 6, 8 })
+                {
+                    List<int[]> plan = (List<int[]>)pairs.Invoke(null, new object[] { id, crates, 180f });
+                    Assert.Equal(crates >= 4 ? 8 : 4, plan.Count);
+                    foreach (int[] p in plan)
+                    {
+                        Assert.DoesNotContain(plan, q => q[0] == p[0] - 1 && Math.Min(q[1], q[2]) == Math.Min(p[1], p[2]) && Math.Max(q[1], q[2]) == Math.Max(p[1], p[2]));
+                    }
+                }
+            }
         }
 
         [Fact]
