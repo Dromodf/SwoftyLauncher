@@ -655,6 +655,13 @@ namespace Swofty.Maps
             List<GameObject> all = Kitchen.Stations();
             Vector3 size = Kitchen.CellSize;
             sb.Append(all.Count).Append(" stations, cell ").Append(size.x.ToString("0.00")).Append('x').Append(size.z.ToString("0.00")).Append(':');
+            sb.Append(" cameras");
+            foreach (Camera c in Camera.allCameras)
+            {
+                sb.Append(' ').Append(c.name).Append("(d").Append(c.depth).Append(c.targetTexture != null ? ",rt" : string.Empty).Append(c.orthographic ? ",ortho" : string.Empty).Append(",m").Append(c.cullingMask).Append(')');
+            }
+            Camera pick = Kitchen.Camera;
+            sb.Append(" pick ").Append(pick == null ? "none" : pick.name).Append(';');
             Type spawner = G.T("PickupItemSpawner");
             foreach (GameObject go in all)
             {
