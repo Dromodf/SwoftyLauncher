@@ -1,7 +1,7 @@
 ---
 layout: false
 title: Swofty Launcher
-titleTemplate: Addons on Linux
+titleTemplate: Addons on Windows and Linux
 description: Swofty Launcher runs Overcooked 2 with Swofty Core, which loads addons written in C# against a small standard library and patches the game with Harmony.
 
 hero:
@@ -23,7 +23,8 @@ links:
 intro: Pick <em>Overcooked 2</em> in the bottom-left of the launcher and it becomes an Overcooked 2 launcher, with its own <em>Library</em> and <em>Addon Browser</em>. <em>Play</em> starts the game with <em>Swofty Core</em>, which loads your addons and adds a <em>MODS</em> tab to the main menu.
 
 platforms:
-  - { icon: linux, text: Linux, the native Steam build }
+  - { icon: windows, text: Windows, the Steam build }
+  - { icon: linux, text: Linux, the native build or the Windows one under Proton }
 
 featuresTitle: Overcooked 2 in <em>the same launcher</em>
 features:
