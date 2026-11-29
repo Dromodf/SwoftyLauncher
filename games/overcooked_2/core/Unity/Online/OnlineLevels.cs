@@ -189,13 +189,18 @@ namespace Swofty.Overcooked2.Core
                 }
                 else
                 {
-                    if (LevelShare.Read(data).State == SharedLevelState.None)
+                    SharedLevel shared = LevelShare.Read(data);
+                    if (shared.State != SharedLevelState.None)
                     {
-                        return true;
+                        string was = shared.State == SharedLevelState.Ready ? SceneOf(shared.Json) : null;
+                        LevelShare.Clear(data);
+                        host.Log.Info("cleared the custom level from the lobby before loading " + scene);
+                        if (was != null && was != scene)
+                        {
+                            return true;
+                        }
                     }
-                    LevelShare.Clear(data);
                     load.Sha = string.Empty;
-                    host.Log.Info("cleared the custom level from the lobby before loading " + scene);
                 }
                 Verdict verdict = Evaluate(load);
                 if (verdict != Verdict.Wait)
@@ -526,6 +531,18 @@ namespace Swofty.Overcooked2.Core
             catch (FormatException)
             {
                 return string.Empty;
+            }
+        }
+
+        private static string SceneOf(string json)
+        {
+            try
+            {
+                return LevelEnvelope.Parse(json).Scene;
+            }
+            catch (FormatException)
+            {
+                return null;
             }
         }
 
