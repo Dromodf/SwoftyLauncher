@@ -185,10 +185,13 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         )
     });
     if !rtss.is_empty() {
-        lines.push(format!(
+        let mut line = String::new();
+        let _ = write!(
+            line,
             "[play] rtss.exe is running, so {} cannot draw over the game",
             rtss.join(", ")
-        ));
+        );
+        lines.push(line);
     }
     let room = timings.time("room", || Room::now(&store.root));
     Checked {
