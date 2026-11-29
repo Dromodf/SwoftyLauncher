@@ -342,6 +342,39 @@ namespace Swofty.Overcooked2.Core
             return sb.ToString();
         }
 
+        internal static string GuestAck(string waiting, string sha, bool parsed, string error, IList<AddonGap> gaps)
+        {
+            if (waiting != null)
+            {
+                return null;
+            }
+            if (sha == null)
+            {
+                return string.Empty;
+            }
+            if (gaps.Count > 0)
+            {
+                List<string> names = new List<string>();
+                foreach (AddonGap g in gaps)
+                {
+                    names.Add(g.Text);
+                }
+                return LevelShare.AckFailed(sha, "missing " + string.Join(", ", names.ToArray()));
+            }
+            return parsed ? LevelShare.AckReady(sha) : LevelShare.AckFailed(sha, error);
+        }
+
+        internal static string BlockedValue(int attempt, string levelId)
+        {
+            return attempt.ToString(CultureInfo.InvariantCulture) + " " + levelId;
+        }
+
+        internal static string BlockedLevel(string value)
+        {
+            int space = string.IsNullOrEmpty(value) ? -1 : value.IndexOf(' ');
+            return space < 0 ? null : value.Substring(space + 1);
+        }
+
         internal static string NeedAddons(string levelId, IList<AddonGap> gaps)
         {
             StringBuilder sb = new StringBuilder();

@@ -199,7 +199,7 @@ namespace Swofty.Overcooked2.Core
                 ILobbyData data = Data();
                 Share(data, json);
                 blockedRound++;
-                data.Set(LevelShare.BlockedKey, blockedRound.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + env.Id);
+                data.Set(LevelShare.BlockedKey, AddonCheck.BlockedValue(blockedRound, env.Id));
             }
             return false;
         }
@@ -658,7 +658,7 @@ namespace Swofty.Overcooked2.Core
             ILobbyData data = Data();
             bool changed = receiver.Update(data, packets.Get, out ack);
             List<AddonGap> gaps = GuestGaps();
-            string want = GuestAck(gaps);
+            string want = AddonCheck.GuestAck(receiver.Waiting, receiver.Sha, receiver.Level != null, receiver.Error, gaps);
             if (want != null && want != ackSet)
             {
                 OnlinePresence.SetAck(want);
@@ -701,28 +701,6 @@ namespace Swofty.Overcooked2.Core
             return AddonCheck.Missing(AddonCheck.Required(env.Addons, owner == null ? null : owner.Addons), OnlinePresence.LocalAddons);
         }
 
-        private static string GuestAck(List<AddonGap> gaps)
-        {
-            if (receiver.Waiting != null)
-            {
-                return null;
-            }
-            if (receiver.Sha == null)
-            {
-                return string.Empty;
-            }
-            if (gaps.Count > 0)
-            {
-                List<string> names = new List<string>();
-                foreach (AddonGap g in gaps)
-                {
-                    names.Add(g.Text);
-                }
-                return LevelShare.AckFailed(receiver.Sha, "missing " + string.Join(", ", names.ToArray()));
-            }
-            return receiver.Level != null ? LevelShare.AckReady(receiver.Sha) : LevelShare.AckFailed(receiver.Sha, receiver.Error);
-        }
-
         private static void GuestBlocked(string value, List<AddonGap> gaps)
         {
             if (string.IsNullOrEmpty(value) || value == blockedSeen)
@@ -730,9 +708,7 @@ namespace Swofty.Overcooked2.Core
                 return;
             }
             LevelEnvelope env = receiver.Envelope;
-            int space = value.IndexOf(' ');
-            string id = space < 0 ? string.Empty : value.Substring(space + 1);
-            if (env == null || env.Id != id)
+            if (env == null || env.Id != AddonCheck.BlockedLevel(value))
             {
                 return;
             }

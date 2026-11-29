@@ -185,6 +185,31 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
+        public void AGuestAcksWhatItCanPlay()
+        {
+            List<AddonGap> none = new List<AddonGap>();
+            List<AddonGap> gaps = AddonCheck.Missing(Need, new[] { Need[1] });
+
+            Assert.Null(AddonCheck.GuestAck("abc", null, false, null, none));
+            Assert.Equal(string.Empty, AddonCheck.GuestAck(null, null, false, null, none));
+            Assert.Equal("abc", AddonCheck.GuestAck(null, "abc", true, null, none));
+            Assert.Equal("!abc missing Taco Stand 1.0.0", AddonCheck.GuestAck(null, "abc", true, null, gaps));
+            Assert.Equal("!abc missing Taco Stand 1.0.0", AddonCheck.GuestAck(null, "abc", false, "unknown kind", gaps));
+            Assert.Equal("!abc unknown kind", AddonCheck.GuestAck(null, "abc", false, "unknown kind", none));
+        }
+
+        [Fact]
+        public void TheBlockedKeyNamesTheAttemptAndTheLevel()
+        {
+            string value = AddonCheck.BlockedValue(3, "a1b2c3d4e5f6");
+
+            Assert.Equal("3 a1b2c3d4e5f6", value);
+            Assert.Equal("a1b2c3d4e5f6", AddonCheck.BlockedLevel(value));
+            Assert.Null(AddonCheck.BlockedLevel(string.Empty));
+            Assert.Null(AddonCheck.BlockedLevel("3"));
+        }
+
+        [Fact]
         public void TheEnvelopeReadsTheLevelsAddons()
         {
             LevelEnvelope env = LevelEnvelope.Parse("{\"schema\": 2, \"id\": \"a1b2c3d4e5f6\", \"base\": {\"scene\": \"s1\"}, \"addons\": [{\"id\": \"swofty.taco-stand\", \"version\": \"1.0.0\", \"name\": \"Taco Stand\"}]}");
