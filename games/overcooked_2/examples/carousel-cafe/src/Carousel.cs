@@ -256,10 +256,7 @@ namespace CarouselCafe
             if (turning && turn != dizzyFor)
             {
                 dizzyFor = turn;
-                if (NearbyChef())
-                {
-                    ContentApi.PlayAnimation(ctx.Id + "/dizzy", -1);
-                }
+                DizzyNearbyChefs();
                 ctx.Log.Info("carousel: turn " + turn + " (" + (Direction(turn) > 0 ? "clockwise" : "anticlockwise") + ") at " + t.ToString("0.0") + " s");
             }
             Ambient(t, turn, local);
@@ -285,19 +282,18 @@ namespace CarouselCafe
             ctx.Log.Info("carousel: settled at " + quarters * 90 + " degrees; " + Describe.Cells(members));
         }
 
-        private bool NearbyChef()
+        private void DizzyNearbyChefs()
         {
             float reach = Mathf.Max(Kitchen.CellSize.x, 1f) * 2.6f;
-            foreach (Transform chef in Stage.Chefs())
+            foreach (GameObject chef in ContentApi.Chefs)
             {
-                Vector3 d = chef.position - pivot;
+                Vector3 d = chef.transform.position - pivot;
                 d.y = 0f;
                 if (d.magnitude < reach)
                 {
-                    return true;
+                    ContentApi.PlayAnimation(ctx.Id + "/dizzy", chef);
                 }
             }
-            return false;
         }
 
         private void Ambient(float t, int turn, float local)
