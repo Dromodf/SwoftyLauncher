@@ -212,6 +212,7 @@ namespace Swofty.Overcooked2.Core
                     {
                         ContentAnimations.Play(chef, ContentAnimations.IdOf(def));
                     }
+                    host.Log.Info("content: " + (recipe ?? "order #" + uid.ToString("x")) + " served; " + anims.Count + " serve animation(s) on " + chef.name);
                 }
             }
             catch (Exception e)

@@ -33,7 +33,7 @@ public sealed class RecipeBuilder
 }
 ```
 
-- `Container`: a kitchen without that container serves the recipe on a plate.
+- `Container`: a kitchen without that container serves the recipe on a plate. On the dish, each part shows its own model, laid out like the kitchen's own dishes on that container.
 - `Part`: one to six parts. `prep` is `null` or `"raw"` for the food as it comes from the crate.
 - `Time`: seconds before the order runs out.
 

@@ -7,6 +7,8 @@ description: How the Taco Stand sample addon is built. Tortillas and avocados wi
 
 Taco Stand (`swofty.taco-stand`) is the sample level content addon, in `games/overcooked_2/examples/taco-stand`. It uses only the public Content API and has one of every kind of content.
 
+![A Fish Taco served in a Taco Stand level on Sushi 1-1](/screenshots/oc2-taco-stand.png)
+
 | Content | Kind | What it does |
 |---|---|---|
 | Tortilla | ingredient | own model, icon and crate; toasted on the comal |
@@ -72,6 +74,8 @@ Content.Station("comal")
 ```
 
 On a hob it cooks by itself. The comal model sits on the counter's worktop, so the station reads as a griddle.
+
+![A tortilla toasting on the comal](/screenshots/oc2-taco-stand-comal.png)
 
 ## Orders
 
