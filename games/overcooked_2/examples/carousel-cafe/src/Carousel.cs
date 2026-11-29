@@ -16,7 +16,8 @@ namespace CarouselCafe
         internal const float Period = 18f;
         internal const float Spin = 2.5f;
         internal const float Bell = 2f;
-        private const float HorseScale = 0.62f;
+        private const float HubScale = 0.62f;
+        private const float HorseScale = 0.95f;
         private const float HorseRing = 0.72f;
         private const float HorseHeight = 1.25f;
 
@@ -186,6 +187,7 @@ namespace CarouselCafe
             }
             hub = Glow.Prop("Carousel Hub", Assets.Mesh(Path.Combine(art, "hub.obj")), lit, transform).transform;
             hub.position = new Vector3(pivot.x, top, pivot.z);
+            hub.localScale = Vector3.one * HubScale;
             Glow.Prop("Bulbs", Assets.Mesh(Path.Combine(art, "bulbs.obj")), bulbs, hub);
             Mesh horse = Assets.Mesh(Path.Combine(art, "horse.obj"));
             string[] coats = { "#ffd6ec", "#cdeeff", "#fff1b3", "#d9f7d0" };
