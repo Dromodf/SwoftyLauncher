@@ -409,13 +409,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      # Git Bash on Windows: the host tests load the example addons build.sh lays out.
       - name: Build and host tests
-        if: runner.os == 'Linux'
-        run: games/overcooked_2/build.sh
-
-      - name: Host tests
-        if: runner.os == 'Windows'
-        run: dotnet test games/overcooked_2/tests/Swofty.Overcooked2.Tests.csproj -c Release -nologo
+        shell: bash
+        run: bash games/overcooked_2/build.sh
 
   # The binding generator, capture and verifier tests use only the standard library. A job of their own reports
   # them apart from the native build and tests.

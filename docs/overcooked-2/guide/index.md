@@ -25,7 +25,7 @@ public sealed class HelloKitchen : IAddon
 ## What works today
 
 - **The native Linux build** from Steam (`Overcooked2.x86_64`). The launcher finds it, Play starts it with Swofty Core, and Stop closes it.
-- **The Windows build** (`Overcooked2.exe`), on Windows and under Proton on Linux. Play starts it with Swofty Core the same way, but it has not run in game yet: see [Windows](#windows).
+- **The Windows build** (`Overcooked2.exe`), on Windows and under Proton on Linux. Play starts it with Swofty Core the same way: see [Windows](#windows).
 - **The Library**: install addons from a zip or a folder, turn them on and off, uninstall them.
 - **The Addon Browser** for Overcooked 2. It lists addons once the registry opens to the game.
 - **Swofty Core** 0.1.0: the **MODS** tab with the **Addons** dialog, `core.log` and `status.json` for every session.
@@ -35,9 +35,11 @@ F1 25's addons, profiles and data stay as they are. Overcooked 2 keeps its own u
 
 ## Windows
 
-On Windows, Play copies Doorstop's `winhttp.dll` into the game folder and turns Doorstop on from the game's command line. Starting the game from Steam stays vanilla, even with the dll left there. The launcher takes the dll out when the game closes, or at its next start if the game or the launcher crashed.
+On Windows, Play copies Doorstop's `winhttp.dll` into the game folder and turns Doorstop on from the game's command line. Steam's Windows build is 32-bit, so it gets Doorstop's 32-bit dll. Starting the game from Steam stays vanilla, even with the dll left there. The launcher takes the dll out when the game closes, or at its next start if the game or the launcher crashed.
 
-Tested so far, under Wine and on Linux: the launch, the clean-up after a crash, the running-game check, and Doorstop staying off without the launcher's arguments. The game itself has not run under Proton yet, and a run on a real Windows PC is still to come.
+On Linux, a game folder with only the Windows build plays under Proton, inside the Steam Linux Runtime, as Steam starts it. A game in a Steam library keeps Steam's own Proton prefix, so its saves are the ones Steam shows.
+
+Tested in game under Proton on Linux: Swofty Core and the **MODS** tab, addons, a Taco Stand order served, custom levels, the level editor, an addon hot-loaded while the game runs, and the game folder left clean after quitting. A run on a real Windows PC is still to come.
 
 ## Get started
 

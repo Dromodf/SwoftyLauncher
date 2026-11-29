@@ -95,6 +95,7 @@ impl Root {
         self.write("dist/core.json", r#"{"core":"0.1.0","std":"0.1.0"}"#);
         self.write("dist/core/Swofty.Overcooked2.Core.dll", "MZ");
         self.write("dist/doorstop/linux_x64/libdoorstop.so", "ELF");
+        self.write("dist/doorstop/windows_x86/winhttp.dll", "MZ");
         self.write("dist/doorstop/windows_x64/winhttp.dll", "MZ");
     }
 }
@@ -299,11 +300,19 @@ fn play_dry_run_on_windows_places_doorstop_next_to_the_exe() {
         "env SteamAppId=728880".to_owned(),
         "env SWOFTY_OC2_SESSION=".to_owned(),
         format!("place {}", game.join("winhttp.dll").display()),
-        format!("place {}", game.join("doorstop_config.ini").display()),
-        format!("run {}", game.join("Overcooked2.exe").display()),
+        format!("run {} -logFile ", game.join("Overcooked2.exe").display()),
+        format!(
+            "player.log --doorstop-enabled true --doorstop-target-assembly {}",
+            root.0
+                .join("dist")
+                .join("core")
+                .join("Swofty.Overcooked2.Core.dll")
+                .display()
+        ),
     ] {
         assert!(out.contains(&want), "{want} not in\n{out}");
     }
+    assert!(!out.contains("doorstop_config.ini"), "{out}");
     assert!(!game.join("winhttp.dll").exists());
     assert!(!root.0.join("data/games/overcooked_2/sessions").exists());
 }

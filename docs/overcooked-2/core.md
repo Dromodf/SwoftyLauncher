@@ -34,6 +34,7 @@ cores/overcooked_2/
 │   └── 0Harmony.dll
 └── doorstop/
     ├── linux_x64/libdoorstop.so
+    ├── windows_x86/winhttp.dll        for the Windows build Steam ships, which is 32-bit
     └── windows_x64/winhttp.dll
 ```
 
@@ -54,7 +55,7 @@ SWOFTY_OC2_SESSION=$DATA/games/overcooked_2/sessions/<stamp>/session.json
 
 Steam must be running. Nothing in the game folder changes.
 
-On the Windows build, the launcher copies `winhttp.dll` into the game folder and starts `Overcooked2.exe` with Doorstop's settings on its command line, plus the same `SteamAppId`, `SteamGameId` and `SWOFTY_OC2_SESSION`:
+On the Windows build, the launcher copies `winhttp.dll` (`windows_x86`, or `windows_x64` for a 64-bit exe) into the game folder and starts `Overcooked2.exe` with Doorstop's settings on its command line, plus the same `SteamAppId`, `SteamGameId` and `SWOFTY_OC2_SESSION`:
 
 ```text
 Overcooked2.exe -logFile <session>\player.log --doorstop-enabled true --doorstop-target-assembly <core>\Swofty.Overcooked2.Core.dll
@@ -62,16 +63,16 @@ Overcooked2.exe -logFile <session>\player.log --doorstop-enabled true --doorstop
 
 No `doorstop_config.ini` is written, so Doorstop stays off without those arguments. A `winhttp.dll` left in the game folder does nothing when Steam starts the game. The launcher takes the dll out when the game exits. If the launcher or the game died, it takes it out at its next start once the game isn't running. Before placing the dll, it writes `placed.json` in the session folder. A dll that no longer holds what the launcher put there is left alone.
 
-On Linux, a game folder with only `Overcooked2.exe` (the Windows build) plays under Proton, as Steam would start it:
+On Linux, a game folder with only `Overcooked2.exe` (the Windows build) plays under Proton, inside the Steam Linux Runtime that Proton needs, as Steam would start it:
 
 ```sh
-proton waitforexitandrun Overcooked2.exe -logFile 'Z:\…\player.log' --doorstop-enabled true --doorstop-target-assembly 'Z:\…\Swofty.Overcooked2.Core.dll'
+SteamLinuxRuntime_sniper/_v2-entry-point --verb=waitforexitandrun -- proton waitforexitandrun Overcooked2.exe -logFile 'Z:\…\player.log' --doorstop-enabled true --doorstop-target-assembly 'Z:\…\Swofty.Overcooked2.Core.dll'
 WINEDLLOVERRIDES="winhttp=n,b"     # added to your own overrides; one you set for winhttp wins
 STEAM_COMPAT_DATA_PATH=<library>/steamapps/compatdata/728880
 SWOFTY_OC2_SESSION='Z:\…\session.json'
 ```
 
-The Proton is the one Steam is set to run Overcooked 2 with, else Steam's default, else the newest Proton installed. `SWOFTY_OC2_PROTON` names another Proton folder. A copy outside a Steam library gets its own prefix in `$DATA/games/overcooked_2/proton`. Every path the game reads, in the session file and in inbox commands too, is written through Wine's `Z:` drive.
+The Proton is the one Steam is set to run Overcooked 2 with, else Steam's default, else the newest Proton installed. `SWOFTY_OC2_PROTON` names another Proton folder. The runtime is the `SteamLinuxRuntime_sniper` beside that Proton or in any Steam library. Without one, the launcher runs Proton alone, and the game can stop on its intro video. A copy outside a Steam library gets its own prefix in `$DATA/games/overcooked_2/proton`. Every path the game reads, in the session file and in inbox commands too, is written through Wine's `Z:` drive.
 
 A `winhttp.dll` the launcher didn't put in the game folder, such as another mod loader's, stops Play with `… is already in the game folder; take it out (another mod loader?) and press Play again`. A `doorstop_config.ini` of your own stays as it is; the arguments win over it for the launcher's launch only.
 

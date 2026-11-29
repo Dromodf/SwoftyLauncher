@@ -44,7 +44,8 @@ impl Tree {
         );
         self.file("dist/core/Swofty.Overcooked2.Core.dll", b"MZ");
         self.file("dist/doorstop/linux_x64/libdoorstop.so", b"\x7fELF");
-        self.file("dist/doorstop/windows_x64/winhttp.dll", b"MZ doorstop");
+        self.file("dist/doorstop/windows_x86/winhttp.dll", b"MZ doorstop");
+        self.file("dist/doorstop/windows_x64/winhttp.dll", b"MZ doorstop x64");
         CoreDir(self.0.join("dist"))
     }
 }
@@ -562,7 +563,7 @@ fn the_windows_launch_places_only_winhttp_and_turns_doorstop_on_from_its_command
     assert_eq!(
         plan.place,
         [Place::Copy {
-            from: core.0.join("doorstop/windows_x64/winhttp.dll"),
+            from: core.0.join("doorstop/windows_x86/winhttp.dll"),
             to: game.join("winhttp.dll"),
         }]
     );
@@ -637,7 +638,13 @@ fn a_player_s_own_doorstop_settings_are_left_alone_and_overridden_only_for_the_l
 
 #[cfg(unix)]
 fn fake_proton(t: &Tree) -> super::proton::Proton {
+    use std::os::unix::fs::PermissionsExt;
     t.file("steam/steamapps/common/Proton 10.0/proton", b"#!/bin/sh\n");
+    let entry = t.file(
+        "steam/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point",
+        b"#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
+    );
+    std::fs::set_permissions(entry, std::fs::Permissions::from_mode(0o755)).unwrap();
     super::proton::Proton {
         dir: t.0.join("steam/steamapps/common/Proton 10.0"),
         compat_data: t.0.join("data/games/overcooked_2/proton"),
@@ -664,12 +671,16 @@ fn the_windows_build_on_linux_runs_under_proton_with_its_paths_through_wine_s_z_
     assert_eq!(launch::build_in(&game, &host).unwrap(), launch::Build::Proton);
     let plan = launch::plan(&game, &core, &session, &host).unwrap();
     assert_eq!(plan.build, launch::Build::Proton);
-    assert_eq!(plan.program, proton.dir.join("proton"));
+    let runtime = t.0.join("steam/steamapps/common/SteamLinuxRuntime_sniper");
+    assert_eq!(plan.program, runtime.join("_v2-entry-point"));
     assert_eq!(plan.exe, game.join("Overcooked2.exe"));
     assert_eq!(plan.cwd, game);
     assert_eq!(
         plan.args,
         [
+            "--verb=waitforexitandrun".to_owned(),
+            "--".to_owned(),
+            proton.dir.join("proton").display().to_string(),
             "waitforexitandrun".to_owned(),
             game.join("Overcooked2.exe").display().to_string(),
             "-logFile".to_owned(),
@@ -708,7 +719,7 @@ fn the_windows_build_on_linux_runs_under_proton_with_its_paths_through_wine_s_z_
     assert_eq!(
         plan.place,
         [Place::Copy {
-            from: core.doorstop_windows(),
+            from: core.doorstop_windows(launch::Bits::X86),
             to: game.join("winhttp.dll"),
         }]
     );
@@ -722,8 +733,26 @@ fn the_windows_build_on_linux_runs_under_proton_with_its_paths_through_wine_s_z_
         plan.program,
         PathBuf::from("/run/current-system/sw/bin/steam-run")
     );
-    assert_eq!(plan.args[0], proton.dir.join("proton").display().to_string());
-    assert_eq!(plan.args[1], "waitforexitandrun");
+    assert_eq!(
+        plan.args[..5],
+        [
+            runtime.join("_v2-entry-point").display().to_string(),
+            "--verb=waitforexitandrun".to_owned(),
+            "--".to_owned(),
+            proton.dir.join("proton").display().to_string(),
+            "waitforexitandrun".to_owned(),
+        ]
+    );
+    let bare = Host {
+        proton: Some(super::proton::Proton {
+            runtime: None,
+            ..proton.clone()
+        }),
+        ..host.clone()
+    };
+    let unwrapped = launch::plan(&game, &core, &session, &bare).unwrap();
+    assert_eq!(unwrapped.program, proton.dir.join("proton"));
+    assert_eq!(unwrapped.args[0], "waitforexitandrun");
     assert!(
         plan.env
             .contains(&("WINEDLLOVERRIDES".into(), "dxgi=n;winhttp=n,b".into()))
@@ -832,6 +861,21 @@ fn proton_is_the_one_steam_names_for_the_game_with_its_prefix_in_the_game_s_libr
         p.compat_data,
         std::path::absolute(data.join("games/overcooked_2/proton")).unwrap()
     );
+    assert_eq!(
+        p.runtime,
+        Some(steam.join("steamapps/common/SteamLinuxRuntime_sniper"))
+    );
+    t.file("lib2/steamapps/common/Proton 7.0/proton", b"#!/bin/sh\n");
+    t.file(
+        "lib2/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point",
+        b"",
+    );
+    let other = t.0.join("lib2/steamapps/common/Proton 7.0");
+    let p = super::proton::find_in(&t.0.join("folder"), &data, &roots, Some(other)).unwrap();
+    assert_eq!(
+        p.runtime,
+        Some(t.0.join("lib2/steamapps/common/SteamLinuxRuntime_sniper"))
+    );
     let e = super::proton::find_in(&t.0.join("folder"), &data, &[], None)
         .unwrap_err()
         .to_string();
@@ -906,7 +950,7 @@ fn a_proton_play_records_doorstop_names_its_session_through_wine_and_takes_doors
     let proton = fake_proton(&t);
     t.file(
         "steam/steamapps/common/Proton 10.0/proton",
-        b"#!/bin/sh\nls \"$STEAM_COMPAT_INSTALL_PATH\"\nenv | grep -E '^(SWOFTY_OC2|WINEDLLOVERRIDES|STEAM_COMPAT_DATA_PATH)' | sort\necho \"args=$*\"\n",
+        b"#!/bin/sh\nls \"$STEAM_COMPAT_INSTALL_PATH\"\nenv | grep -E '^(SWOFTY_OC2|WINEDLLOVERRIDES|STEAM_COMPAT_DATA_PATH)' | sort\nprintf '%s\\n' \"args=$*\"\n",
     );
     std::fs::set_permissions(proton.script(), std::fs::Permissions::from_mode(0o755)).unwrap();
     let host = Host {
@@ -979,7 +1023,7 @@ fn play_writes_the_session_and_starts_the_game_with_its_environment() {
         .unwrap();
     let exe = t.file(
         "game/Overcooked2.x86_64",
-        b"#!/bin/sh\nenv | grep -E '^(DOORSTOP|SWOFTY_OC2|SteamAppId|SteamGameId|LD_PRELOAD)' | sort\necho \"cwd=$(pwd)\"\necho \"args=$*\"\n",
+        b"#!/bin/sh\nenv | grep -E '^(DOORSTOP|SWOFTY_OC2|SteamAppId|SteamGameId|LD_PRELOAD)' | sort\nprintf '%s\\n' \"cwd=$(pwd)\"\nprintf '%s\\n' \"args=$*\"\n",
     );
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     let game = t.0.join("game");
@@ -1316,4 +1360,45 @@ fn a_windows_game_is_found_running_by_the_pid_its_session_recorded_and_swept_onc
     assert!(running_sessions(&store).is_empty());
     assert_eq!(placed::sweep_here(&store).cleared, [session]);
     assert!(!game.join("winhttp.dll").exists());
+}
+
+fn pe(machine: u16) -> Vec<u8> {
+    let mut exe = vec![0u8; 0x90];
+    exe[..2].copy_from_slice(b"MZ");
+    exe[60..64].copy_from_slice(&0x80u32.to_le_bytes());
+    exe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    exe[0x84..0x86].copy_from_slice(&machine.to_le_bytes());
+    exe
+}
+
+#[test]
+fn the_windows_launch_places_the_doorstop_built_for_the_exe_steam_s_32_bit_one_unless_it_is_64_bit() {
+    let t = Tree::new("bits");
+    let core = t.core();
+    let game = t.0.join("game");
+    let exe = game.join("Overcooked2.exe");
+    t.file("game/Overcooked2.exe", &pe(0x14c));
+    assert_eq!(launch::exe_bits(&exe), launch::Bits::X86);
+    t.file("game/Overcooked2.exe", b"MZ");
+    assert_eq!(launch::exe_bits(&exe), launch::Bits::X86);
+    assert_eq!(launch::exe_bits(&game.join("missing.exe")), launch::Bits::X86);
+    t.file("game/Overcooked2.exe", &pe(0x8664));
+    assert_eq!(launch::exe_bits(&exe), launch::Bits::X64);
+    let host = Host {
+        os: Os::Windows,
+        ..linux()
+    };
+    let plan = launch::plan(&game, &core, &t.0.join("s").join("session.json"), &host).unwrap();
+    assert_eq!(
+        plan.place,
+        [Place::Copy {
+            from: core.doorstop_windows(launch::Bits::X64),
+            to: game.join("winhttp.dll"),
+        }]
+    );
+    plan.place().unwrap();
+    assert_eq!(
+        std::fs::read(game.join("winhttp.dll")).unwrap(),
+        b"MZ doorstop x64"
+    );
 }

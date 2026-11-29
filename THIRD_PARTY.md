@@ -167,7 +167,7 @@ Releases include `cores/overcooked_2/`, built by `games/overcooked_2/build.sh`:
 | Component | Licence |
 |---|---|
 | `core/0Harmony.dll`: Harmony 2.3.6 from the `Lib.Harmony` NuGet package, <https://github.com/pardeike/Harmony>, with the MonoMod libraries it merges, <https://github.com/MonoMod/MonoMod> | MIT, below; MonoMod is under the MIT licence too |
-| `doorstop/linux_x64/libdoorstop.so` and `doorstop/windows_x64/winhttp.dll`: Unity Doorstop 4.5.0, <https://github.com/NeighTools/UnityDoorstop>, unmodified from its release, source at <https://github.com/NeighTools/UnityDoorstop/tree/v4.5.0> | GNU Lesser General Public License version 2.1, copied to `doorstop/LICENSE` |
+| `doorstop/linux_x64/libdoorstop.so`, `doorstop/windows_x86/winhttp.dll` and `doorstop/windows_x64/winhttp.dll`: Unity Doorstop 4.5.0, <https://github.com/NeighTools/UnityDoorstop>, unmodified from its release, source at <https://github.com/NeighTools/UnityDoorstop/tree/v4.5.0> | GNU Lesser General Public License version 2.1, copied to `doorstop/LICENSE` |
 
 The launcher does not link Doorstop: it is loaded into the game process when Overcooked 2 starts with addons.
 

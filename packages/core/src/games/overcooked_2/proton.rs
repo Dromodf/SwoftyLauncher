@@ -11,7 +11,10 @@ pub const ENV: &str = "SWOFTY_OC2_PROTON";
 pub const APP_ID: u32 = 728_880;
 /// The prefix of a copy outside a Steam library, in the game's folder of the launcher's data.
 pub const OWN_PREFIX: &str = "proton";
-const RUNTIME: &str = "steamapps/common/SteamLinuxRuntime_sniper";
+/// The Steam Linux Runtime Proton 8 and later run in (Steam's tool 1628350).
+const RUNTIME: &str = "SteamLinuxRuntime_sniper";
+/// The runtime's command Steam starts a Proton game through.
+pub const RUNTIME_ENTRY: &str = "_v2-entry-point";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proton {
@@ -21,7 +24,8 @@ pub struct Proton {
     pub compat_data: PathBuf,
     /// `STEAM_COMPAT_CLIENT_INSTALL_PATH`: the Steam install the game's Steam API reaches.
     pub steam_root: PathBuf,
-    /// The Steam Linux Runtime Proton runs on, when Steam has it.
+    /// The Steam Linux Runtime Steam runs this Proton in, when Steam has it: the game runs inside it too, as from
+    /// Steam (without it the Windows build hangs on its intro video).
     pub runtime: Option<PathBuf>,
     /// The `steamapps` of the library the copy is in.
     pub library: Option<PathBuf>,
@@ -103,13 +107,7 @@ pub fn find_in(game_dir: &Path, root: &Path, roots: &[PathBuf], picked: Option<P
         Some(steamapps) => steamapps.join("compatdata").join(APP_ID.to_string()),
         None => super::addons::Store::new(root).dir.join(OWN_PREFIX),
     };
-    let runtime = library
-        .as_deref()
-        .and_then(Path::parent)
-        .into_iter()
-        .chain([steam_root.as_path()])
-        .map(|l| l.join(RUNTIME))
-        .find(|r| r.is_dir());
+    let runtime = runtime_for(&dir, &steam_root, library.as_deref());
     Ok(Proton {
         dir,
         compat_data: std::path::absolute(&compat_data).unwrap_or(compat_data),
@@ -117,6 +115,21 @@ pub fn find_in(game_dir: &Path, root: &Path, roots: &[PathBuf], picked: Option<P
         runtime,
         library,
     })
+}
+
+/// The runtime beside the Proton in `dir`, else in the copy's library, else in any of Steam's libraries.
+fn runtime_for(dir: &Path, steam_root: &Path, library: Option<&Path>) -> Option<PathBuf> {
+    let common = |steamapps: &Path| steamapps.join("common").join(RUNTIME);
+    dir.parent()
+        .map(|c| c.join(RUNTIME))
+        .into_iter()
+        .chain(library.map(common))
+        .chain(
+            steam::libraries(steam_root)
+                .iter()
+                .map(|l| common(&l.join("steamapps"))),
+        )
+        .find(|r| r.join(RUNTIME_ENTRY).is_file())
 }
 
 /// The Proton Steam is set to run the game with, else its default, else the newest one it has.
