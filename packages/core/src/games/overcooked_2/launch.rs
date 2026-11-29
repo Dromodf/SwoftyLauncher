@@ -333,14 +333,16 @@ pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Res
                 env.push(("WINEDLLOVERRIDES".into(), overrides));
             }
             env.extend(proton.env(game_dir));
-            let script = proton.script();
-            let mut args = Vec::new();
-            let program = match &host.steam_run {
-                Some(steam_run) => {
-                    args.push(script.display().to_string());
-                    steam_run.clone()
-                }
-                None => script,
+            let mut chain: Vec<String> = Vec::new();
+            if let Some(runtime) = &proton.runtime {
+                chain.push(runtime.join(super::proton::RUNTIME_ENTRY).display().to_string());
+                chain.push("--verb=waitforexitandrun".to_owned());
+                chain.push("--".to_owned());
+            }
+            chain.push(proton.script().display().to_string());
+            let (program, mut args) = match &host.steam_run {
+                Some(steam_run) => (steam_run.clone(), chain),
+                None => (PathBuf::from(chain.remove(0)), chain),
             };
             args.push("waitforexitandrun".to_owned());
             args.push(exe.display().to_string());
