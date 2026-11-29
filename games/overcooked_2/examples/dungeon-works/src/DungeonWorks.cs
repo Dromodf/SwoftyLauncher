@@ -36,6 +36,13 @@ namespace DungeonWorks
                 .Model("art/rails.obj", Atlas)
                 .OnPlaced((go, cell) => Pending.Add(new Placed(Kind.Rails, go, cell)));
 
+            ContentApi.Prop("iron-bars")
+                .Name("Iron Bars")
+                .Category("Dungeon Works")
+                .Icon("art/icon-iron-bars.png")
+                .Model("art/wall-bars.obj", Atlas)
+                .OnPlaced((go, cell) => Pending.Add(new Placed(Kind.Bars, go, cell)));
+
             ContentApi.Prop("dungeon")
                 .Name("Dungeon Dressing")
                 .Category("Dungeon Works")
@@ -92,6 +99,7 @@ namespace DungeonWorks
         Gate,
         RatHole,
         Rails,
+        Bars,
         Dressing,
     }
 

@@ -7,16 +7,28 @@ namespace DungeonWorks
 {
     internal sealed class Gate
     {
-        private const int Links = 18;
+        private const int Links = 16;
         private const float LinkStep = 0.1f;
-        private const float WinchY = 2.93f;
-        private const float GateTop = 1.74f;
+        private const float WinchY = 2.2f;
+        private const float WinchX = 0.56f;
+        private const float WheelRadius = 0.2f;
+        private const float Front = -0.4f;
+        private static readonly Color Open = new Color(0.35f, 1f, 0.45f);
+        private static readonly Color Amber = new Color(1f, 0.62f, 0.12f);
+        private static readonly Color Shut = new Color(1f, 0.12f, 0.08f);
 
         private readonly Works works;
         private readonly Cell cell;
         private readonly Transform root;
         private readonly Transform bars;
         private readonly Transform[,] links = new Transform[2, Links];
+        private readonly Transform[] wheels = new Transform[2];
+        private readonly Transform[] weights = new Transform[2];
+        private readonly Transform bulb;
+        private readonly Transform halo;
+        private readonly Material bulbMat;
+        private readonly Material haloMat;
+        private readonly GloomLight pool;
         private readonly BoxCollider wall;
         private readonly List<Transform> dust = new List<Transform>();
         private readonly List<Material> dustMats = new List<Material>();
@@ -35,12 +47,29 @@ namespace DungeonWorks
             bars = works.Part("Portcullis", "portcullis", works.Opaque, root).transform;
             for (int side = 0; side < 2; side++)
             {
+                float sx = side == 0 ? -1f : 1f;
+                wheels[side] = works.Part("Winch", "winch-wheel", works.Opaque, root).transform;
+                wheels[side].localPosition = new Vector3(sx * WinchX, WinchY, Front);
+                weights[side] = works.Part("Counterweight", "weight", works.Opaque, root).transform;
                 for (int i = 0; i < Links; i++)
                 {
                     Transform l = works.Part("Link", "chain-link", works.Opaque, root).transform;
                     l.localRotation = Quaternion.Euler(0f, i % 2 == 0 ? 0f : 90f, 0f);
+                    l.localScale = Vector3.one * 1.3f;
                     links[side, i] = l;
                 }
+            }
+            Transform lamp = works.Part("Gate lamp", "lamp", works.Opaque, root).transform;
+            lamp.localPosition = new Vector3(0f, 1.55f, -0.52f);
+            lamp.localScale = Vector3.one * 1.7f;
+            bulbMat = Assets.Clear(null, "#ffffff", 1f);
+            bulb = Glow.Prop("Gate bulb", works.Mesh("bulb"), bulbMat, lamp).transform;
+            haloMat = new Material(works.Fx);
+            halo = Glow.Prop("Gate glow", works.Mesh("glow"), haloMat, root).transform;
+            halo.position = bulb.TransformPoint(new Vector3(0f, 0.13f, 0f));
+            if (works.Gloom != null)
+            {
+                pool = works.Gloom.Light(root.position + root.forward * -0.3f, 1.9f, 0.45f);
             }
             for (int i = 0; i < 6; i++)
             {
@@ -66,6 +95,11 @@ namespace DungeonWorks
             get { return cell; }
         }
 
+        internal Transform Root
+        {
+            get { return root; }
+        }
+
         internal float Height(float t)
         {
             return GateClock.Height(t);
@@ -78,6 +112,7 @@ namespace DungeonWorks
             int cycle = GateClock.Cycle(t);
             float h = GateClock.Height(t);
             Pose(h, t);
+            Lamp(phase, local, t);
             Fairness(t);
             Dust(phase, local, t);
             if (!lead)
@@ -89,7 +124,7 @@ namespace DungeonWorks
                 if (warned != cycle)
                 {
                     warned = cycle;
-                    works.Sound("DynamicStage04CryptGateClose", "CityDoorClose", "AirlockClose", "ShutterOpen");
+                    works.Sound("DynamicStage04CryptGateClose", "CityDoorClose", "AirlockClose", "TimerShake");
                 }
                 float a = local < 0.25f ? local / 0.25f : 1f;
                 works.Announce("GATES DOWN!", new Color(1f, 0.78f, 0.45f), a);
@@ -99,7 +134,7 @@ namespace DungeonWorks
                 if (phase == GatePhase.Down && slammed != cycle)
                 {
                     slammed = cycle;
-                    works.Sound("MineCameraShake", "Impact", "EarthQuake");
+                    works.Sound("MineCameraShake", "Impact", "EarthQuake", "ShutterOpen");
                 }
                 float a = phase == GatePhase.Slam ? 1f : 1f - local / 0.8f;
                 works.Announce("GATES DOWN!", new Color(1f, 0.78f, 0.45f), a);
@@ -145,24 +180,73 @@ namespace DungeonWorks
                 shake = Mathf.Sin(local * 47f) * 0.012f;
             }
             bars.localPosition = new Vector3(shake, h, 0f);
-            float top = h + GateTop;
+            float k = Mathf.Clamp01(h / GateClock.Raised);
+            float turn = k * 300f;
+            float weight = 0.35f + (1f - k) * 1.35f;
             for (int side = 0; side < 2; side++)
             {
-                float x = side == 0 ? -0.42f : 0.42f;
+                float sx = side == 0 ? -1f : 1f;
+                wheels[side].localRotation = Quaternion.Euler(0f, 0f, sx * turn);
+                float x = sx * (WinchX + WheelRadius * 0.85f) + shake;
+                weights[side].localPosition = new Vector3(x, weight, Front);
+                float topY = WinchY - 0.02f;
                 for (int i = 0; i < Links; i++)
                 {
-                    float y = top + 0.06f + i * LinkStep;
+                    float y = topY - i * LinkStep;
                     Transform l = links[side, i];
-                    bool show = y < WinchY;
+                    bool show = y > weight + 0.02f;
                     if (l.gameObject.activeSelf != show)
                     {
                         l.gameObject.SetActive(show);
                     }
                     if (show)
                     {
-                        l.localPosition = new Vector3(x + shake * (1f - i * 0.05f), y, 0f);
+                        l.localPosition = new Vector3(x, y - 0.05f, Front);
                     }
                 }
+            }
+        }
+
+        private void Lamp(GatePhase phase, float local, float t)
+        {
+            Color c;
+            float pulse = 1f;
+            switch (phase)
+            {
+                case GatePhase.Warn:
+                    {
+                        bool on = Mathf.Repeat(local * 4f, 1f) < 0.55f;
+                        c = on ? Shut : Amber * 0.35f;
+                        pulse = on ? 1.25f : 0.5f;
+                        break;
+                    }
+                case GatePhase.Slam:
+                case GatePhase.Down:
+                    c = Shut;
+                    pulse = 1f + 0.12f * Mathf.Sin(t * 6f);
+                    break;
+                case GatePhase.Rise:
+                    c = Color.Lerp(Amber, Open, Mathf.Clamp01(local / GateClock.Rise));
+                    break;
+                default:
+                    c = Open;
+                    pulse = 0.85f + 0.08f * Mathf.Sin(t * 1.7f + cell.X);
+                    break;
+            }
+            bulbMat.color = new Color(Mathf.Min(1f, c.r * 0.6f + 0.4f), Mathf.Min(1f, c.g * 0.6f + 0.4f * c.g), Mathf.Min(1f, c.b * 0.6f + 0.3f * c.b), 1f);
+            bool alarm = phase == GatePhase.Warn || phase == GatePhase.Slam || phase == GatePhase.Down;
+            haloMat.color = new Color(c.r, c.g, c.b, (alarm ? 0.85f : 0.45f) * Mathf.Clamp01(pulse));
+            halo.localScale = Vector3.one * (alarm ? 1.7f : 0.9f) * pulse;
+            Camera cam = Kitchen.Camera;
+            if (cam != null)
+            {
+                halo.rotation = Quaternion.LookRotation(halo.position - cam.transform.position);
+            }
+            if (pool != null)
+            {
+                pool.Warmth = new Color(c.r, c.g, c.b, (alarm ? 0.32f : 0.05f) * Mathf.Clamp01(pulse));
+                pool.Strength = alarm ? 0.55f : 0.3f;
+                pool.Radius = alarm ? 1.9f : 1.4f;
             }
         }
 

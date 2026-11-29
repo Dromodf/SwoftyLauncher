@@ -19,6 +19,7 @@ namespace DungeonWorks
         internal Material Opaque;
         internal Material Fx;
         internal Banner Banner;
+        internal Gloom Gloom;
         private readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>();
         private readonly List<Gate> gates = new List<Gate>();
         private readonly List<Rat> rats = new List<Rat>();
@@ -27,6 +28,7 @@ namespace DungeonWorks
         private bool ready;
         private int tries;
         private string bannerText;
+        private HashSet<string> sounds;
         private float bannerAlpha;
         private Color bannerInk;
 
@@ -71,6 +73,11 @@ namespace DungeonWorks
             {
                 dressing.Restore();
             }
+            if (Gloom != null)
+            {
+                Gloom.Dispose();
+                Gloom = null;
+            }
             if (live == this)
             {
                 live = null;
@@ -86,6 +93,31 @@ namespace DungeonWorks
                 meshes[name] = m;
             }
             return m;
+        }
+
+        internal static void Merge(Transform parent, Material mat, string name)
+        {
+            List<MeshFilter> filters = new List<MeshFilter>(parent.GetComponentsInChildren<MeshFilter>());
+            if (filters.Count < 2)
+            {
+                return;
+            }
+            CombineInstance[] parts = new CombineInstance[filters.Count];
+            Matrix4x4 inverse = parent.worldToLocalMatrix;
+            for (int i = 0; i < filters.Count; i++)
+            {
+                parts[i].mesh = filters[i].sharedMesh;
+                parts[i].transform = inverse * filters[i].transform.localToWorldMatrix;
+            }
+            Mesh merged = new Mesh();
+            merged.name = name;
+            merged.CombineMeshes(parts, true, true);
+            foreach (MeshFilter f in filters)
+            {
+                f.gameObject.SetActive(false);
+                Object.Destroy(f.gameObject);
+            }
+            Glow.Prop(name, merged, mat, parent);
         }
 
         internal GameObject Part(string name, string mesh, Material mat, Transform parent)
@@ -106,17 +138,15 @@ namespace DungeonWorks
 
         internal void Sound(params string[] names)
         {
+            if (sounds == null)
+            {
+                sounds = new HashSet<string>(Kitchen.Sounds, StringComparer.Ordinal);
+            }
             foreach (string n in names)
             {
-                try
+                if (sounds.Contains(n) && Kitchen.PlaySound(n))
                 {
-                    if (Kitchen.PlaySound(n))
-                    {
-                        return;
-                    }
-                }
-                catch (ArgumentException)
-                {
+                    return;
                 }
             }
         }
@@ -137,6 +167,18 @@ namespace DungeonWorks
                     props[p.Cell] = p.Kind;
                 }
             }
+            List<Cell> bars = new List<Cell>();
+            foreach (Placed p in placed)
+            {
+                if (p.Go != null && p.Kind == Kind.Dressing && dressing == null)
+                {
+                    dressing = new Dressing(this);
+                }
+                if (p.Go != null && p.Kind == Kind.Bars)
+                {
+                    bars.Add(p.Cell);
+                }
+            }
             foreach (Placed p in placed)
             {
                 if (p.Go == null)
@@ -154,11 +196,8 @@ namespace DungeonWorks
                     case Kind.Rails:
                         carts.Add(new Cart(this, p.Go, p.Cell));
                         break;
-                    case Kind.Dressing:
-                        if (dressing == null)
-                        {
-                            dressing = new Dressing(this);
-                        }
+                    case Kind.Bars:
+                        p.Go.name = "Iron bars";
                         break;
                 }
             }
@@ -166,9 +205,14 @@ namespace DungeonWorks
             {
                 r.Gates = gates;
             }
+            Divider divider = new Divider(this, gates, props);
+            if (dressing != null)
+            {
+                dressing.Settle(bars, divider);
+            }
             Decisions.Decided += (key, value) => Ctx.Log.Info("rat decision " + key + " = " + value + (Decisions.IsHost ? " (host)" : " (from the host)"));
             Decisions.Asked += OnAsked;
-            Ctx.Log.Info("dungeon works ready: " + gates.Count + " gate(s), " + rats.Count + " rat hole(s), " + carts.Count + " cart track(s), dressing " + (dressing != null) + "; " + Kitchen.Sounds.Count + " game sounds");
+            Ctx.Log.Info("dungeon works ready: " + gates.Count + " gate(s), " + rats.Count + " rat hole(s), " + carts.Count + " cart track(s), dressing " + (dressing != null) + "; game sounds: " + string.Join(" ", new List<string>(Kitchen.Sounds).ToArray()));
             ready = true;
         }
 

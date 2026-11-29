@@ -14,8 +14,11 @@ namespace DungeonWorks
     {
         private const int MaxSteps = 7;
         private const float ShooReach = 1.7f;
-        private const float Scale = 1.3f;
-        private const float Peek = 1.1f;
+        private const float Scale = 2.2f;
+        private const float Peek = 2.0f;
+        internal const float Gutter = 0.44f;
+        private const float Mouth = 0.64f;
+        private const float Lead = 1.0f;
 
         private static readonly string[] NotTargets = { "Bin", "plate_return", "PlateReturn", "Washing", "Drying", "plate_station", "ThePass" };
 
@@ -23,6 +26,8 @@ namespace DungeonWorks
         private readonly int index;
         private readonly Cell hole;
         private readonly Vector3 top;
+        private readonly Vector3 inside;
+        private readonly Vector3 front;
         private readonly Cell step;
         private readonly Vector3 across;
         private readonly List<Target> targets = new List<Target>();
@@ -36,6 +41,9 @@ namespace DungeonWorks
         private Target target;
         private RatPose pose = RatPose.Hidden;
         private int emergedFor = -1;
+        private readonly Transform[] eyes = new Transform[2];
+        private readonly Material eyeMat;
+        private GloomLight spot;
         private int stoleFor = -1;
         private int shooedFor = -1;
         internal List<Gate> Gates;
@@ -53,7 +61,9 @@ namespace DungeonWorks
             this.index = index;
             hole = cell;
             Transform t = go.transform;
-            top = Kitchen.PosOf(cell, t.position.y + 0.5f);
+            front = -Flat(t.forward);
+            inside = Kitchen.PosOf(cell, t.position.y);
+            top = inside + front * Mouth;
             Vector3 right = t.right;
             step = Mathf.Abs(right.x) >= Mathf.Abs(right.z) ? new Cell(right.x >= 0f ? 1 : -1, 0) : new Cell(0, right.z >= 0f ? 1 : -1);
             across = new Vector3(-step.Z, 0f, step.X);
@@ -64,15 +74,45 @@ namespace DungeonWorks
                 Cell c = Along(o);
                 targets.Add(new Target { Cell = c, Station = Kitchen.Occupant(c), Route = Path(o, props, floorY) });
             }
+            Cell ahead = new Cell(Mathf.RoundToInt(front.x), Mathf.RoundToInt(front.z));
+            for (int o = -1; o <= 1; o++)
+            {
+                Cell c = Along(o);
+                Cell f = new Cell(c.X + ahead.X, c.Z + ahead.Z);
+                if (Kitchen.Walkable(f))
+                {
+                    floorCells[f] = true;
+                }
+            }
             rig = Build(works);
             mouth = rig["mouth"];
             rig.Root.SetActive(false);
+            eyeMat = new Material(works.Fx);
+            for (int i = 0; i < 2; i++)
+            {
+                eyes[i] = Glow.Prop("Rat eye", works.Mesh("eye"), eyeMat, works.transform).transform;
+                eyes[i].gameObject.SetActive(false);
+            }
+            if (works.Gloom != null)
+            {
+                spot = works.Gloom.Light(rig.Root.transform, 2.0f, 0f);
+                spot.Warmth = new Color(1f, 0.75f, 0.45f, 0.12f);
+            }
             StringBuilder sb = new StringBuilder();
             foreach (Target tg in targets)
             {
                 sb.Append(' ').Append(tg.Cell).Append('=').Append(tg.Station == null ? "?" : tg.Station.name).Append(" (").Append(tg.Route.Length.ToString("0.0", CultureInfo.InvariantCulture)).Append(" m)");
             }
             works.Ctx.Log.Info("rat " + index + " at " + cell + " runs along " + step + " to " + targets.Count + " counter(s):" + sb);
+        }
+
+        private static Vector3 Flat(Vector3 v)
+        {
+            if (Mathf.Abs(v.x) >= Mathf.Abs(v.z))
+            {
+                return new Vector3(Mathf.Sign(v.x), 0f, 0f);
+            }
+            return new Vector3(0f, 0f, Mathf.Sign(v.z));
         }
 
         private Cell Along(int o)
@@ -100,6 +140,10 @@ namespace DungeonWorks
                 if (k == DungeonWorks.Kind.Gate || k == DungeonWorks.Kind.Rails)
                 {
                     floorCells[c] = k == DungeonWorks.Kind.Gate;
+                    return 1;
+                }
+                if (k == DungeonWorks.Kind.Bars)
+                {
                     return 1;
                 }
                 return 0;
@@ -135,6 +179,11 @@ namespace DungeonWorks
 
         private float Height(Cell c, Dictionary<Cell, Kind> props, float floorY)
         {
+            Kind k;
+            if (props.TryGetValue(c, out k) && k == DungeonWorks.Kind.Bars)
+            {
+                return floorY + Gutter;
+            }
             if (props.ContainsKey(c) || floorCells.ContainsKey(c))
             {
                 return floorY;
@@ -149,6 +198,7 @@ namespace DungeonWorks
             Vector3 dir = new Vector3(step.X * sign, 0f, step.Z * sign);
             float cell = Mathf.Abs(step.X) > 0 ? Kitchen.CellSize.x : Kitchen.CellSize.z;
             Route r = new Route(top);
+            r.To(Kitchen.PosOf(Along(sign), floorY) + front * Mouth);
             float last = top.y;
             for (int k = 1; k <= Math.Abs(offset); k++)
             {
@@ -294,17 +344,28 @@ namespace DungeonWorks
             {
                 return;
             }
-            int k = RatClock.TripAt(t + Peek);
+            int k = RatClock.TripAt(t + Peek + Lead);
             if (k != trip)
             {
                 trip = k;
-                int pick = RatClock.Target(works.LevelId + "/" + index, k, targets.Count);
-                target = pick < 0 ? null : targets[pick];
+                target = null;
                 scared.Clear();
                 Drop();
             }
-            if (target == null)
+            if (trip < 0)
             {
+                return;
+            }
+            Target next = Aim(trip);
+            if (next != target)
+            {
+                target = next;
+                Drop();
+            }
+            if (target == null || t < RatClock.Start(trip) - Peek)
+            {
+                HideEyes();
+                Spot(false);
                 return;
             }
             string key = Key(trip);
@@ -318,6 +379,7 @@ namespace DungeonWorks
                 PeekOut(t, start);
                 return;
             }
+            HideEyes();
             if (works.Decisions.IsHost && !decided && t >= RatClock.GrabAt(trip, length))
             {
                 Steal(key, t);
@@ -336,18 +398,94 @@ namespace DungeonWorks
             Show(s, t);
         }
 
+        private Target Aim(int k)
+        {
+            string key = Key(k) + "/to";
+            string value;
+            if (!works.Decisions.TryGet(key, out value) && works.Decisions.IsHost)
+            {
+                works.Decisions.Decide(key, Choose(k).ToString(CultureInfo.InvariantCulture));
+                works.Decisions.TryGet(key, out value);
+            }
+            int pick;
+            if (value == null || !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out pick) || pick < 0 || pick >= targets.Count)
+            {
+                pick = RatClock.Target(works.LevelId + "/" + index, k, targets.Count);
+            }
+            return pick < 0 ? null : targets[pick];
+        }
+
+        private int Choose(int k)
+        {
+            int first = RatClock.Target(works.LevelId + "/" + index, k, targets.Count);
+            int best = first;
+            int bestScore = 0;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                int n = (first + i) % targets.Count;
+                GameObject item = targets[n].Station == null ? null : Kitchen.ItemOn(targets[n].Station);
+                int score = item == null ? 0 : HasFood(item) ? 2 : 1;
+                if (score > bestScore)
+                {
+                    best = n;
+                    bestScore = score;
+                }
+            }
+            return best;
+        }
+
+        private static bool HasFood(GameObject item)
+        {
+            foreach (Transform t in item.GetComponentsInChildren<Transform>())
+            {
+                if (t.GetComponent("IngredientPropertiesComponent") != null || t.GetComponent("WorkableItem") != null)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void PeekOut(float t, float start)
         {
             float p = 1f - (start - t) / Peek;
-            GameObject root = rig.Root;
-            if (!root.activeSelf)
+            if (rig.Root.activeSelf)
             {
-                root.SetActive(true);
+                rig.Root.SetActive(false);
             }
-            Vector3 dir = target.Route.HeadingAt(0f);
-            root.transform.position = top + Vector3.down * (0.42f - 0.1f * Ease.InOut(Mathf.Clamp01(p * 2f)));
-            root.transform.rotation = Quaternion.LookRotation(dir);
-            Play("sniff");
+            Vector3 side = new Vector3(-front.z, 0f, front.x);
+            Vector3 at = inside + front * 0.5f + Vector3.up * 0.2f;
+            Vector3 dir = front;
+            float blink = Mathf.Repeat(t * 0.9f + index * 0.37f, 1f) < 0.07f ? 0.12f : 1f;
+            float fade = Mathf.Clamp01(p * 3f);
+            float glow = fade * (0.75f + 0.25f * Mathf.Sin(t * 5.3f));
+            Camera cam = Kitchen.Camera;
+            for (int i = 0; i < 2; i++)
+            {
+                Transform e = eyes[i];
+                if (!e.gameObject.activeSelf)
+                {
+                    e.gameObject.SetActive(true);
+                }
+                e.position = at + side * (i == 0 ? -0.09f : 0.09f) + dir * 0.02f * Mathf.Sin(t * 2.1f);
+                e.localScale = new Vector3(1.2f, 1.2f * blink, 1.2f);
+                if (cam != null)
+                {
+                    e.rotation = Quaternion.LookRotation(e.position - cam.transform.position);
+                }
+            }
+            eyeMat.color = new Color(1f, 0.85f, 0.3f, glow);
+        }
+
+        private void HideEyes()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (eyes[i].gameObject.activeSelf)
+                {
+                    eyes[i].gameObject.SetActive(false);
+                }
+            }
         }
 
         private void Steal(string key, float t)
@@ -464,9 +602,18 @@ namespace DungeonWorks
             return copy;
         }
 
+        private void Spot(bool on)
+        {
+            if (spot != null)
+            {
+                spot.Strength = Mathf.MoveTowards(spot.Strength, on ? 0.75f : 0f, Time.deltaTime * 3f);
+            }
+        }
+
         private void Show(RatState s, float t)
         {
             GameObject root = rig.Root;
+            Spot(s.Pose != RatPose.Hidden && s.Pose != RatPose.Emerge && s.Pose != RatPose.Dive);
             if (s.Pose == RatPose.Hidden)
             {
                 if (root.activeSelf)
@@ -496,22 +643,22 @@ namespace DungeonWorks
             {
                 case RatPose.Emerge:
                     {
-                        float p = Ease.InOut(s.Local / RatClock.Emerge);
-                        pos = top + Vector3.down * (0.32f * (1f - p)) + Vector3.up * 0.12f * Mathf.Sin(Mathf.PI * p);
-                        heading = route.HeadingAt(0f);
-                        Play("run", 0.6f);
+                        float p = Ease.InOut(Mathf.Clamp01(s.Local / RatClock.Emerge * 1.6f));
+                        heading = front;
+                        pos = Vector3.Lerp(inside, top, p) + Vector3.up * 0.03f * Mathf.Sin(Mathf.PI * 4f * p);
+                        Play(p < 1f ? "run" : "sniff", 0.7f);
                         if (emergedFor != trip)
                         {
                             emergedFor = trip;
-                            works.Sound("CutsceneRat", "RatHit");
+                            works.Sound("CutsceneRat", "RatHit", "UIPop");
                         }
                         break;
                     }
                 case RatPose.Dive:
                     {
                         float p = Ease.InOut(s.Local / RatClock.Dive);
-                        pos = top + Vector3.down * 0.42f * p;
-                        heading = -route.HeadingAt(0f);
+                        heading = -front;
+                        pos = Vector3.Lerp(top, inside, p);
                         Play("run");
                         break;
                     }
@@ -529,7 +676,7 @@ namespace DungeonWorks
                     if (stoleFor != trip)
                     {
                         stoleFor = trip;
-                        works.Sound("Chew", "RatHit");
+                        works.Sound("Chew", "RatHit", "UIEmoteSwear");
                     }
                     break;
                 case RatPose.Shrug:
@@ -540,7 +687,7 @@ namespace DungeonWorks
                     if (shooedFor != trip)
                     {
                         shooedFor = trip;
-                        works.Sound("RatHit", "CutsceneRat");
+                        works.Sound("RatHit", "CutsceneRat", "UIEmoteCelebrate");
                     }
                     break;
             }
@@ -567,7 +714,7 @@ namespace DungeonWorks
                 }
             }
             tr.localScale = Vector3.Lerp(tr.localScale, scale, Mathf.Clamp01(Time.deltaTime * 12f));
-            if ((s.Pose == RatPose.Run || s.Pose == RatPose.Home) && floorCells.ContainsKey(here) && pos.y < top.y - 0.3f)
+            if ((s.Pose == RatPose.Run || s.Pose == RatPose.Home) && floorCells.ContainsKey(here) && pos.y < inside.y + 0.3f)
             {
                 Bump(here);
             }

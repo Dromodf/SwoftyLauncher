@@ -7,7 +7,8 @@ namespace DungeonWorks
 {
     internal sealed class Cart
     {
-        private const float WheelRadius = 0.16f;
+        private const float WheelRadius = 0.2f;
+        private const float RimHeight = 0.92f;
 
         private readonly Works works;
         private readonly Cell rails;
@@ -24,6 +25,7 @@ namespace DungeonWorks
         private float lastAlong;
         private float spin;
         private float rescueAt;
+        private readonly float size = 1f;
 
         internal Cart(Works works, GameObject go, Cell cell)
         {
@@ -77,13 +79,18 @@ namespace DungeonWorks
                     solid.Add(c);
                 }
             }
+            if (attach != null)
+            {
+                size = Mathf.Clamp((attach.position.y - y) / RimHeight, 0.75f, 1.3f);
+            }
             body = new GameObject("Mine cart").transform;
             body.SetParent(station.transform, false);
             body.rotation = Quaternion.LookRotation(axis);
+            body.localScale = Vector3.one * size;
             works.Part("Cart body", "cart-body", works.Opaque, body);
-            foreach (float z in new[] { -0.25f, 0.25f })
+            foreach (float z in new[] { -0.3f, 0.3f })
             {
-                foreach (float x in new[] { -0.47f, 0.47f })
+                foreach (float x in new[] { -0.56f, 0.56f })
                 {
                     Transform w = works.Part("Wheel", "cart-wheel", works.Opaque, body).transform;
                     w.localPosition = new Vector3(x, WheelRadius, z);
@@ -116,7 +123,7 @@ namespace DungeonWorks
                 }
                 if (leg != lastLeg)
                 {
-                    works.Sound("MinecartFrontToBack", "MinecartLeftToRight");
+                    works.Sound("MinecartFrontToBack", "MinecartLeftToRight", "UITransitionIn");
                 }
                 station.transform.position = Vector3.Lerp(pa, pb, along);
             }
@@ -128,7 +135,7 @@ namespace DungeonWorks
             lastLeg = leg;
             float moved = (along - lastAlong) * Vector3.Distance(pa, pb);
             lastAlong = along;
-            spin += moved / WheelRadius * Mathf.Rad2Deg;
+            spin += moved / (WheelRadius * size) * Mathf.Rad2Deg;
             foreach (Transform w in wheels)
             {
                 w.localRotation = Quaternion.Euler(spin, 0f, 0f);

@@ -1,21 +1,51 @@
 using System.Collections.Generic;
+using System.IO;
 using Swofty.Maps;
 using Swofty.Overcooked2.Content;
 using UnityEngine;
 using UnityEngine.Rendering;
+using ContentApi = Swofty.Overcooked2.Content.Content;
 
 namespace DungeonWorks
 {
     internal sealed class Dressing
     {
         internal const int MaxTorchLights = 4;
+        private const int Motes = 36;
+
+        private static readonly string[] Wizardry =
+        {
+            "mat_wizard_book_01", "mat_wizard_book_02", "mat_wizard_book_03", "mat_wizard_book_04", "mat_wizard_shelf_01",
+            "mat_wizard_flask_01", "mat_wizard_picture_01", "mat_wizard_picture_02", "mat_wizard_picture_03",
+            "mat_wizard_banner_01", "mat_wizard_candelabra_01", "mat_NPC_wizardclothes_01", "mat_NPC_wizardhat_01",
+            "mat_NPC_head_beard", "mat_NPC_head_middle_eastern", "mat_pfx_wizardshool_bg_01", "mat_wizard_windowgodray_01",
+            "mat_sk_spice_rack_01", "mat_pfx_sparkles_01", "mat_pfx_glow_01",
+        };
+
+        private static readonly string[] Floors = { "mat_wizard_stonetile_01", "mat_wizard_stonetile_02", "mat_old_tiles" };
+        private static readonly string[] Walls = { "mat_Wizard_WallTile_3_1", "mat_Wizard_WallTile_3_2", "mat_Wizard_WallTile_02_15x15", "mat_wizard_stonewall_02" };
+        private static readonly string[] Blocks = { "mat_wizard_stoneblock_01", "mat_wizard_stoneblock_02", "mat_wizard_stoneblock_02_no_depth" };
 
         private readonly Works works;
         private readonly Transform root;
+        private readonly Transform fixedRoot;
+        private Mesh moteMesh;
+        private Vector3[] moteVerts;
         private readonly List<Torch> torches = new List<Torch>();
         private readonly List<Swinger> swingers = new List<Swinger>();
         private readonly List<Drip> drips = new List<Drip>();
         private readonly List<KeyValuePair<Light, float>> dimmed = new List<KeyValuePair<Light, float>>();
+        private readonly List<Light> switchedOff = new List<Light>();
+        private readonly List<Mote> motes = new List<Mote>();
+        private readonly Dictionary<GameObject, GloomLight> chefPools = new Dictionary<GameObject, GloomLight>();
+        private readonly Gloom gloom;
+        private readonly Bounds room;
+        private readonly float floorY;
+        private readonly float backZ;
+        private readonly float leftX;
+        private readonly float rightX;
+        private Material moteMat;
+        private Texture2D night;
         private readonly Color ambientSky;
         private readonly Color ambientEquator;
         private readonly Color ambientGround;
@@ -27,8 +57,17 @@ namespace DungeonWorks
             internal Transform Halo;
             internal Material HaloMat;
             internal Light Light;
+            internal GloomLight Pool;
+            internal GloomLight Glare;
             internal float Seed;
             internal float Base;
+        }
+
+        private sealed class Mote
+        {
+            internal Vector3 Home;
+            internal float Seed;
+            internal float Size;
         }
 
         private sealed class Swinger
@@ -56,29 +95,117 @@ namespace DungeonWorks
             this.works = works;
             root = new GameObject("Dungeon dressing").transform;
             root.SetParent(works.transform, false);
+            fixedRoot = new GameObject("Dungeon dressing fixed").transform;
+            fixedRoot.SetParent(root, false);
             ambientSky = RenderSettings.ambientSkyColor;
             ambientEquator = RenderSettings.ambientEquatorColor;
             ambientGround = RenderSettings.ambientGroundColor;
             ambientLight = RenderSettings.ambientLight;
+            Restyle();
             Mood();
             Bounds b = Stage.StationBounds(Stage.Stations());
+            room = b;
             Vector3 centre = new Vector3(b.center.x, b.min.y, b.center.z);
             float floor = b.min.y;
+            floorY = floor;
             float back = Wall(centre + Vector3.up * 2.6f, Vector3.forward, b.max.z + 0.3f);
             float left = Wall(centre + Vector3.up * 2.6f + Vector3.forward * 1.5f, Vector3.left, b.min.x - 0.3f);
             float right = Wall(centre + Vector3.up * 2.6f + Vector3.forward * 1.5f, Vector3.right, b.max.x + 0.3f);
-            AddTorch(new Vector3(centre.x - 2.2f, floor + 2.75f, back - 0.04f), Vector3.back, 0);
-            AddTorch(new Vector3(centre.x + 2.2f, floor + 2.75f, back - 0.04f), Vector3.back, 1);
-            AddTorch(new Vector3(left + 0.04f, floor + 2.5f, centre.z + 1.4f), Vector3.right, 2);
-            AddTorch(new Vector3(right - 0.04f, floor + 2.5f, centre.z + 1.4f), Vector3.left, 3);
+            backZ = back;
+            leftX = left;
+            rightX = right;
+            gloom = new Gloom(new Color(0.02f, 0.035f, 0.08f));
+            gloom.Amount = 0.38f;
+            gloom.Outside = 0.86f;
+            float zMin = b.min.z - 0.1f;
+            float zMax = back;
+            Bounds area = new Bounds(new Vector3((left + right) / 2f, floor, (zMin + zMax) / 2f), new Vector3(right - left, 0.1f, zMax - zMin));
+            gloom.Room(area, 1.1f);
+            works.Gloom = gloom;
+            AddTorch(new Vector3(centre.x - 2.6f, floor + 2.75f, back - 0.04f), Vector3.back, true);
+            AddTorch(new Vector3(centre.x + 2.6f, floor + 2.75f, back - 0.04f), Vector3.back, true);
+            AddTorch(new Vector3(left + 0.04f, floor + 2.5f, centre.z + 1.6f), Vector3.right, false);
+            AddTorch(new Vector3(right - 0.04f, floor + 2.5f, centre.z + 1.6f), Vector3.left, false);
             Bars(back);
-            Chain(new Vector3(left + 1.2f, floor + 7.5f, back - 0.5f), 3.2f, 0f);
-            Chain(new Vector3(right - 1.0f, floor + 7.5f, back - 0.7f), 2.6f, 1.3f);
-            Cage(new Vector3(left + 1.9f, floor + 7.5f, back - 1.1f), 3.4f);
             Web(new Vector3(left + 0.05f, floor + 4.2f, back - 0.05f), 45f);
             Web(new Vector3(right - 0.05f, floor + 4.2f, back - 0.05f), -45f);
             Drips(floor);
-            works.Ctx.Log.Info("dungeon dressing: back wall z " + back.ToString("0.0") + ", sides " + left.ToString("0.0") + " / " + right.ToString("0.0") + ", " + torches.Count + " torches, " + drips.Count + " drips, dimmed " + dimmed.Count + " lights");
+            MakeMotes();
+            works.Ctx.Log.Info("dungeon dressing: back wall z " + back.ToString("0.0") + ", sides " + left.ToString("0.0") + " / " + right.ToString("0.0") + ", " + torches.Count + " torches, " + drips.Count + " drips, dimmed " + dimmed.Count + " lights, switched off " + switchedOff.Count);
+        }
+
+        internal void Settle(List<Cell> bars, Divider divider)
+        {
+            if (divider.Found)
+            {
+                Decorate(bars, divider);
+            }
+            StaticBatchingUtility.Combine(fixedRoot.gameObject);
+        }
+
+        private void Decorate(List<Cell> bars, Divider divider)
+        {
+            bars.Sort((x, y) => Mathf.Abs(x.X).CompareTo(Mathf.Abs(y.X)) != 0 ? Mathf.Abs(x.X).CompareTo(Mathf.Abs(y.X)) : x.X.CompareTo(y.X));
+            int lit = 0;
+            Vector3 front = -divider.Back;
+            foreach (Cell c in bars)
+            {
+                if (lit >= 2)
+                {
+                    break;
+                }
+                Vector3 post = Kitchen.PosOf(c, divider.Floor + 1.75f) + divider.Back * (Divider.BarsZ - 0.12f);
+                AddTorch(post, front, true);
+                lit++;
+            }
+            if (bars.Count >= 3)
+            {
+                Cell far = bars[bars.Count - 1];
+                Cell other = bars[bars.Count - 2];
+                Vector3 top = Kitchen.PosOf(far, divider.Floor + 7.5f) + divider.Back * Divider.BarsZ;
+                Cage(top, 7.5f - Divider.BeamY - 0.35f - 1.05f);
+                Vector3 chainTop = Kitchen.PosOf(other, divider.Floor + 7.5f) + divider.Back * Divider.BarsZ;
+                Chain(chainTop, 7.5f - Divider.BeamY - 0.5f, 0.7f);
+                GutterDrip(Kitchen.PosOf(bars[0], divider.Floor + Rat.Gutter + 0.01f));
+            }
+        }
+
+        private void Restyle()
+        {
+            string art = Path.Combine(works.Ctx.Directory, "art");
+            Texture2D floorTex = Assets.Texture(Path.Combine(art, "floor.png"));
+            Texture2D wallTex = Assets.Texture(Path.Combine(art, "wall.png"));
+            Texture2D blockTex = Assets.Texture(Path.Combine(art, "block.png"));
+            int n = 0;
+            foreach (string m in Floors)
+            {
+                n += Scenery.Restyle(m, floorTex, 1f, Color.white);
+            }
+            foreach (string m in Walls)
+            {
+                n += Scenery.Restyle(m, wallTex, 1f, Color.white);
+            }
+            foreach (string m in Blocks)
+            {
+                n += Scenery.Restyle(m, blockTex, 1f, Color.white);
+            }
+            night = new Texture2D(4, 8, TextureFormat.RGB24, false);
+            for (int y = 0; y < 8; y++)
+            {
+                Color c = Color.Lerp(new Color(0.03f, 0.04f, 0.08f), new Color(0.09f, 0.12f, 0.2f), y / 7f);
+                for (int x = 0; x < 4; x++)
+                {
+                    night.SetPixel(x, y, c);
+                }
+            }
+            night.Apply();
+            n += Scenery.Restyle("mat_wizard_window_view_01", night, 1f, Color.white);
+            int hidden = 0;
+            foreach (string m in Wizardry)
+            {
+                hidden += Scenery.HideMaterial(m);
+            }
+            works.Ctx.Log.Info("dungeon dressing: restyled " + n + " meshes, hid " + hidden + " wizard meshes");
         }
 
         private static float Wall(Vector3 from, Vector3 dir, float fallback)
@@ -102,17 +229,23 @@ namespace DungeonWorks
 
         private void Mood()
         {
-            RenderSettings.ambientSkyColor = Tint(ambientSky, 0.5f);
-            RenderSettings.ambientEquatorColor = Tint(ambientEquator, 0.5f);
-            RenderSettings.ambientGroundColor = Tint(ambientGround, 0.45f);
-            RenderSettings.ambientLight = Tint(ambientLight, 0.5f);
+            RenderSettings.ambientSkyColor = Tint(ambientSky, 0.6f);
+            RenderSettings.ambientEquatorColor = Tint(ambientEquator, 0.55f);
+            RenderSettings.ambientGroundColor = Tint(ambientGround, 0.5f);
+            RenderSettings.ambientLight = Tint(ambientLight, 0.6f);
             foreach (Light l in Object.FindObjectsOfType<Light>())
             {
                 if (!l.enabled)
                 {
                     continue;
                 }
-                float keep = l.type == LightType.Directional ? 0.55f : (l.color.b > l.color.r ? 0.35f : 0.9f);
+                if (l.type != LightType.Directional && l.color.b > l.color.r)
+                {
+                    l.enabled = false;
+                    switchedOff.Add(l);
+                    continue;
+                }
+                float keep = l.type == LightType.Directional ? 0.6f : 0.9f;
                 dimmed.Add(new KeyValuePair<Light, float>(l, l.intensity));
                 l.intensity *= keep;
             }
@@ -120,7 +253,7 @@ namespace DungeonWorks
 
         private static Color Tint(Color c, float k)
         {
-            return new Color(c.r * k * 0.95f, c.g * k * 1.02f, c.b * k * 1.1f, c.a);
+            return new Color(c.r * k * 0.9f, c.g * k * 1.0f, c.b * k * 1.15f, c.a);
         }
 
         internal void Restore()
@@ -131,16 +264,36 @@ namespace DungeonWorks
             RenderSettings.ambientLight = ambientLight;
             foreach (KeyValuePair<Light, float> p in dimmed)
             {
-                if (p.Key != null)
+                if (p.Key != null && p.Value >= 0f)
                 {
                     p.Key.intensity = p.Value;
                 }
             }
+            foreach (Light l in switchedOff)
+            {
+                if (l != null)
+                {
+                    l.enabled = true;
+                }
+            }
+            if (moteMat != null)
+            {
+                Object.Destroy(moteMat);
+            }
+            if (moteMesh != null)
+            {
+                Object.Destroy(moteMesh);
+            }
+            if (night != null)
+            {
+                Object.Destroy(night);
+            }
         }
 
-        private void AddTorch(Vector3 at, Vector3 facing, int i)
+        private void AddTorch(Vector3 at, Vector3 facing, bool lit)
         {
-            Transform holder = works.Part("Torch", "torch", works.Opaque, root).transform;
+            int i = torches.Count;
+            Transform holder = works.Part("Torch", "torch", works.Opaque, fixedRoot).transform;
             holder.position = at;
             holder.rotation = Quaternion.LookRotation(facing);
             holder.localScale = Vector3.one * 1.6f;
@@ -149,17 +302,87 @@ namespace DungeonWorks
             Material haloMat = new Material(works.Fx);
             Transform halo = Glow.Prop("Halo", works.Mesh("glow"), haloMat, root).transform;
             halo.position = flame.position + Vector3.up * 0.25f;
-            GameObject lightGo = new GameObject("Torch light");
-            lightGo.transform.SetParent(root, false);
-            lightGo.transform.position = flame.position + facing * 0.35f + Vector3.up * 0.3f;
-            Light light = lightGo.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = new Color(1f, 0.62f, 0.28f);
-            light.range = 6.5f;
-            light.intensity = 2.2f;
-            light.shadows = LightShadows.None;
-            light.renderMode = i < MaxTorchLights ? LightRenderMode.Auto : LightRenderMode.ForceVertex;
-            torches.Add(new Torch { Flame = flame, Halo = halo, HaloMat = haloMat, Light = light, Seed = i * 7.31f, Base = light.intensity });
+            Light light = null;
+            if (lit && LitCount() < MaxTorchLights)
+            {
+                GameObject lightGo = new GameObject("Torch light");
+                lightGo.transform.SetParent(root, false);
+                lightGo.transform.position = flame.position + facing * 0.45f + Vector3.up * 0.2f;
+                light = lightGo.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.color = new Color(1f, 0.6f, 0.26f);
+                light.range = 5.5f;
+                light.intensity = 2.8f;
+                light.shadows = LightShadows.None;
+                light.renderMode = LightRenderMode.ForcePixel;
+            }
+            Vector3 ground = new Vector3(flame.position.x, floorY, flame.position.z) + facing * 1.1f;
+            GloomLight pool = gloom.Light(ground, 2.9f, 0.85f);
+            pool.Warmth = new Color(1f, 0.55f, 0.2f, 0.13f);
+            GloomLight glare = gloom.Light(flame.position, 1.1f, 1f);
+            glare.Warmth = new Color(1f, 0.6f, 0.25f, 0.18f);
+            torches.Add(new Torch { Flame = flame, Halo = halo, HaloMat = haloMat, Light = light, Pool = pool, Glare = glare, Seed = i * 7.31f, Base = light != null ? light.intensity : 0f });
+        }
+
+        private int LitCount()
+        {
+            int n = 0;
+            foreach (Torch t in torches)
+            {
+                if (t.Light != null)
+                {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        private void MakeMotes()
+        {
+            moteMat = new Material(works.Fx);
+            moteMat.color = new Color(1f, 0.85f, 0.6f, 0.7f);
+            Rng rng = new Rng(G.Hash(works.LevelId + "/motes"));
+            for (int i = 0; i < Motes; i++)
+            {
+                Vector3 home = new Vector3(Mathf.Lerp(leftX + 0.5f, rightX - 0.5f, rng.Value()), floorY + 0.6f + rng.Value() * 2.6f, Mathf.Lerp(room.min.z, backZ - 0.3f, rng.Value()));
+                motes.Add(new Mote { Home = home, Seed = rng.Value() * 100f, Size = 0.05f + rng.Value() * 0.06f });
+            }
+            Vector2[] quad = works.Mesh("dust").uv;
+            moteVerts = new Vector3[Motes * 4];
+            Vector2[] uv = new Vector2[Motes * 4];
+            int[] tris = new int[Motes * 6];
+            for (int i = 0; i < Motes; i++)
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    uv[i * 4 + k] = quad.Length >= 4 ? quad[k] : Vector2.zero;
+                }
+                tris[i * 6] = i * 4;
+                tris[i * 6 + 1] = i * 4 + 2;
+                tris[i * 6 + 2] = i * 4 + 1;
+                tris[i * 6 + 3] = i * 4;
+                tris[i * 6 + 4] = i * 4 + 3;
+                tris[i * 6 + 5] = i * 4 + 2;
+            }
+            moteMesh = new Mesh();
+            moteMesh.name = "Dust motes";
+            moteMesh.MarkDynamic();
+            moteMesh.vertices = moteVerts;
+            moteMesh.uv = uv;
+            moteMesh.triangles = tris;
+            moteMesh.bounds = new Bounds(room.center, room.size + new Vector3(4f, 8f, 4f));
+            Glow.Prop("Dust motes", moteMesh, moteMat, null).transform.SetParent(root, false);
+        }
+
+        private void GutterDrip(Vector3 at)
+        {
+            Transform drop = works.Part("Drop", "drop", works.Opaque, root).transform;
+            drop.gameObject.SetActive(false);
+            Material ringMat = new Material(works.Fx);
+            Transform ring = Glow.Prop("Ripple", works.Mesh("ripple"), ringMat, root).transform;
+            ring.position = at;
+            ring.gameObject.SetActive(false);
+            drips.Add(new Drip { Drop = drop, Ring = ring, RingMat = ringMat, Floor = at, Height = 5.5f, Period = 1.9f, Offset = 0.3f });
         }
 
         private void Bars(float back)
@@ -169,7 +392,7 @@ namespace DungeonWorks
             {
                 if (t.name.StartsWith("wizard_window_02", System.StringComparison.Ordinal) && Mathf.Abs(t.position.z - back) < 1.5f)
                 {
-                    Transform bars = works.Part("Window bars", "bars", works.Opaque, root).transform;
+                    Transform bars = works.Part("Window bars", "bars", works.Opaque, fixedRoot).transform;
                     bars.position = new Vector3(t.position.x, t.position.y - 2.05f, back - 0.12f);
                     n++;
                 }
@@ -189,6 +412,7 @@ namespace DungeonWorks
                 l.localRotation = Quaternion.Euler(0f, i % 2 == 0 ? 0f : 90f, 0f);
                 l.localScale = Vector3.one * 1.5f;
             }
+            Works.Merge(pivot, works.Opaque, "Hanging chain links");
             swingers.Add(new Swinger { Pivot = pivot, Degrees = 2.5f, Period = 4.1f, Phase = phase, Twist = 6f });
         }
 
@@ -208,12 +432,13 @@ namespace DungeonWorks
             Transform cage = works.Part("Cage", "cage", works.Opaque, pivot).transform;
             cage.localPosition = new Vector3(0f, -length - 0.95f * 1.1f, 0f);
             cage.localScale = Vector3.one * 1.1f;
+            Works.Merge(pivot, works.Opaque, "Hanging cage parts");
             swingers.Add(new Swinger { Pivot = pivot, Degrees = 5.5f, Period = 3.6f, Phase = 0.4f, Twist = 14f });
         }
 
         private void Web(Vector3 at, float yaw)
         {
-            Transform w = Glow.Prop("Cobweb", works.Mesh("web"), works.Fx, root).transform;
+            Transform w = Glow.Prop("Cobweb", works.Mesh("web"), works.Fx, fixedRoot).transform;
             w.position = at;
             w.rotation = Quaternion.Euler(0f, yaw, 0f);
             w.localScale = Vector3.one * 1.3f;
@@ -243,7 +468,7 @@ namespace DungeonWorks
             for (int i = 0; i < spots.Count; i++)
             {
                 Vector3 p = Kitchen.PosOf(spots[i], floor) + new Vector3((rng.Value() - 0.5f) * 0.5f, 0f, (rng.Value() - 0.5f) * 0.5f);
-                Transform puddle = works.Part("Puddle", "puddle", works.Opaque, root).transform;
+                Transform puddle = works.Part("Puddle", "puddle", works.Opaque, fixedRoot).transform;
                 puddle.position = p + Vector3.up * 0.012f;
                 puddle.rotation = Quaternion.Euler(0f, rng.Value() * 360f, 0f);
                 Transform drop = works.Part("Drop", "drop", works.Opaque, root).transform;
@@ -256,6 +481,39 @@ namespace DungeonWorks
             }
         }
 
+        private void Chefs()
+        {
+            foreach (GameObject chef in ContentApi.Chefs)
+            {
+                if (chef != null && !chefPools.ContainsKey(chef))
+                {
+                    GloomLight l = gloom.Light(chef.transform, 2.3f, 0.6f);
+                    l.Warmth = new Color(1f, 0.8f, 0.55f, 0.06f);
+                    chefPools.Add(chef, l);
+                }
+            }
+            List<GameObject> gone = null;
+            foreach (KeyValuePair<GameObject, GloomLight> p in chefPools)
+            {
+                if (p.Key == null)
+                {
+                    gloom.Remove(p.Value);
+                    (gone ?? (gone = new List<GameObject>())).Add(p.Key);
+                }
+                else
+                {
+                    p.Value.Strength = p.Key.activeInHierarchy ? 0.6f : 0f;
+                }
+            }
+            if (gone != null)
+            {
+                foreach (GameObject g in gone)
+                {
+                    chefPools.Remove(g);
+                }
+            }
+        }
+
         internal void Update(float round)
         {
             float t = Time.time;
@@ -265,7 +523,13 @@ namespace DungeonWorks
                 float n = Mathf.PerlinNoise(t * 3.1f + tc.Seed, tc.Seed * 0.37f);
                 float m = Mathf.PerlinNoise(t * 9.7f + tc.Seed * 2f, 1.3f);
                 float flicker = 0.78f + 0.3f * n + 0.12f * m;
-                tc.Light.intensity = tc.Base * flicker;
+                if (tc.Light != null)
+                {
+                    tc.Light.intensity = tc.Base * flicker;
+                }
+                tc.Pool.Strength = 0.62f + 0.22f * flicker;
+                tc.Pool.Radius = 2.7f + 0.3f * n;
+                tc.Glare.Radius = 0.95f + 0.25f * flicker;
                 if (cam != null)
                 {
                     Vector3 to = cam.transform.position - tc.Flame.position;
@@ -280,6 +544,28 @@ namespace DungeonWorks
                 tc.Halo.localScale = Vector3.one * (1.5f + 0.25f * n);
                 tc.HaloMat.color = new Color(1f, 1f, 1f, 0.55f + 0.3f * m);
             }
+            if (cam != null && moteMesh != null)
+            {
+                Vector3 right = cam.transform.right;
+                Vector3 up = cam.transform.up;
+                for (int i = 0; i < motes.Count; i++)
+                {
+                    Mote mo = motes[i];
+                    float a = t * 0.11f + mo.Seed;
+                    Vector3 drift = new Vector3(Mathf.PerlinNoise(a, 0.3f) - 0.5f, Mathf.Repeat(t * 0.05f + mo.Seed * 0.01f, 1f) * 0.8f - 0.4f, Mathf.PerlinNoise(0.7f, a) - 0.5f) * 1.6f;
+                    Vector3 c = mo.Home + drift;
+                    float tw = 0.5f + 0.5f * Mathf.Sin(t * 1.3f + mo.Seed);
+                    float h = mo.Size * (0.6f + 0.6f * tw) * 0.5f;
+                    Vector3 r = right * h;
+                    Vector3 u = up * h;
+                    moteVerts[i * 4] = c - r - u;
+                    moteVerts[i * 4 + 1] = c + r - u;
+                    moteVerts[i * 4 + 2] = c + r + u;
+                    moteVerts[i * 4 + 3] = c - r + u;
+                }
+                moteMesh.vertices = moteVerts;
+            }
+            Chefs();
             foreach (Swinger s in swingers)
             {
                 float a = Mathf.Sin((t / s.Period + s.Phase) * Mathf.PI * 2f);

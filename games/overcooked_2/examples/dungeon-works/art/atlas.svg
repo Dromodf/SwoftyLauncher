@@ -25,12 +25,12 @@
       <stop offset="1" stop-color="#3a2416"/>
     </linearGradient>
     <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#8592a8"/>
-      <stop offset="1" stop-color="#5a667c"/>
+      <stop offset="0" stop-color="#7a766e"/>
+      <stop offset="1" stop-color="#55514b"/>
     </linearGradient>
     <linearGradient id="stonetop" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#9aa6ba"/>
-      <stop offset="1" stop-color="#6c788e"/>
+      <stop offset="0" stop-color="#8a857c"/>
+      <stop offset="1" stop-color="#5f5a53"/>
     </linearGradient>
     <radialGradient id="hole" cx="0.5" cy="0.5" r="0.5">
       <stop offset="0" stop-color="#030305"/>
@@ -38,13 +38,13 @@
       <stop offset="1" stop-color="#2b303b"/>
     </radialGradient>
     <linearGradient id="fur" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#8f8378"/>
-      <stop offset="0.15" stop-color="#b5a898"/>
-      <stop offset="0.25" stop-color="#ddd0bf"/>
-      <stop offset="0.35" stop-color="#b5a898"/>
-      <stop offset="0.5" stop-color="#8f8378"/>
-      <stop offset="0.75" stop-color="#5f544d"/>
-      <stop offset="1" stop-color="#8f8378"/>
+      <stop offset="0" stop-color="#a7a9bc"/>
+      <stop offset="0.15" stop-color="#cbcad6"/>
+      <stop offset="0.25" stop-color="#f1ebe1"/>
+      <stop offset="0.35" stop-color="#cbcad6"/>
+      <stop offset="0.5" stop-color="#a7a9bc"/>
+      <stop offset="0.75" stop-color="#83869b"/>
+      <stop offset="1" stop-color="#a7a9bc"/>
     </linearGradient>
     <linearGradient id="pink" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#f7b3b8"/>
@@ -99,22 +99,22 @@
 
   <!-- stone blocks 0,128-256,384 -->
   <rect x="0" y="128" width="256" height="256" fill="url(#stone)"/>
-  <g stroke="#3f4758" stroke-width="6" fill="none">
+  <g stroke="#2f2c29" stroke-width="6" fill="none">
     <path d="M0 192 L256 192 M0 256 L256 256 M0 320 L256 320"/>
     <path d="M90 128 L90 192 M200 128 L200 192 M40 192 L40 256 M150 192 L150 256 M100 256 L100 320 M220 256 L220 320 M50 320 L50 384 M170 320 L170 384"/>
   </g>
-  <g stroke="#a7b3c6" stroke-width="3" opacity="0.6">
+  <g stroke="#a39d92" stroke-width="3" opacity="0.6">
     <path d="M6 134 L84 134 M96 134 L194 134 M46 198 L144 198 M156 198 L250 198 M6 262 L94 262 M106 262 L214 262 M56 326 L164 326"/>
   </g>
   <g fill="#5d7a4a" opacity="0.55"><ellipse cx="30" cy="378" rx="30" ry="8"/><ellipse cx="190" cy="380" rx="40" ry="7"/></g>
   <!-- dark stone 256,128-384,256 -->
-  <rect x="256" y="128" width="128" height="128" fill="#3c4555"/>
-  <g stroke="#262c37" stroke-width="5"><path d="M256 170 L384 170 M256 212 L384 212 M310 128 L310 170 M340 170 L340 212 M290 212 L290 256"/></g>
+  <rect x="256" y="128" width="128" height="128" fill="#3f3b37"/>
+  <g stroke="#24211f" stroke-width="5"><path d="M256 170 L384 170 M256 212 L384 212 M310 128 L310 170 M340 170 L340 212 M290 212 L290 256"/></g>
   <!-- hole 256,256-384,384 -->
   <rect x="256" y="256" width="128" height="128" fill="url(#hole)"/>
   <!-- fur 384,128-640,384: belly at u 0.25, back at u 0.75 -->
   <rect x="384" y="128" width="256" height="256" fill="url(#fur)"/>
-  <g stroke="#4b423c" stroke-width="3" opacity="0.45" stroke-linecap="round">
+  <g stroke="#5d6074" stroke-width="3" opacity="0.4" stroke-linecap="round">
     <path d="M520 150 l8 14 M560 180 l8 14 M600 160 l8 14 M540 220 l8 14 M590 250 l8 14 M520 300 l8 14 M570 330 l8 14 M610 300 l8 14 M400 200 l8 14 M410 300 l8 14 M490 260 l8 14 M630 210 l6 12"/>
   </g>
   <!-- pink 640,128-768,256 -->
@@ -149,10 +149,10 @@
   <ellipse cx="940" cy="226" rx="22" ry="9" fill="#9cc6dc" opacity="0.7"/>
   <!-- stone top 0,384-256,640 -->
   <rect x="0" y="384" width="256" height="256" fill="url(#stonetop)"/>
-  <g stroke="#4b5568" stroke-width="5" fill="none">
+  <g stroke="#35312d" stroke-width="5" fill="none">
     <path d="M0 512 L256 512 M128 384 L128 512 M64 512 L64 640 M192 512 L192 640"/>
   </g>
-  <g stroke="#3c4454" stroke-width="2.5" fill="none" opacity="0.8">
+  <g stroke="#2c2926" stroke-width="2.5" fill="none" opacity="0.8">
     <path d="M30 420 L52 440 L48 470 M170 560 L190 580 L215 584 M90 600 L110 590"/>
   </g>
   <!-- ember 256,384-384,512 -->

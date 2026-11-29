@@ -89,38 +89,38 @@ def torus(r, t, region, seg=16, sides=8):
 def gate_frame():
     m = Mesh()
     for side in (-1, 1):
-        x = side * 0.69
-        m.add(box(0.3, 3.0, 0.56, STONE).move(x, 0, 0))
-        m.add(box(0.36, 0.14, 0.62, STONE_DARK).move(x, 0, 0))
-        m.add(box(0.34, 0.12, 0.6, STONE_DARK).move(x, 2.88, 0))
-        for y in (0.9, 1.9):
-            m.add(box(0.32, 0.07, 0.58, IRON).move(x, y, 0))
-        m.add(box(0.06, 2.6, 0.08, IRON_HI).move(x - side * 0.17, 0.15, 0))
-    m.add(box(1.74, 0.5, 0.64, STONE).move(0, 2.95, 0))
-    m.add(box(1.8, 0.1, 0.7, STONE_DARK).move(0, 3.45, 0))
-    drum = cylinder(0.11, 1.1, WOOD_DARK, seg=14, cap_region=IRON).rot_z(90).move(0.55, 3.2, -0.33)
-    m.add(drum)
+        x = side * 0.62
+        m.add(box(0.24, 1.95, 0.6, STONE).move(x, 0, 0))
+        m.add(box(0.3, 0.16, 0.66, STONE_DARK).move(x, 0, 0))
+        for y in (0.7, 1.4):
+            m.add(box(0.26, 0.07, 0.62, IRON).move(x, y, 0))
+        for z in (-0.07, 0.07):
+            m.add(box(0.04, 1.95, 0.04, IRON_HI).move(x - side * 0.13, 0.0, z))
+    m.add(box(1.48, 0.5, 0.66, STONE, sides={"+y": STONE_TOP}).move(0, 1.95, 0))
+    m.add(box(1.56, 0.1, 0.72, STONE_DARK).move(0, 2.43, 0))
+    m.add(box(1.16, 0.02, 0.16, HOLE).move(0, 2.53, 0))
+    for k in range(7):
+        a = math.pi * k / 6
+        m.add(box(0.12, 0.1, 0.05, STONE_DARK).move(0.46 * math.cos(a), 1.66 + 0.26 * math.sin(a), -0.33))
+    m.add(box(0.08, 0.08, 0.18, IRON).move(0, 2.16, -0.42))
     for side in (-1, 1):
-        m.add(box(0.06, 0.3, 0.1, IRON).move(side * 0.58, 3.05, -0.33))
-    m.add(box(0.12, 0.42, 0.06, IRON).move(0.0, 3.0, -0.33))
+        m.add(cylinder(0.04, 0.12, IRON_HI, seg=10).rot_x(90).move(side * 0.56, 2.2, -0.33))
     return m
 
 
 def portcullis():
     m = Mesh()
-    w = 1.06
-    for i in range(6):
-        x = -w / 2 + 0.06 + i * (w - 0.12) / 5
-        m.add(box(0.075, 1.52, 0.075, IRON).move(x, 0.16, 0))
-        m.add(spike(0.045, 0.16, IRON_HI).move(x, 0.16, 0))
-    for y in (0.42, 0.9, 1.38):
-        m.add(box(w, 0.075, 0.1, IRON_HI).move(0, y, 0))
-        for i in range(6):
-            x = -w / 2 + 0.06 + i * (w - 0.12) / 5
+    w, h = 1.06, 1.95
+    xs = [-w / 2 + 0.07 + i * (w - 0.14) / 6 for i in range(7)]
+    for x in xs:
+        m.add(box(0.07, h - 0.16, 0.07, IRON).move(x, 0.16, 0))
+        m.add(spike(0.042, 0.16, STEEL).move(x, 0.16, 0))
+    for y in (0.36, 0.86, 1.36, h - 0.1):
+        m.add(box(w, 0.07, 0.1, IRON_HI).move(0, y, 0))
+        for x in xs:
             m.add(sphere(0.022, RUST, seg=6, rings=4).move(x, y + 0.02, -0.055))
-    m.add(box(w + 0.04, 0.09, 0.12, RUST).move(0, 1.62, 0))
     for side in (-1, 1):
-        m.add(torus(0.035, 0.012, IRON, seg=10, sides=6).rot_x(90).move(side * 0.42, 1.74, 0))
+        m.add(torus(0.035, 0.012, IRON, seg=10, sides=6).rot_x(90).move(side * 0.42, h + 0.03, 0))
     return m
 
 
@@ -173,64 +173,116 @@ def rat_tail(r0, r1, length):
     return m
 
 
+def arch_decal(w, h, region, seg=10):
+    m = Mesh()
+    u0, v0, u1, v1 = region
+    r = w / 2
+    pts = [(-r, 0.0), (r, 0.0)]
+    for k in range(seg + 1):
+        a = math.pi * k / seg
+        pts.append((r * math.cos(a), h - r + r * math.sin(a)))
+    c = m.vert((0, (h - r) * 0.6, 0), ((u0 + u1) / 2, (v0 + v1) / 2))
+    idx = [m.vert((x, y, 0), (u0 + (u1 - u0) * (x + r) / w, v0 + (v1 - v0) * y / h)) for x, y in pts]
+    m.flat.update(idx + [c])
+    ring = [idx[0], idx[1]] + idx[2:]
+    order = [idx[0], idx[1]] + idx[2:] + [idx[0]]
+    for i in range(len(order) - 1):
+        m.tri(c, order[i + 1], order[i])
+    return m
+
+
+def back_bars(y0, y1, posts=True):
+    m = Mesh()
+    z = 0.36
+    if posts:
+        for side in (-1, 1):
+            m.add(box(0.14, y1 - y0, 0.22, STONE).move(side * 0.53, y0, z))
+            m.add(box(0.18, 0.08, 0.26, STONE_DARK).move(side * 0.53, y1 - 0.04, z))
+    for i in range(7):
+        x = -0.42 + i * 0.14
+        m.add(box(0.05, y1 - y0, 0.05, IRON).move(x, y0, z))
+    for y in (y0 + 0.02, (y0 + y1) / 2, y1 - 0.08):
+        m.add(box(0.96, 0.06, 0.08, IRON_HI).move(0, y, z))
+    return m
+
+
 def rat_hole():
     m = Mesh()
-    m.add(box(1.16, 0.47, 1.16, STONE, sides={"+y": STONE_TOP}))
-    m.add(box(1.2, 0.06, 1.2, STONE_DARK).move(0, 0.44, 0))
-    m.add(lathe([(0.27, 0.5), (0.31, 0.53), (0.3, 0.56), (0.24, 0.55), (0.21, 0.48)], STONE_DARK, seg=24))
-    m.add(disc(0.22, 0.505, HOLE, seg=24))
+    m.add(box(1.16, 0.95, 0.9, STONE, sides={"+y": STONE_TOP}))
+    m.add(box(1.24, 0.14, 0.98, STONE_DARK))
+    m.add(box(1.22, 0.1, 0.96, STONE_DARK).move(0, 0.92, 0))
+    m.add(two_sided(arch_decal(0.64, 0.56, HOLE)).move(0, 0.0, -0.456))
+    for k in range(11):
+        a = math.pi * k / 10
+        m.add(box(0.1, 0.1, 0.08, STONE_DARK).move(0.37 * math.cos(a), 0.22 + 0.33 * math.sin(a), -0.46))
+    for side in (-1, 1):
+        m.add(box(0.1, 0.24, 0.08, STONE_DARK).move(side * 0.37, 0.0, -0.46))
+    for (x, z, r) in [(0.33, -0.62, 0.03), (-0.3, -0.6, 0.026), (0.12, -0.68, 0.022)]:
+        m.add(sphere(r, BONE, seg=6, rings=4).scale(1.0, 0.6, 1.0).move(x, 0.0, z))
+    m.add(cylinder(0.016, 0.22, BONE, seg=6).rot_z(86).rot_y(20).move(0.2, 0.02, -0.66))
     for i in range(4):
-        x = -0.15 + i * 0.1
-        m.add(box(0.035, 0.03, 0.46, RUST).move(x, 0, 0).rot_x(-28).move(0.0, 0.62, 0.32))
-    m.add(box(0.46, 0.03, 0.04, RUST).rot_x(-28).move(0.0, 0.66, 0.15))
-    m.add(box(0.46, 0.03, 0.04, RUST).rot_x(-28).move(0.0, 0.84, 0.48))
-    arch = Mesh()
-    for k in range(9):
-        a = math.pi * k / 8
-        arch.add(box(0.05, 0.05, 0.03, STONE_DARK).move(0.16 * math.cos(a), 0.12 + 0.13 * math.sin(a), 0))
-    m.add(arch.move(0, 0, -0.585))
-    m.add(quad_xy(0.3, 0.24, HOLE).move(0, 0.0, -0.586))
-    for (x, z) in [(0.38, 0.32), (-0.36, -0.3), (0.3, -0.38)]:
-        m.add(sphere(0.03, BONE, seg=6, rings=4).scale(1.0, 0.6, 1.0).move(x, 0.5, z))
+        x = -0.18 + i * 0.12
+        m.add(box(0.04, 0.04, 0.42, RUST).move(x, 1.02, -0.1))
+    m.add(box(0.5, 0.04, 0.05, RUST).move(0, 1.02, -0.3))
+    m.add(box(0.5, 0.04, 0.05, RUST).move(0, 1.02, 0.1))
+    m.add(back_bars(1.02, 2.3))
     return m
 
 
 def cart_body():
     m = Mesh()
-    b, t, y0, y1 = 0.38, 0.48, 0.2, 0.6
+    b, t, y0, y1 = 0.4, 0.5, 0.34, 0.95
 
-    def side(p, q, r, s, region):
+    def side(p, q, r, s_, region):
         u0, v0, u1, v1 = region
         a = m.vert(p, (u0, v0))
         bb = m.vert(q, (u1, v0))
         c = m.vert(r, (u1, v1))
-        d = m.vert(s, (u0, v1))
+        d = m.vert(s_, (u0, v1))
         m.flat.update([a, bb, c, d])
         m.quad(a, bb, c, d)
 
-    corners_lo = [(-b, y0, -b), (b, y0, -b), (b, y0, b), (-b, y0, b)]
-    corners_hi = [(-t, y1, -t), (t, y1, -t), (t, y1, t), (-t, y1, t)]
+    lo = [(-b, y0, -b), (b, y0, -b), (b, y0, b), (-b, y0, b)]
+    hi = [(-t, y1, -t), (t, y1, -t), (t, y1, t), (-t, y1, t)]
     for i in range(4):
         j = (i + 1) % 4
-        side(corners_lo[j], corners_lo[i], corners_hi[i], corners_hi[j], WOOD)
-        inner = [(c[0] * 0.9, c[1], c[2] * 0.9) for c in (corners_lo[i], corners_lo[j], corners_hi[j], corners_hi[i])]
+        side(lo[j], lo[i], hi[i], hi[j], WOOD)
+        inner = [(c[0] * 0.88, c[1], c[2] * 0.88) for c in (lo[i], lo[j], hi[j], hi[i])]
         side(inner[0], inner[1], inner[2], inner[3], WOOD_DARK)
+        rim_o = [hi[i], hi[j]]
+        rim_i = [(c[0] * 0.88, c[1], c[2] * 0.88) for c in (hi[j], hi[i])]
+        side(rim_o[0], rim_o[1], rim_i[0], rim_i[1], IRON_HI)
     side((-b, y0, b), (b, y0, b), (b, y0, -b), (-b, y0, -b), WOOD_DARK)
-    side((-b * 0.92, 0.42, -b * 0.92), (b * 0.92, 0.42, -b * 0.92), (b * 0.92, 0.42, b * 0.92), (-b * 0.92, 0.42, b * 0.92), WOOD_DARK)
-    for y, s in ((0.27, b + (t - b) * 0.18), (0.55, t - 0.01)):
+    f = 0.9
+    side((-b * f, 0.8, -b * f), (b * f, 0.8, -b * f), (b * f, 0.8, b * f), (-b * f, 0.8, b * f), WOOD_DARK)
+    for y in (0.42, 0.62, 0.86):
+        k = (y - y0) / (y1 - y0)
+        s_ = b + (t - b) * k + 0.012
         for i in range(4):
-            ring = box(2 * s + 0.03, 0.05, 0.03, IRON).move(0, y, s + 0.005).rot_y(90 * i)
-            m.add(ring)
-    for z in (-0.25, 0.25):
-        m.add(cylinder(0.025, 0.9, IRON, seg=8).rot_z(90).move(0.45, 0.16, z))
-    m.add(box(0.12, 0.12, 0.12, IRON_HI).move(0, 0.18, 0.47))
-    m.add(box(0.12, 0.12, 0.12, IRON_HI).move(0, 0.18, -0.47))
+            m.add(box(2 * s_ + 0.03, 0.06, 0.03, IRON).move(0, y, s_).rot_y(90 * i))
+    for cx in (-1, 1):
+        for cz in (-1, 1):
+            strap = box(0.06, y1 - y0 + 0.02, 0.06, IRON_HI)
+            m.add(strap.move(cx * (b + 0.02), y0 - 0.01, cz * (b + 0.02)))
+            for y in (0.5, 0.75):
+                m.add(sphere(0.022, RUST, seg=6, rings=4).move(cx * (b + (t - b) * (y - y0) / (y1 - y0) + 0.03), y, cz * 0.25))
+    for z in (-0.3, 0.3):
+        m.add(cylinder(0.03, 1.12, IRON, seg=8).rot_z(90).move(0.56, 0.2, z))
+        m.add(box(0.7, 0.1, 0.12, WOOD_DARK).move(0, 0.24, z))
+    for z in (-1, 1):
+        m.add(box(0.16, 0.14, 0.1, IRON_HI).move(0, 0.26, z * 0.5))
+        m.add(torus(0.05, 0.014, IRON, seg=10, sides=6).rot_z(90).move(0, 0.33, z * 0.57))
     return m
 
 
 def cart_wheel():
-    m = cylinder(0.16, 0.07, RUST, seg=18, cap_region=WHEEL).move(0, -0.035, 0).rot_z(90)
-    m.add(cylinder(0.05, 0.1, IRON_HI, seg=8).move(0, -0.05, 0).rot_z(90))
+    m = cylinder(0.2, 0.07, RUST, seg=20, cap_region=WHEEL).move(0, -0.035, 0).rot_z(90)
+    m.add(cylinder(0.22, 0.025, IRON_HI, seg=20).move(0, 0.03, 0).rot_z(90))
+    m.add(cylinder(0.055, 0.12, IRON_HI, seg=8).move(0, -0.06, 0).rot_z(90))
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        cleat = box(0.09, 0.03, 0.05, IRON_HI if k % 2 == 0 else STEEL).move(0, -0.015, 0)
+        m.add(cleat.move(0, 0.2, 0).rot_x(math.degrees(a)))
     return m
 
 
@@ -240,22 +292,24 @@ def rails():
     for side in (-1, 1):
         m.add(box(0.05, 0.07, length, STEEL).move(side * 0.32, 0.0, 0))
         m.add(box(0.09, 0.02, length, IRON).move(side * 0.32, 0.0, 0))
-    n = 9
+    n = 13
     for i in range(n):
-        z = -length / 2 + 0.2 + i * (length - 0.4) / (n - 1)
+        z = -length / 2 + 0.12 + i * (length - 0.24) / (n - 1)
         m.add(box(0.92, 0.035, 0.14, WOOD_DARK).move(0, 0.0, z))
+        for side in (-1, 1):
+            m.add(box(0.03, 0.03, 0.03, IRON_HI).move(side * 0.4, 0.035, z))
+    for end in (-1, 1):
+        m.add(box(0.9, 0.22, 0.12, WOOD).move(0, 0.0, end * (length / 2 - 0.06)))
+        m.add(box(0.94, 0.06, 0.16, IRON).move(0, 0.2, end * (length / 2 - 0.06)))
+        for side in (-1, 1):
+            m.add(box(0.1, 0.3, 0.1, WOOD_DARK).move(side * 0.4, 0.0, end * (length / 2 - 0.06)))
     for side in (-1, 1):
-        x = side * 0.66
-        m.add(box(0.24, 1.15, 1.12, STONE).move(x, 0, 0))
-        m.add(box(0.28, 0.1, 1.16, STONE_DARK).move(x, 1.1, 0))
-    top = Mesh()
-    top.add(box(1.56, 0.32, 1.12, STONE, sides={"+y": STONE_TOP}).move(0, 1.18, 0))
-    m.add(top)
-    for z in (-0.57, 0.57):
-        for k in range(7):
-            a = math.pi * k / 6
-            m.add(box(0.09, 0.08, 0.05, STONE_DARK).move(0.5 * math.cos(a), 0.78 + 0.34 * math.sin(a), z))
-    m.add(box(1.4, 0.05, 0.03, WOOD).move(0, 1.08, -0.585))
+        m.add(box(0.18, 0.62, 0.36, STONE, sides={"+y": STONE_TOP}).move(side * 0.62, 0, 0.12))
+        m.add(box(0.24, 0.1, 0.42, STONE_DARK).move(side * 0.62, 0, 0.12))
+        m.add(box(0.06, 1.68, 0.06, IRON).move(side * 0.62, 0.62, 0.3))
+        m.add(sphere(0.05, IRON_HI, seg=8, rings=5).move(side * 0.62, 2.28, 0.3))
+    for side in (-1, 1):
+        m.add(box(0.12, 0.12, 0.04, RUST).move(side * 0.62, 0.42, -0.07))
     return m
 
 
@@ -316,6 +370,71 @@ def bars():
     return m
 
 
+def wall_bars():
+    m = Mesh()
+    m.add(box(1.2, 0.42, 1.0, STONE))
+    m.add(box(1.24, 0.12, 1.04, STONE_DARK))
+    m.add(box(1.2, 0.2, 0.28, STONE, sides={"+y": STONE_TOP}).move(0, 0.42, -0.36))
+    m.add(box(1.2, 0.2, 0.28, STONE, sides={"+y": STONE_TOP}).move(0, 0.42, 0.36))
+    m.add(box(1.2, 0.02, 0.44, WATER).move(0, 0.42, 0))
+    for z in (-0.23, 0.23):
+        m.add(box(1.2, 0.03, 0.04, STONE_DARK).move(0, 0.6, z))
+    m.add(back_bars(0.62, 2.3))
+    for side in (-1, 1):
+        m.add(box(0.12, 0.05, 0.12, RUST).move(side * 0.3, 0.44, 0.0))
+    return m
+
+
+def beam():
+    m = Mesh()
+    m.add(box(1.2, 0.14, 0.2, WOOD_DARK))
+    m.add(box(0.06, 0.16, 0.22, IRON).move(-0.3, -0.01, 0))
+    m.add(box(0.06, 0.16, 0.22, IRON).move(0.3, -0.01, 0))
+    return m
+
+
+def weight():
+    m = Mesh()
+    m.add(box(0.18, 0.24, 0.18, IRON).move(0, -0.26, 0))
+    m.add(box(0.22, 0.04, 0.22, IRON_HI).move(0, -0.06, 0))
+    m.add(box(0.22, 0.04, 0.22, IRON_HI).move(0, -0.28, 0))
+    m.add(torus(0.04, 0.012, IRON_HI, seg=10, sides=6).rot_x(90).move(0, -0.01, 0))
+    return m
+
+
+def eye():
+    return quad_xy(0.12, 0.12, GLOW, y0=-0.06)
+
+
+def lamp():
+    m = Mesh()
+    m.add(box(0.05, 0.05, 0.2, IRON).move(0, 0.2, 0.1))
+    m.add(box(0.18, 0.03, 0.18, IRON_HI).move(0, 0.24, 0.0))
+    m.add(lathe([(0.0, 0.27), (0.11, 0.27), (0.05, 0.36), (0.0, 0.37)], IRON, seg=10))
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        m.add(box(0.02, 0.24, 0.02, IRON).move(0.08 * math.cos(a), 0.03, 0.08 * math.sin(a)))
+    m.add(box(0.18, 0.03, 0.18, IRON_HI).move(0, 0.0, 0.0))
+    m.add(torus(0.03, 0.008, IRON, seg=8, sides=5).rot_x(90).move(0, 0.4, 0))
+    return m
+
+
+def bulb():
+    return sphere(0.065, WHITE, seg=10, rings=7).scale(1.0, 1.3, 1.0).move(0, 0.13, 0)
+
+
+def winch_wheel():
+    m = Mesh()
+    m.add(torus(0.2, 0.025, WOOD_DARK, seg=20, sides=6).rot_x(90))
+    for k in range(6):
+        m.add(box(0.03, 0.4, 0.03, WOOD).move(0, -0.2, 0).rot_z(30 * k))
+    m.add(cylinder(0.05, 0.08, IRON_HI, seg=10).rot_x(90).move(0, 0, 0.04))
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        m.add(box(0.03, 0.03, 0.12, IRON).move(0.2 * math.cos(a), 0.2 * math.sin(a), -0.06))
+    return m
+
+
 def drop():
     return sphere(0.04, WATER, seg=8, rings=6).scale(1.0, 1.5, 1.0)
 
@@ -365,6 +484,13 @@ if __name__ == "__main__":
     out(glow(), "glow")
     out(cage(), "cage")
     out(bars(), "bars")
+    out(wall_bars(), "wall-bars")
+    out(beam(), "beam")
+    out(eye(), "eye")
+    out(weight(), "weight")
+    out(lamp(), "lamp")
+    out(bulb(), "bulb")
+    out(winch_wheel(), "winch-wheel")
     out(drop(), "drop")
     out(puddle(), "puddle")
     out(ripple(), "ripple")

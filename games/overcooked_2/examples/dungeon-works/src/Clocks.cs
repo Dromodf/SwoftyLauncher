@@ -323,13 +323,17 @@ namespace DungeonWorks
             {
                 return -1;
             }
-            int last = trip > 0 ? Pick(levelId, trip - 1, targets) : -1;
-            int pick = Pick(levelId, trip, targets);
-            if (pick == last && targets > 1)
+            int last = -1;
+            for (int k = 0; k <= trip; k++)
             {
-                pick = (pick + 1 + new Rng(G.Hash(levelId + "/rat-again " + trip)).Next(targets - 1)) % targets;
+                int pick = Pick(levelId, k, targets);
+                if (pick == last && targets > 1)
+                {
+                    pick = (pick + 1 + new Rng(G.Hash(levelId + "/rat-again " + k)).Next(targets - 1)) % targets;
+                }
+                last = pick;
             }
-            return pick;
+            return last;
         }
 
         private static int Pick(string levelId, int trip, int targets)
