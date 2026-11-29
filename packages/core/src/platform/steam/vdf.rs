@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
 use std::ops::Range;
 
+/// A KeyValues file as Steam reads it: a section keeps its entries in the file's order, and a key names the first
+/// entry with that key in any case, as [`set_str`] finds it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Vdf {
     Str(String),
-    Map(BTreeMap<String, Vdf>),
+    Map(Vec<(String, Vdf)>),
 }
 
 impl Vdf {
@@ -31,13 +32,16 @@ impl Vdf {
 
     pub fn entries(&self) -> impl Iterator<Item = (&String, &Vdf)> {
         match self {
-            Vdf::Map(m) => Some(m.iter()),
+            Vdf::Map(m) => Some(m.iter().map(|(k, v)| (k, v))),
             Vdf::Str(_) => None,
         }
         .into_iter()
         .flatten()
     }
 }
+
+/// The byte order mark an editor can leave at the start of a file, read as a space.
+const BOM: char = '\u{feff}';
 
 #[derive(Debug, PartialEq)]
 enum Token {
@@ -84,11 +88,11 @@ fn spanned(src: &str) -> Vec<(Token, Range<usize>)> {
                 }
                 out.push((Token::Str(s), at..end(&mut chars)));
             }
-            c if c.is_whitespace() => {}
+            c if c.is_whitespace() || c == BOM => {}
             c => {
                 let mut s = String::from(c);
                 while let Some(&(_, n)) = chars.peek() {
-                    if n.is_whitespace() || n == '{' || n == '}' || n == '"' {
+                    if n.is_whitespace() || n == BOM || n == '{' || n == '}' || n == '"' {
                         break;
                     }
                     s.push(n);
@@ -108,8 +112,8 @@ pub fn parse(src: &str) -> Option<Vdf> {
     Some(Vdf::Map(root))
 }
 
-fn map(toks: &[Token], pos: &mut usize) -> Option<BTreeMap<String, Vdf>> {
-    let mut m = BTreeMap::new();
+fn map(toks: &[Token], pos: &mut usize) -> Option<Vec<(String, Vdf)>> {
+    let mut m = Vec::new();
     while *pos < toks.len() {
         match &toks[*pos] {
             Token::Close => {
@@ -121,11 +125,11 @@ fn map(toks: &[Token], pos: &mut usize) -> Option<BTreeMap<String, Vdf>> {
                 match toks.get(*pos)? {
                     Token::Open => {
                         *pos += 1;
-                        m.insert(k.clone(), Vdf::Map(map(toks, pos)?));
+                        m.push((k.clone(), Vdf::Map(map(toks, pos)?)));
                     }
                     Token::Str(v) => {
                         *pos += 1;
-                        m.insert(k.clone(), Vdf::Str(v.clone()));
+                        m.push((k.clone(), Vdf::Str(v.clone())));
                     }
                     Token::Close => return None,
                 }
@@ -383,6 +387,42 @@ mod tests {
             out.starts_with("\"UserLocalConfigStore\"\n{\n\t\"friends\"\t\t\"1\"\n\t\"Software\"\n\t{\n")
         );
         assert!(out.ends_with("\t}\n}\n"), "{out}");
+    }
+
+    #[test]
+    fn keys_are_read_in_the_file_s_order_and_the_first_in_any_case_is_the_one_set() {
+        let src = "\"s\"\n{\n\t\"apps\"\n\t{\n\t\t\"b\"\t\t\"1\"\n\t\t\"B\"\t\t\"2\"\n\t}\n\t\"Apps\"\n\t{\n\t\t\"a\"\t\t\"3\"\n\t}\n}\n";
+        let v = parse(src).unwrap();
+        let apps = v.get("s").unwrap().get("APPS").unwrap();
+        assert_eq!(apps.get("b").and_then(Vdf::str), Some("1"));
+        assert_eq!(
+            v.path(&["s", "apps", "a"]),
+            None,
+            "a is in the second apps, which Steam doesn't read"
+        );
+        let keys: Vec<&str> = apps.entries().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, ["b", "B"]);
+        for path in [["s", "Apps", "B"], ["s", "apps", "a"]] {
+            let out = set_str(src, &path, "x").unwrap();
+            assert_eq!(
+                parse(&out).unwrap().path(&path).and_then(Vdf::str),
+                Some("x"),
+                "{out}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_byte_order_mark_before_the_file_reads_as_a_space_and_stays() {
+        let src = format!("{BOM}\"a\"\n{{\n\t\"b\"\t\t\"1\"\n}}\n");
+        assert_eq!(
+            parse(&src).unwrap().path(&["a", "b"]).and_then(Vdf::str),
+            Some("1")
+        );
+        assert_eq!(
+            set_str(&src, &["a", "b"], "2").unwrap(),
+            src.replace("\"1\"", "\"2\"")
+        );
     }
 
     #[test]
