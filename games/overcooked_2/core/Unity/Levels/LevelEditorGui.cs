@@ -1003,6 +1003,7 @@ namespace Swofty.Overcooked2.Core
             float cy = 0f;
             cy = BasicsGui(px, pw, cy);
             cy = MovementGui(px, pw, cy);
+            cy = InstructionsGui(px, pw, cy);
             cy = AddonListGui(px, pw, cy);
             cy = RecipesGui(px, pw, cy);
             if (Event.current.type == EventType.Repaint)
@@ -1131,18 +1132,23 @@ namespace Swofty.Overcooked2.Core
                 GUI.Label(note, MovementNote, skin.Small);
                 return y + note.height + 10f;
             }
-            if (KeyButton(new Rect(x, y, 40f, 44f), "<", null, "Previous movement type", skin.Soft))
+            return Stepper(x, w, y, name, sub, on == null && current != null, "movement type", StepMovement);
+        }
+
+        private float Stepper(float x, float w, float y, string name, string sub, bool lost, string what, Action<int> step)
+        {
+            if (KeyButton(new Rect(x, y, 40f, 44f), "<", null, "Previous " + what, skin.Soft))
             {
-                StepMovement(-1);
+                step(-1);
                 GUIUtility.ExitGUI();
             }
             Rect mid = new Rect(x + 48f, y, w - 96f, 44f);
             GUI.Box(mid, GUIContent.none, skin.Field);
             FitLabel(new Rect(mid.x + 10f, mid.y + 2f, mid.width - 20f, 22f), name, Aligned(skin.LabelBold, TextAnchor.MiddleCenter));
-            FitLabel(new Rect(mid.x + 10f, mid.y + 22f, mid.width - 20f, 20f), sub, Aligned(on == null && current != null ? skin.Problem : skin.Small, TextAnchor.MiddleCenter));
-            if (KeyButton(new Rect(x + w - 40f, y, 40f, 44f), ">", null, "Next movement type", skin.Soft))
+            FitLabel(new Rect(mid.x + 10f, mid.y + 22f, mid.width - 20f, 20f), sub, Aligned(lost ? skin.Problem : skin.Small, TextAnchor.MiddleCenter));
+            if (KeyButton(new Rect(x + w - 40f, y, 40f, 44f), ">", null, "Next " + what, skin.Soft))
             {
-                StepMovement(1);
+                step(1);
                 GUIUtility.ExitGUI();
             }
             return y + 54f;
@@ -1165,6 +1171,184 @@ namespace Swofty.Overcooked2.Core
                 model.NeedAddon(next);
                 return true;
             });
+        }
+
+        private const string OwnPages = "";
+        private const string InstructionsNote = "A popup before the round, like the game's own how-to-cook one. Write your own pages, or pick an addon's, which can have pictures.";
+
+        private LevelInstructions ownInstructions;
+
+        private float InstructionsGui(float x, float w, float y)
+        {
+            Heading(new Rect(x, y, w, 26f), "INSTRUCTIONS");
+            y += 28f;
+            LevelInstructions now = model.Level.Instructions;
+            ContentEntry on = now == null || !now.IsSet ? null : ContentOf(now.Set);
+            string name;
+            string sub;
+            if (now == null)
+            {
+                name = "None";
+                sub = "No popup before the round";
+            }
+            else if (!now.IsSet)
+            {
+                name = "Your own pages";
+                sub = Count(now.Pages.Count, "page") + " of text";
+            }
+            else if (on != null)
+            {
+                InstructionsDefinition set = (InstructionsDefinition)on.Item.Definition;
+                name = on.Name;
+                sub = "From " + on.AddonName + ", " + Count(set.Pages.Count, "page");
+            }
+            else
+            {
+                name = KitchenFacts.Pretty(now.Set.Substring(now.Set.IndexOf('/') + 1));
+                sub = "Its addon isn't loaded";
+            }
+            y = Stepper(x, w, y, name, sub, now != null && now.IsSet && on == null, "instructions", StepInstructions);
+            if (now == null)
+            {
+                Rect note = new Rect(x, y - 4f, w, skin.Small.CalcHeight(new GUIContent(InstructionsNote), w));
+                GUI.Label(note, InstructionsNote, skin.Small);
+                return y + note.height + 6f;
+            }
+            return now.IsSet ? y : OwnPagesGui(x, w, y, now);
+        }
+
+        private static string Count(int n, string thing)
+        {
+            return n + " " + thing + (n == 1 ? string.Empty : "s");
+        }
+
+        private float OwnPagesGui(float x, float w, float y, LevelInstructions own)
+        {
+            y = Caption(x, w, y, "Title");
+            string title = InstructionsField(new Rect(x, y, w, 40f), "swofty.instr-title", own.Title, InstructionsDefinition.MaxTitle, model.Level.Name, "The popup's title; the level's name when empty");
+            if (title != own.Title)
+            {
+                model.Change("instr-title", () => { model.Level.Instructions.Title = title; return true; });
+            }
+            y += 46f;
+            y = Caption(x, w, y, "Label on the paper note");
+            string label = InstructionsField(new Rect(x, y, w, 40f), "swofty.instr-label", own.Label, InstructionsDefinition.MaxLabel, "New recipe", "The note pinned to the corner; the game's NEW RECIPE when empty");
+            if (label != own.Label)
+            {
+                model.Change("instr-label", () => { model.Level.Instructions.Label = label; return true; });
+            }
+            y += 50f;
+            for (int i = 0; i < own.Pages.Count; i++)
+            {
+                InstructionsPage page = own.Pages[i];
+                int at = i;
+                FitLabel(new Rect(x, y, w - 50f, 32f), "PAGE " + (i + 1), Aligned(skin.LabelBold, TextAnchor.MiddleLeft));
+                if (own.Pages.Count > 1 && KeyButton(new Rect(x + w - 44f, y - 2f, 44f, 36f), "X", null, "Take this page out", skin.Soft))
+                {
+                    model.Change(() => { model.Level.Instructions.Pages.RemoveAt(at); return true; });
+                    GUIUtility.ExitGUI();
+                }
+                y += 34f;
+                y = Caption(x, w, y, "Its own title");
+                string pageTitle = InstructionsField(new Rect(x, y, w, 40f), "swofty.instr-page-title-" + i, page.Title, InstructionsDefinition.MaxTitle, "Same title", "This page's own title; the popup's title when empty");
+                if (pageTitle != page.Title)
+                {
+                    model.Change("instr-page-title-" + i, () => SetPage(at, model.Level.Instructions.Pages[at].Text, pageTitle));
+                }
+                y += 46f;
+                y = Caption(x, w, y, "What it says");
+                Rect textRect = new Rect(x, y, w, 84f);
+                GUI.SetNextControlName("swofty.instr-page-" + i);
+                NoteField(textRect);
+                string text = GUI.TextArea(textRect, page.Text ?? string.Empty, InstructionsDefinition.MaxText, skin.Field);
+                if (string.IsNullOrEmpty(page.Text) && GUI.GetNameOfFocusedControl() != "swofty.instr-page-" + i)
+                {
+                    GUI.Label(new Rect(textRect.x + 12f, textRect.y, textRect.width - 24f, 40f), "What to do on this page", skin.Placeholder);
+                }
+                if (text != (page.Text ?? string.Empty))
+                {
+                    model.Change("instr-page-" + i, () => SetPage(at, text, model.Level.Instructions.Pages[at].Title));
+                }
+                y += 92f;
+            }
+            if (own.Pages.Count < InstructionsDefinition.MaxPages)
+            {
+                if (KeyButton(new Rect(x, y + 2f, w, 42f), "+ ADD A PAGE", null, "Players hold the button to turn to the next page", skin.Soft))
+                {
+                    model.Change(() => { model.Level.Instructions.Pages.Add(new InstructionsPage(string.Empty, null, null)); return true; });
+                    GUIUtility.ExitGUI();
+                }
+                y += 54f;
+            }
+            return y + 4f;
+        }
+
+        private float Caption(float x, float w, float y, string text)
+        {
+            FitLabel(new Rect(x, y, w, 20f), text, Aligned(skin.Small, TextAnchor.MiddleLeft));
+            return y + 22f;
+        }
+
+        private string InstructionsField(Rect r, string control, string value, int max, string empty, string tooltip)
+        {
+            GUI.SetNextControlName(control);
+            NoteField(r);
+            string typed = GUI.TextField(r, value ?? string.Empty, max, skin.FieldLine);
+            Tip(r, tooltip, null);
+            if (string.IsNullOrEmpty(value) && GUI.GetNameOfFocusedControl() != control && !string.IsNullOrEmpty(empty))
+            {
+                GUI.Label(new Rect(r.x + 12f, r.y, r.width - 24f, r.height), empty, skin.Placeholder);
+            }
+            return typed.Length == 0 ? null : typed;
+        }
+
+        private bool SetPage(int at, string text, string title)
+        {
+            model.Level.Instructions.Pages[at] = new InstructionsPage(text, null, title);
+            return true;
+        }
+
+        private void StepInstructions(int by)
+        {
+            List<string> ids = new List<string> { null, OwnPages };
+            foreach (ContentEntry e in content)
+            {
+                if (e.Kind == ContentKind.Instructions)
+                {
+                    ids.Add(e.Id);
+                }
+            }
+            LevelInstructions now = model.Level.Instructions;
+            int at = Math.Max(0, ids.IndexOf(now == null ? null : now.IsSet ? now.Set : OwnPages));
+            string next = ids[((at + by) % ids.Count + ids.Count) % ids.Count];
+            if (now != null && !now.IsSet)
+            {
+                ownInstructions = now.Clone();
+            }
+            model.Change(() =>
+            {
+                if (next == null)
+                {
+                    model.Level.Instructions = null;
+                }
+                else if (next == OwnPages)
+                {
+                    model.Level.Instructions = ownInstructions != null ? ownInstructions.Clone() : FirstPage();
+                }
+                else
+                {
+                    model.Level.Instructions = LevelInstructions.OfSet(next);
+                    model.NeedAddon(next);
+                }
+                return true;
+            });
+        }
+
+        private static LevelInstructions FirstPage()
+        {
+            LevelInstructions own = new LevelInstructions();
+            own.Pages.Add(new InstructionsPage(string.Empty, null, null));
+            return own;
         }
 
         private float AddonListGui(float x, float w, float y)

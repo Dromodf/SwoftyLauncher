@@ -76,6 +76,7 @@ export default {
             { text: "Movement", link: "/overcooked-2/std/content-movement", icon: "file" },
             { text: "Animations", link: "/overcooked-2/std/content-animations", icon: "file" },
             { text: "Kitchen and props", link: "/overcooked-2/std/content-kitchen", icon: "file" },
+            { text: "Instructions", link: "/overcooked-2/std/content-instructions", icon: "file" },
             { text: "Walkthrough: Taco Stand", link: "/overcooked-2/std/content-taco-stand", icon: "file" },
           ],
         },

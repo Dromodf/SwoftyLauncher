@@ -82,6 +82,10 @@ The launcher gets the result in the session outbox:
 
 A level is at most 512 KB of JSON.
 
+## Instructions
+
+A level's [instructions](../std/content-instructions) show on every Swofty player's screen. The host turns the pages: its hold, or the 15-second timer, turns the page for everyone with the game's own tutorial dismiss message. A guest that hears nothing for 35 seconds turns the page itself.
+
 ## Lobby in addons
 
 ```csharp [WhoIsHere.cs]

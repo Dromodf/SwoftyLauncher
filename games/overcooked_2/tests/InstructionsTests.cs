@@ -155,6 +155,58 @@ public sealed class " + className + @" : IAddon
             Assert.Equal(">=0.3.0", l.Core);
         }
 
+        [Fact]
+        public void ASetShowsItsPagesInTheGamesCapitals()
+        {
+            string dll = BuildAddon("swofty.dungeon", Registers("D", @"
+        Content.Instructions(""how-to-cook"")
+            .Name(""Dungeon kitchen"")
+            .Label(""How to cook"")
+            .Page(""Chop the mushrooms."", ""art/steps.png"")
+            .Page(""Mind the doors."", null, ""The doors"");"));
+            Directory.CreateDirectory(Path.Combine(AddonDir("swofty.dungeon"), "art"));
+            File.WriteAllBytes(Path.Combine(AddonDir("swofty.dungeon"), "art", "steps.png"), new byte[] { 1 });
+            Assert.True(Assert.Single(LoadAll(SessionWith(new Entry("swofty.dungeon", dll)))).Loaded);
+            string problem;
+
+            var pages = InstructionsPages.For(CustomLevels.Parse(With("\"swofty.dungeon/how-to-cook\"")), Content.Find, out problem);
+
+            Assert.Null(problem);
+            Assert.Equal(new[] { "DUNGEON KITCHEN", "THE DOORS" }, pages.Select(p => p.Title));
+            Assert.All(pages, p => Assert.Equal("HOW TO COOK", p.Label));
+            Assert.Equal(new[] { "CHOP THE MUSHROOMS.", "MIND THE DOORS." }, pages.Select(p => p.Text));
+            Assert.Equal(Path.Combine(AddonDir("swofty.dungeon"), "art/steps.png"), pages[0].Image);
+            Assert.Null(pages[1].Image);
+            Assert.Equal(new[] { 1, 2 }, pages.Select(p => p.Number));
+            Assert.All(pages, p => Assert.Equal(2, p.Count));
+        }
+
+        [Fact]
+        public void ALevelsOwnPagesTakeTheLevelNameAsTitle()
+        {
+            string problem;
+
+            var pages = InstructionsPages.For(CustomLevels.Parse(With(@"{ ""pages"": [{ ""text"": ""Pass the plates."" }] }")), Content.Find, out problem);
+
+            ShownPage page = Assert.Single(pages);
+            Assert.Equal("THE DUNGEON", page.Title);
+            Assert.Null(page.Label);
+            Assert.Equal("PASS THE PLATES.", page.Text);
+            Assert.Null(page.Image);
+        }
+
+        [Fact]
+        public void ASetThatIsNotLoadedShowsNothing()
+        {
+            string problem;
+
+            var pages = InstructionsPages.For(CustomLevels.Parse(With("\"swofty.dungeon/how-to-cook\"")), Content.Find, out problem);
+
+            Assert.Null(pages);
+            Assert.Equal("the instructions swofty.dungeon/how-to-cook aren't loaded", problem);
+            Assert.Null(InstructionsPages.For(CustomLevels.Parse(With(null)), Content.Find, out problem));
+        }
+
         [Theory]
         [InlineData("\"how-to-cook\"", "an addon's instructions id")]
         [InlineData("\"other.addon/how-to-cook\"", "doesn't list the addon other.addon")]

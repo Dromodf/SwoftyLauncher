@@ -260,6 +260,16 @@ namespace Swofty.Overcooked2.Core
             {
                 sb.Append('c').Append(c.X).Append(',').Append(c.Z).Append(';');
             }
+            LevelInstructions i = l.Instructions;
+            if (i != null)
+            {
+                sb.Append('i').Append(i.Set).Append('|').Append(i.Title).Append('|').Append(i.Label);
+                foreach (InstructionsPage page in i.Pages)
+                {
+                    sb.Append('|').Append(page.Title).Append('~').Append(page.Text);
+                }
+                sb.Append(';');
+            }
             return sb.ToString();
         }
 
@@ -314,6 +324,7 @@ namespace Swofty.Overcooked2.Core
                 c.Layout.CustomRecipes.Add(spec.Clone());
             }
             c.Layout.Movement = l.Layout.Movement;
+            c.Instructions = l.Instructions == null ? null : l.Instructions.Clone();
             return c;
         }
 
@@ -775,6 +786,10 @@ namespace Swofty.Overcooked2.Core
             {
                 n++;
             }
+            if (Level.Instructions != null && LevelFile.AddonOf(Level.Instructions.Set) == addon)
+            {
+                n++;
+            }
             return n;
         }
 
@@ -1081,6 +1096,14 @@ namespace Swofty.Overcooked2.Core
             if (Level.Players.Max > 1 && Level.Layout.Chefs.Count > 0 && Level.Layout.Chefs.Count < Level.Players.Max)
             {
                 problems.Add(new LevelProblem(false, Level.Layout.Chefs.Count + " chef start(s) for up to " + Level.Players.Max + " players: the rest start where the base kitchen puts them."));
+            }
+            LevelInstructions own = Level.Instructions;
+            for (int i = 0; own != null && !own.IsSet && i < own.Pages.Count; i++)
+            {
+                if (string.IsNullOrEmpty(own.Pages[i].Text) || own.Pages[i].Text.Trim().Length == 0)
+                {
+                    problems.Add(new LevelProblem(true, "Instructions page " + (i + 1) + " has no text: write some or take the page out."));
+                }
             }
             return problems;
         }

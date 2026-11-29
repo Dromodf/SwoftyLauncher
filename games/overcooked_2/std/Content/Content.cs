@@ -239,7 +239,7 @@ namespace Swofty.Overcooked2.Content
         /// <summary>The addon's folder.</summary>
         public string AddonDirectory { get; internal set; }
 
-        /// <summary>What the builder set: an <see cref="IngredientDefinition"/>, <see cref="StationDefinition"/>, <see cref="RecipeSpec"/>, <see cref="MovementDefinition"/> or <see cref="AnimationDefinition"/>.</summary>
+        /// <summary>What the builder set: an <see cref="IngredientDefinition"/>, <see cref="StationDefinition"/>, <see cref="RecipeSpec"/>, <see cref="MovementDefinition"/>, <see cref="AnimationDefinition"/> or <see cref="InstructionsDefinition"/>.</summary>
         public ContentDefinition Definition { get; private set; }
 
         internal object IconObject { get; set; }
