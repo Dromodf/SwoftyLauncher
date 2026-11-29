@@ -222,6 +222,7 @@ namespace LevelAnnouncer
 public static class Levels
 {
     public static LevelInfo Current { get; }
+    public static bool Picks(string addonId);
     public static event System.Action<LevelInfo> LevelStarted;
     public static event System.Action<LevelInfo> LevelEnded;
 }
@@ -235,11 +236,24 @@ public sealed class LevelInfo
     public int Version { get; }
     public string BaseScene { get; }
     public string BaseTitle { get; }
+    public ReadOnlyCollection<string> Addons { get; }
+    public bool Picks(string addonId);
 }
 ```
 
 - `Current`: the custom level being played, or `null` in the game's own levels, the menus and the editor.
 - `LevelStarted`: the level's kitchen is built and its round is about to start.
 - `LevelEnded`: the kitchen is unloading, after the results or a quit.
+- `Addons`: the ids of the addons the level picked in the editor. `level.Picks(ctx.Id)` says whether the level chose your addon; `Levels.Picks(ctx.Id)` asks the same of the level being played. An addon with a gimmick runs it only in levels that pick it:
 
-`Levels` is in std 0.2.0: set `compat.std` to `">=0.2.0"` in [`swofty.json`](/overcooked-2/addons/manifest).
+```csharp
+Levels.LevelStarted += level =>
+{
+    if (level.Picks(ctx.Id))
+    {
+        Carousel.Begin(ctx, level);
+    }
+};
+```
+
+`Levels` is in std 0.2.0, and `Addons` and `Picks` in 0.3.0: set `compat.std` to `">=0.3.0"` in [`swofty.json`](/overcooked-2/addons/manifest) to use them.

@@ -136,6 +136,30 @@ namespace Swofty.Overcooked2.Tests
 }";
 
         [Fact]
+        public void AnAddonKnowsWhenThePlayedLevelPickedIt()
+        {
+            List<bool> started = new List<bool>();
+            Swofty.Overcooked2.Levels.LevelStarted += level => started.Add(level.Picks("swofty.taco-stand"));
+
+            CustomLevels.SetCurrent(CustomLevels.Parse(V2));
+
+            Assert.Equal(new[] { true }, started);
+            Assert.Equal(new[] { "swofty.taco-stand" }, Swofty.Overcooked2.Levels.Current.Addons);
+            Assert.Throws<NotSupportedException>(() => ((IList<string>)Swofty.Overcooked2.Levels.Current.Addons).Add("x"));
+            Assert.True(Swofty.Overcooked2.Levels.Picks("swofty.taco-stand"));
+            Assert.False(Swofty.Overcooked2.Levels.Picks("swofty.carousel-cafe"));
+            Assert.False(Swofty.Overcooked2.Levels.Picks("SWOFTY.TACO-STAND"));
+            Assert.False(Swofty.Overcooked2.Levels.Picks(null));
+
+            CustomLevels.SetCurrent(null);
+
+            Assert.False(Swofty.Overcooked2.Levels.Picks("swofty.taco-stand"));
+            CustomLevels.SetCurrent(CustomLevels.Parse(Sample));
+            Assert.Empty(Swofty.Overcooked2.Levels.Current.Addons);
+            Assert.False(Swofty.Overcooked2.Levels.Current.Picks("swofty.taco-stand"));
+        }
+
+        [Fact]
         public void ReadsAndWritesAVersionTwoLevel()
         {
             LevelFile l = CustomLevels.Parse(V2);
