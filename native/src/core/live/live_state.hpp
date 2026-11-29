@@ -56,6 +56,11 @@ inline char tyre_letter_of_visual(uint8_t v)
     return v == 16 ? 'S' : v == 17 ? 'M' : v == 18 ? 'H' : v == 7 ? 'I' : v == 8 ? 'W' : 0;
 }
 
+inline char tyre_letter_of_f2_visual(uint8_t v)
+{
+    return v == 19 ? 'U' : v == 20 ? 'S' : v == 21 ? 'M' : v == 22 ? 'H' : v == 15 ? 'W' : 0;
+}
+
 inline char tyre_letter_of_compound(int32_t c)
 {
     return c == 3 ? 'S' : c == 4 ? 'M' : c == 5 ? 'H' : c == 7 ? 'I' : c == 8 ? 'W' : 0;
@@ -63,6 +68,8 @@ inline char tyre_letter_of_compound(int32_t c)
 
 inline char checked_tyre_letter(uint8_t visual, int32_t compound)
 {
+    if (char f2 = tyre_letter_of_f2_visual(visual))
+        return f2;
     char a = tyre_letter_of_visual(visual), b = tyre_letter_of_compound(compound);
     return a && a == b ? a : 0;
 }
