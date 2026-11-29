@@ -173,18 +173,120 @@ pub fn steamvr_installed(steam_root: &Path) -> bool {
 }
 
 pub fn launch_options(steam_root: &Path) -> Vec<(String, String)> {
-    let Ok(users) = std::fs::read_dir(steam_root.join("userdata")) else {
-        return Vec::new();
-    };
-    users
+    app_launch_options(steam_root, STEAM_APP_ID)
+}
+
+/// Where a Steam user's launch options are: `userdata/<user>/config/localconfig.vdf`.
+pub const LOCALCONFIG: &str = "config/localconfig.vdf";
+
+/// The keys of an app's launch options in `localconfig.vdf`.
+pub fn launch_options_path(app_id: &str) -> [&str; 7] {
+    [
+        "UserLocalConfigStore",
+        "Software",
+        "Valve",
+        "Steam",
+        "apps",
+        app_id,
+        "LaunchOptions",
+    ]
+}
+
+/// Each Steam user of `steam_root` with a `localconfig.vdf`, and that file.
+pub fn user_configs(steam_root: &Path) -> Vec<(String, PathBuf)> {
+    let mut users: Vec<(String, PathBuf)> = std::fs::read_dir(steam_root.join("userdata"))
+        .into_iter()
         .flatten()
-        .filter_map(|u| {
-            let cfg = read_vdf(&u.path().join("config/localconfig.vdf"))?;
-            let apps = cfg.path(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"])?;
-            let opts = apps.get(&STEAM_APP_ID.to_string())?.get("LaunchOptions")?.str()?;
-            Some((u.file_name().to_string_lossy().into_owned(), opts.to_owned()))
+        .flatten()
+        .map(|u| {
+            (
+                u.file_name().to_string_lossy().into_owned(),
+                u.path().join(LOCALCONFIG),
+            )
+        })
+        .filter(|(_, file)| file.is_file())
+        .collect();
+    users.sort();
+    users
+}
+
+/// The launch options each Steam user of `steam_root` set for the app `app_id`; a user who set none is left out.
+pub fn app_launch_options(steam_root: &Path, app_id: u32) -> Vec<(String, String)> {
+    let app = app_id.to_string();
+    user_configs(steam_root)
+        .into_iter()
+        .filter_map(|(user, file)| {
+            let opts = read_vdf(&file)?
+                .path(&launch_options_path(&app))?
+                .str()?
+                .to_owned();
+            Some((user, opts))
         })
         .collect()
+}
+
+/// A Steam user's launch options for an app, as [`set_launch_options`] found and left them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchOptionsChange {
+    pub user: String,
+    pub file: PathBuf,
+    pub before: String,
+    pub after: String,
+    /// The copy of the file kept before it was changed.
+    pub backup: Option<PathBuf>,
+}
+
+/// The copy of a `localconfig.vdf` kept before the launcher changes it, beside it.
+pub const LOCALCONFIG_BACKUP: &str = "localconfig.vdf.swofty-backup";
+
+/// Sets the launch options of the app `app_id` for every Steam user of `steam_root` to what `change` makes of
+/// the current ones (empty when there are none). A file whose options change is copied to
+/// [`LOCALCONFIG_BACKUP`] first, and only the options' own bytes in it change. Steam keeps these files in memory
+/// and writes them back when it exits, so this runs while Steam is closed.
+pub fn set_launch_options(
+    steam_root: &Path,
+    app_id: u32,
+    change: impl Fn(&str) -> String,
+) -> crate::Result<Vec<LaunchOptionsChange>> {
+    let app = app_id.to_string();
+    let path = launch_options_path(&app);
+    let mut out = Vec::new();
+    for (user, file) in user_configs(steam_root) {
+        let src = std::fs::read_to_string(&file).map_err(crate::io_err(&file))?;
+        let before = vdf::parse(&src)
+            .and_then(|v| v.path(&path).and_then(Vdf::str).map(str::to_owned))
+            .unwrap_or_default();
+        let after = change(&before);
+        if after == before {
+            out.push(LaunchOptionsChange {
+                user,
+                file,
+                before,
+                after,
+                backup: None,
+            });
+            continue;
+        }
+        let edited = vdf::set_str(&src, &path, &after).ok_or_else(|| {
+            crate::Error::Other(format!(
+                "{} doesn't read as a Steam config file; set the launch options in Steam instead",
+                file.display()
+            ))
+        })?;
+        let backup = file.with_file_name(LOCALCONFIG_BACKUP);
+        std::fs::write(&backup, &src).map_err(crate::io_err(&backup))?;
+        let part = file.with_file_name("localconfig.vdf.swofty-part");
+        std::fs::write(&part, &edited).map_err(crate::io_err(&part))?;
+        std::fs::rename(&part, &file).map_err(crate::io_err(&file))?;
+        out.push(LaunchOptionsChange {
+            user,
+            file,
+            before,
+            after,
+            backup: Some(backup),
+        });
+    }
+    Ok(out)
 }
 
 pub fn wrapper_installed(launch_options: &str) -> bool {

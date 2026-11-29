@@ -394,6 +394,13 @@ fn scripted(states: &[State]) -> impl FnMut() -> Status + use<> {
     }
 }
 
+fn exits() -> std::io::Result<Child> {
+    match cfg!(windows) {
+        true => Command::new("cmd").args(["/C", "exit", "0"]).spawn(),
+        false => Command::new("true").spawn(),
+    }
+}
+
 fn never() -> std::io::Result<Child> {
     panic!("Steam was started while it was already up")
 }
@@ -416,6 +423,31 @@ fn changes(reports: &[Report]) -> Vec<State> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn closes_a_running_steam_and_waits_until_it_has_gone() {
+    let asked = Cell::new(0);
+    let got = shut_down(
+        scripted(&[State::Ready, State::Ready, State::Ready, State::Stopped]),
+        || {
+            asked.set(asked.get() + 1);
+            exits()
+        },
+        quick(),
+    );
+    assert_eq!(got, Ok(()));
+    assert_eq!(asked.get(), 1);
+    let got = shut_down(scripted(&[State::Stopped]), never, quick());
+    assert_eq!(got, Ok(()));
+    let got = shut_down(scripted(&[State::Ready]), exits, quick());
+    assert_eq!(got, Err(StopError::Timeout(0)));
+    let got = shut_down(
+        scripted(&[State::SigningIn]),
+        || Err(std::io::Error::other("no steam")),
+        quick(),
+    );
+    assert_eq!(got, Err(StopError::Spawn("no steam".into())));
 }
 
 #[test]
