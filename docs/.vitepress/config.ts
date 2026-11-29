@@ -8,7 +8,7 @@ import type { DocsThemeConfig } from "./theme/types";
 
 const repo = "https://github.com/Swofty-Developments/SwoftyLauncher";
 const base = process.env.DOCS_BASE ?? "/";
-const site = "https://f1.swofty.net";
+const site = "https://launcher.swofty.net";
 
 const fonts =
   "https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Poppins:wght@400;600;700&family=Quicksand:wght@600;700&family=Source+Code+Pro:wght@400;500;600&family=Varela+Round&display=swap";
@@ -48,8 +48,8 @@ const moved: Record<string, string> = {
 };
 
 export default defineConfigWithTheme<DocsThemeConfig>({
-  title: "Swofty Launcher for F1 25",
-  description: "Addons and mods for F1 25 on Windows and Linux",
+  title: "Swofty Launcher",
+  description: "Mod support for F1 25 and Overcooked 2 on Windows and Linux",
   base,
   lang: "en-AU",
   appearance: "force-dark",
@@ -68,9 +68,11 @@ export default defineConfigWithTheme<DocsThemeConfig>({
     }
   },
   head: [
-    ["link", { rel: "icon", href: `${base}logo.svg`, type: "image/svg+xml" }],
+    ["link", { rel: "icon", href: `${base}favicon.svg`, type: "image/svg+xml" }],
+    ["link", { rel: "icon", href: `${base}favicon.ico`, sizes: "48x48" }],
+    ["link", { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` }],
     ["meta", { name: "theme-color", content: "#2a1b39" }],
-    ["meta", { property: "og:site_name", content: "Swofty Launcher for F1 25" }],
+    ["meta", { property: "og:site_name", content: "Swofty Launcher" }],
     ["meta", { property: "og:image", content: `${site}/screenshots/hero-launcher.png` }],
     ["link", { rel: "preconnect", href: "https://fonts.googleapis.com" }],
     ["link", { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" }],
@@ -109,11 +111,11 @@ export default defineConfigWithTheme<DocsThemeConfig>({
   },
   transformPageData(pageData) {
     const game = gameOf(pageData.relativePath, pageData.frontmatter.game);
-    if (game.prefix !== "/" && pageData.titleTemplate === undefined) pageData.titleTemplate = `:title | ${game.title}`;
+    if (game.prefix !== "/" && pageData.titleTemplate === undefined) pageData.titleTemplate = `:title | ${game.name} | ${game.title}`;
   },
   themeConfig: {
     logo: "/logo.svg",
-    siteTitle: "Swofty Launcher for F1 25",
+    siteTitle: "Swofty Launcher",
     repo,
     socialLinks: [{ icon: "github", link: repo }],
     search: {

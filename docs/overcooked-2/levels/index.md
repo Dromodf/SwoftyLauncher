@@ -1,6 +1,6 @@
 ---
 title: Levels
-description: The Levels tab of Swofty Launcher for Overcooked 2. Find custom levels other players uploaded, play one in the game with one click, and upload, update or delete your own with your Discord sign-in.
+description: The Overcooked 2 Levels tab of Swofty Launcher. Find custom levels other players uploaded, play one in the game with one click, and upload, update or delete your own with your Discord sign-in.
 ---
 
 # Levels

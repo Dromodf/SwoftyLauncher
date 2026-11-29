@@ -51,7 +51,7 @@ pub(super) fn installed_since(
     fresh.into_iter().map(|(id, _)| id.clone()).collect()
 }
 
-pub(super) const ADDON_DOCS: &str = "https://f1.swofty.net/reference/addons/";
+pub(super) const ADDON_DOCS: &str = "https://launcher.swofty.net/reference/addons/";
 
 pub(super) fn drop_choice(
     icon: IconName,

@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install Swofty Launcher for F1 25 with the installer or by hand, and find the install folder and the data folder.
+description: Install Swofty Launcher with the installer or by hand, and find the install folder and the data folder.
 ---
 
 # Installation
@@ -32,7 +32,7 @@ Install the launcher with the installer or by hand, then follow the setup steps 
 
 When your addons and saves are on another drive than the launcher, the installer asks one question: **Leave them where they are** (selected) or **Move them to D: too**. Leave is safe: nothing is copied. **Advanced** holds the folder for your addons and saves, **Keep a second copy of the launcher** and the `SWOFTY_DATA_DIR` note; you never have to open it.
 
-The installer downloads the latest release, checks it against the release's `SHA256SUMS` and extracts it into that folder. It adds **Swofty Launcher** to the Start menu on Windows, or **Swofty Launcher for F1 25** to the app menu on Linux, adds the desktop shortcut if you ticked it, then opens the launcher.
+The installer downloads the latest release, checks it against the release's `SHA256SUMS` and extracts it into that folder. It adds **Swofty Launcher** to the Start menu on Windows, or **Swofty Launcher** to the app menu on Linux, adds the desktop shortcut if you ticked it, then opens the launcher.
 
 On Windows the installer runs without administrator rights. When you run it as administrator anyway, it still opens the launcher as you, without administrator rights.
 

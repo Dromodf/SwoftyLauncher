@@ -3,7 +3,7 @@ title: Introduction
 description: What Swofty Launcher does for Overcooked 2 today. The native Linux build plays with Swofty Core, which loads C# addons, patches the game with Harmony and adds a MODS tab to the main menu.
 ---
 
-# Swofty Launcher for Overcooked 2
+# Swofty Launcher
 
 Swofty Launcher runs [Overcooked 2](https://store.steampowered.com/app/728880/) with **Swofty Core**, a small in-game loader. Swofty Core loads your addons, patches the game with [Harmony](https://github.com/pardeike/Harmony), and adds a **MODS** tab to the main menu. Its **Addons** button lists every addon and its state.
 

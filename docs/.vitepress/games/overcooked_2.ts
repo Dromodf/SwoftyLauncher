@@ -4,7 +4,7 @@ import { launcher, releases } from "./shared";
 export default {
   id: "overcooked_2",
   name: "Overcooked 2",
-  title: "Swofty Launcher for Overcooked 2",
+  title: "Swofty Launcher",
   icon: "chef",
   accent: "#f5a74b",
   prefix: "/overcooked-2/",

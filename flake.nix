@@ -1,5 +1,5 @@
 {
-  description = "Swofty Launcher for F1 25 development shell";
+  description = "Swofty Launcher development shell";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 

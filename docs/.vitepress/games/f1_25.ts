@@ -4,7 +4,7 @@ import { releases } from "./shared";
 export default {
   id: "f1_25",
   name: "F1 25",
-  title: "Swofty Launcher for F1 25",
+  title: "Swofty Launcher",
   icon: "flag",
   accent: "#e23485",
   prefix: "/",
