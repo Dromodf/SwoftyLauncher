@@ -92,7 +92,7 @@ namespace Swofty.Overcooked2.Core
                     continue;
                 }
                 int dlc = (int)R.Get(session, "DLC");
-                Component progress = c.GetComponent(R.Need("GameProgress"));
+                Component progress = c.GetComponentInChildren(R.Need("GameProgress"), true);
                 object dir = progress == null ? null : R.Get(progress, "m_sceneDirectory");
                 if (dir == null || (dir as UnityEngine.Object) == null)
                 {
@@ -143,6 +143,10 @@ namespace Swofty.Overcooked2.Core
                     k.Title = Title(entry, k.Scene);
                     found.Add(k);
                 }
+            }
+            if (found.Count == 0)
+            {
+                CoreHost.Instance.Log.Warn("custom levels: no base kitchens found (" + dirs.Count + " scene directories)");
             }
             if (found.Count > 0)
             {

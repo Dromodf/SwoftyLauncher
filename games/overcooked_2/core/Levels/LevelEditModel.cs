@@ -95,6 +95,7 @@ namespace Swofty.Overcooked2.Core
     {
         internal readonly HashSet<string> Kinds = new HashSet<string>();
         internal readonly Dictionary<string, string> ItemIngredient = new Dictionary<string, string>();
+        internal readonly Dictionary<string, List<string>> ItemMakes = new Dictionary<string, List<string>>();
         internal readonly Dictionary<string, List<string>> RecipeNeeds = new Dictionary<string, List<string>>();
         internal readonly Dictionary<string, string> Titles = new Dictionary<string, string>();
         internal readonly List<string> BaseRecipes = new List<string>();
@@ -824,10 +825,19 @@ namespace Swofty.Overcooked2.Core
             HashSet<string> have = new HashSet<string>();
             foreach (Thing t in All())
             {
+                if (t.Kind.Name != "crate" || t.Item == null)
+                {
+                    continue;
+                }
                 string ingredient;
-                if (t.Kind.Name == "crate" && t.Item != null && Facts.ItemIngredient.TryGetValue(t.Item, out ingredient))
+                if (Facts.ItemIngredient.TryGetValue(t.Item, out ingredient))
                 {
                     have.Add(ingredient);
+                }
+                List<string> makes;
+                if (Facts.ItemMakes.TryGetValue(t.Item, out makes))
+                {
+                    have.UnionWith(makes);
                 }
             }
             return have;

@@ -83,9 +83,21 @@ namespace Swofty.Overcooked2.Core
             Patch(harmony, AccessTools.Method(progress, "SetLastLevelEntered"), "SkipInCustomLevel", null);
             Patch(harmony, AccessTools.Method(R.T("GameUtils"), "GetLevelID"), null, "LevelIdPostfix");
             Patch(harmony, AccessTools.Method(R.T("LogicalButtonBase"), "CanProcessInput"), null, "BlockInputPostfix");
-            Patch(harmony, AccessTools.Method(R.T("LogicalPadValue"), "CanProcessInput"), null, "BlockInputPostfix");
+            PatchPadValues(harmony);
             Patch(harmony, AccessTools.Method(R.T("LogicalKeycodeValue"), "GetValue"), "BlockValuePrefix", null);
             MainMenu.AddButton("swofty.levels", "Level Editor", () => LevelEditor.OpenPicker());
+        }
+
+        private static void PatchPadValues(Harmony harmony)
+        {
+            Type pad = R.T("LogicalPadValue`1");
+            Type provider = R.T("PCPadInputProvider");
+            if (pad == null || provider == null)
+            {
+                host.Log.Warn("custom levels: no pad input to block in the editor");
+                return;
+            }
+            Patch(harmony, AccessTools.Method(pad.MakeGenericType(provider), "CanProcessInput"), null, "BlockInputPostfix");
         }
 
         private static void Patch(Harmony harmony, MethodInfo target, string prefix, string postfix)
@@ -101,7 +113,14 @@ namespace Swofty.Overcooked2.Core
                 pre = new HarmonyMethod(typeof(LevelRunner), prefix);
                 pre.priority = Priority.Last;
             }
-            harmony.Patch(target, prefix: pre, postfix: postfix == null ? null : new HarmonyMethod(typeof(LevelRunner), postfix));
+            try
+            {
+                harmony.Patch(target, prefix: pre, postfix: postfix == null ? null : new HarmonyMethod(typeof(LevelRunner), postfix));
+            }
+            catch (Exception e)
+            {
+                host.Log.Error("custom levels: cannot patch " + target.DeclaringType.Name + "." + target.Name + ": " + Events.Describe(e));
+            }
         }
 
         internal static void OnMainMenuShown()

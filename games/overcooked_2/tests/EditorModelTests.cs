@@ -227,6 +227,17 @@ namespace Swofty.Overcooked2.Tests
         }
 
         [Fact]
+        public void ACrateCountsForWhatItsIngredientBecomes()
+        {
+            LevelEditModel m = Kitchen();
+            m.Facts.RecipeNeeds["Sashimi"] = new List<string> { "Fish_Chopped" };
+
+            Assert.Equal(new[] { "Fish_Chopped" }, m.Missing("Sashimi"));
+            m.Facts.ItemMakes["Fish"] = new List<string> { "Fish_Chopped" };
+            Assert.Empty(m.Missing("Sashimi"));
+        }
+
+        [Fact]
         public void TheKeybindTableIsTheDocsTable()
         {
             string dir = AppContext.BaseDirectory;

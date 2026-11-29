@@ -64,13 +64,16 @@ namespace Swofty.Overcooked2.Core
             {
                 host.Log.Info("scene " + scene.name + " loaded (" + mode + ")");
             }
-            try
+            if (mode == LoadSceneMode.Single)
             {
-                LevelRunner.OnSceneLoaded(scene);
-            }
-            catch (Exception e)
-            {
-                host.Log.Error("custom levels on scene load: " + Events.Describe(e));
+                try
+                {
+                    LevelRunner.OnSceneLoaded(scene);
+                }
+                catch (Exception e)
+                {
+                    host.Log.Error("custom levels on scene load: " + Events.Describe(e));
+                }
             }
             SceneDump.OnSceneLoaded(scene.name);
             Game.RaiseSceneLoaded(scene.name);

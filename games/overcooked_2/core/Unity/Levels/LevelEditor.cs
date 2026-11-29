@@ -78,6 +78,7 @@ namespace Swofty.Overcooked2.Core
         private int cz;
         private bool cursorOnGrid;
         private Vector3 lastMouse;
+        private bool mouseLive;
         private bool hasSel;
         private int selX;
         private int selZ;
@@ -111,7 +112,7 @@ namespace Swofty.Overcooked2.Core
         private bool toastBad;
         private List<LevelProblem> problems = new List<LevelProblem>();
         private readonly List<GameObject> ghosts = new List<GameObject>();
-        private readonly Dictionary<Renderer, bool> hidden = new Dictionary<Renderer, bool>();
+        private readonly Dictionary<Renderer, bool> hidden = Ghosts.Hidden;
         private GameObject preview;
         private readonly List<Material> previewMats = new List<Material>();
         private string previewKey;
@@ -272,6 +273,8 @@ namespace Swofty.Overcooked2.Core
             pan = Vector3.zero;
             modal = Modal.None;
             painting = erasing = dragArmed = dragging = panning = false;
+            lastMouse = Input.mousePosition;
+            mouseLive = false;
             Bounds();
             cx = (minX + maxX) / 2;
             cz = (minZ + maxZ) / 2;
@@ -301,6 +304,20 @@ namespace Swofty.Overcooked2.Core
             foreach (LevelProblem p in problems)
             {
                 CoreHost.Instance.Log.Info("level editor: check " + p);
+            }
+            if (SceneDump.Enabled)
+            {
+                foreach (KeyValuePair<string, KitchenObject> t in scan.Templates)
+                {
+                    CoreHost.Instance.Log.Info("level editor: template " + t.Key + " " + t.Value.Go.name + Ghosts.Describe(t.Value.Go));
+                }
+                foreach (GameObject root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+                {
+                    if (root.name.StartsWith("CombinedMesh", StringComparison.Ordinal))
+                    {
+                        CoreHost.Instance.Log.Info("level editor: baked " + root.name + Ghosts.Describe(root));
+                    }
+                }
             }
         }
 
@@ -340,6 +357,7 @@ namespace Swofty.Overcooked2.Core
                 UnityEngine.Object node = c == null ? null : R.Get(c, "m_ingredientOrderNode") as UnityEngine.Object;
                 string id = node == null ? "item:" + kv.Key : node.name;
                 f.ItemIngredient[kv.Key] = id;
+                f.ItemMakes[kv.Key] = Makes(kv.Value, props);
                 f.Titles[kv.Key] = KitchenFacts.Pretty(kv.Key);
                 f.Titles[id] = KitchenFacts.Pretty(kv.Key);
                 EditorIcon icon = node == null ? null : EditorIcon.Of(R.Get(node, "m_iconSprite") as Sprite);
@@ -374,6 +392,27 @@ namespace Swofty.Overcooked2.Core
                 }
             }
             return f;
+        }
+
+        private static List<string> Makes(GameObject prefab, Type props)
+        {
+            List<string> makes = new List<string>();
+            Type workable = R.T("WorkableItem");
+            HashSet<GameObject> seen = new HashSet<GameObject>();
+            GameObject at = prefab;
+            while (at != null && workable != null && seen.Add(at))
+            {
+                Component w = at.GetComponent(workable);
+                GameObject next = w == null ? null : R.Get(w, "m_nextPrefab") as GameObject;
+                Component c = next == null || props == null ? null : next.GetComponent(props);
+                UnityEngine.Object node = c == null ? null : R.Get(c, "m_ingredientOrderNode") as UnityEngine.Object;
+                if (node != null)
+                {
+                    makes.Add(node.name);
+                }
+                at = next;
+            }
+            return makes;
         }
 
         private void Needs(UnityEngine.Object node, List<string> into, HashSet<UnityEngine.Object> seen, KitchenFacts f)
@@ -704,6 +743,11 @@ namespace Swofty.Overcooked2.Core
             }
             if (view != View.Kitchen || scan == null || model == null)
             {
+                return;
+            }
+            if (scan.Grid == null)
+            {
+                EndKitchen();
                 return;
             }
             try
@@ -1045,6 +1089,11 @@ namespace Swofty.Overcooked2.Core
             Vector3 m = Input.mousePosition;
             bool moved = (m - lastMouse).sqrMagnitude > 0.5f;
             lastMouse = m;
+            mouseLive |= moved || Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2);
+            if (!mouseLive)
+            {
+                return;
+            }
             bool overUi = OverUi(m);
             Vector3 hit;
             bool onFloor = FloorHit(m, out hit);
@@ -1858,17 +1907,16 @@ namespace Swofty.Overcooked2.Core
             GL.PushMatrix();
             if (showGrid)
             {
-                GL.Begin(GL.LINES);
-                GL.Color(new Color(1f, 0.97f, 0.88f, 0.3f));
+                GL.Begin(GL.QUADS);
+                GL.Color(new Color(1f, 0.97f, 0.88f, 0.42f));
+                float w = Math.Min(size.x, size.z) * 0.025f;
                 for (int x = minX; x <= maxX + 1; x++)
                 {
-                    GL.Vertex(scan.PosOf(x, minZ, y) - half);
-                    GL.Vertex(scan.PosOf(x, maxZ + 1, y) - half);
+                    Line(scan.PosOf(x, minZ, y) - half, scan.PosOf(x, maxZ + 1, y) - half, w);
                 }
                 for (int z = minZ; z <= maxZ + 1; z++)
                 {
-                    GL.Vertex(scan.PosOf(minX, z, y) - half);
-                    GL.Vertex(scan.PosOf(maxX + 1, z, y) - half);
+                    Line(scan.PosOf(minX, z, y) - half, scan.PosOf(maxX + 1, z, y) - half, w);
                 }
                 GL.End();
             }
@@ -1892,6 +1940,15 @@ namespace Swofty.Overcooked2.Core
                 Outline(scan.PosOf(cx, cz, y + 0.025f), size, 0.04f, new Color(1f, 1f, 1f, 0.9f));
             }
             GL.PopMatrix();
+        }
+
+        private static void Line(Vector3 a, Vector3 b, float width)
+        {
+            Vector3 side = Vector3.Cross(b - a, Vector3.up).normalized * (width * 0.5f);
+            GL.Vertex(a - side);
+            GL.Vertex(a + side);
+            GL.Vertex(b + side);
+            GL.Vertex(b - side);
         }
 
         private static void Quad(Vector3 c, Vector3 size, Color color)

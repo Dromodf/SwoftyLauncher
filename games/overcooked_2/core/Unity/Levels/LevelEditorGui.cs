@@ -1209,7 +1209,7 @@ namespace Swofty.Overcooked2.Core
                         GUI.Label(new Rect(kx, y + 2f, size.x, 25f), key, style);
                         kx += size.x + 5f;
                     }
-                    float dx = Math.Max(kx + 8f, x + 250f);
+                    float dx = Math.Max(kx + 8f, x + 300f);
                     float dw = colW - (dx - x);
                     float dh = Math.Max(28f, skin.Label.CalcHeight(new GUIContent(k.Does), dw));
                     GUI.Label(new Rect(dx, y + 2f, dw, dh), k.Does, skin.Label);
