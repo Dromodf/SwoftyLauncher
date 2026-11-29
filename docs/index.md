@@ -109,7 +109,7 @@ featureGames:
         link: /overcooked-2/levels/
       - icon: flag
         title: Themed maps
-        details: <em>Haunted Larder</em> goes dark while a ghost moves the crates; <em>Carousel Cafe</em> spins its kitchen.
+        details: <em>Haunted Larder</em> goes dark while a ghost moves the crates; <em>Carousel Cafe</em> spins its kitchen; <em>Rat Run</em> slams its gates on a rat.
         link: /overcooked-2/levels/haunted-larder
       - icon: play
         title: Play together
