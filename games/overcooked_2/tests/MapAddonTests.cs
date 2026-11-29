@@ -16,7 +16,7 @@ namespace Swofty.Overcooked2.Tests
             {
                 dir = Path.GetDirectoryName(dir);
             }
-            return Path.Combine(dir ?? ".", "examples", name, "dist");
+            return Path.Combine(dir ?? ".", "examples", name, "dist", "swofty." + name);
         }
 
         private AddonInfo Load(string id, string example, string dll)

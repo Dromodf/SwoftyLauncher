@@ -58,7 +58,17 @@ namespace Swofty.Overcooked2.Core
                     return k;
                 }
             }
-            return null;
+            return FindContent(name);
+        }
+
+        private static LevelKind FindContent(string name)
+        {
+            Swofty.Overcooked2.Content.ContentItem item = name == null || name.IndexOf('/') < 0 ? null : Swofty.Overcooked2.Content.Content.Find(name);
+            if (item == null || !item.Placeable || item.Kind == Swofty.Overcooked2.Content.ContentKind.Ingredient)
+            {
+                return null;
+            }
+            return new LevelKind(name, item.Kind == Swofty.Overcooked2.Content.ContentKind.Pickup ? KindLayer.Item : KindLayer.Station, item.Name, false);
         }
     }
 

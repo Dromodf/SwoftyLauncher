@@ -109,7 +109,7 @@ namespace Swofty.Overcooked2.Content
         /// <summary>Seconds of work (a board) or of cooking (the others) to finish one item.</summary>
         public float Time { get; internal set; }
 
-        /// <summary>Its own model, or null to keep the base station's model.</summary>
+        /// <summary>A model drawn on the base station's worktop, or null.</summary>
         public ModelRef Model { get; internal set; }
 
         /// <summary>A tint over the base station's model, "#rrggbb", or null.</summary>
@@ -470,9 +470,9 @@ namespace Swofty.Overcooked2.Content
 
         internal static readonly List<string> Ingredients = new List<string>
         {
-            "Fish", "Prawn", "Rice", "Seaweed", "Cucumber", "Tomato", "Lettuce", "Onion", "Mushroom", "Meat", "Bun", "Cheese",
-            "Chicken", "Tortilla", "Potato", "Pasta", "Carrot", "Egg", "Flour", "Chocolate", "Honey", "Strawberry", "Blueberry",
-            "Apple", "Pepper", "Sausage", "Dough",
+            "Bun", "BurritoChicken", "BurritoMeat", "Carrot", "Cheese", "Chicken", "Chocolate", "Cucumber", "Dough", "Egg", "Flour",
+            "Honeycomb", "Lettuce", "Meat", "Mushroom", "NuggetChicken", "Onion", "Pasta", "PastaTomato", "Pepperoni", "Potato", "Prawn",
+            "Rice", "Seaweed", "SushiCarrot", "SushiFish", "SushiPrawn", "SushiRice", "Tomato", "Tortilla", "UncookedFish",
         };
 
         internal static string Canonical(IList<string> names, string name)
@@ -489,6 +489,20 @@ namespace Swofty.Overcooked2.Content
                 }
             }
             return null;
+        }
+
+        internal static void Add(List<string> list, IEnumerable<string> names)
+        {
+            lock (list)
+            {
+                foreach (string n in names)
+                {
+                    if (!string.IsNullOrEmpty(n) && n.IndexOf('/') < 0 && Canonical(list, n) == null)
+                    {
+                        list.Add(n);
+                    }
+                }
+            }
         }
 
         internal static void Replace(List<string> list, IEnumerable<string> names)

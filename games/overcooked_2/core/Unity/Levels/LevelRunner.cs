@@ -707,6 +707,7 @@ namespace Swofty.Overcooked2.Core
             try
             {
                 KitchenScan scan = KitchenScan.Run();
+                ContentRuntime.BeforeLayout(scan);
                 List<string> problems = LayoutApplier.Apply(armed, scan);
                 host.Log.Info("custom level " + armed.Id + " built on " + name + ": " + armed.Layout.Place.Count + " placed, " + armed.Layout.Remove.Count + " removed, " + problems.Count + " problem(s)");
                 foreach (string p in problems)
