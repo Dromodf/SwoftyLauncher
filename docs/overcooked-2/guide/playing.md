@@ -1,6 +1,6 @@
 ---
 title: Playing with the launcher
-description: Pick Overcooked 2 in the bottom-left of the launcher, install and turn on addons in the Library, find addons in the Addon Browser, and press Play to start the game with Swofty Core.
+description: Pick Overcooked 2 in the bottom-left of the launcher, install and turn on addons in the Library, find addons in the Addon Browser, and press Play to start the game through Steam with Swofty Core.
 ---
 
 # Playing with the launcher
@@ -31,6 +31,8 @@ swofty --game overcooked_2 addons disable swofty.hello-kitchen
 swofty --game overcooked_2 addons enable swofty.hello-kitchen
 swofty --game overcooked_2 addons remove swofty.hello-kitchen
 swofty --game overcooked_2 play --wait                            # waits for the game to close, then prints status.json
+swofty --game overcooked_2 play --set-up-steam                    # sets the Steam launch option first (Linux)
+swofty --game overcooked_2 play --direct                          # starts the game without Steam
 swofty games                                                     # every game, whether it is supported, where it was found
 ```
 
@@ -40,9 +42,39 @@ swofty games                                                     # every game, w
 
 ## Play
 
-**Play** writes the session file and starts Overcooked 2 with Swofty Core. Steam must be running. While the game runs, the play bar shows **Running · 2 addons on · pid 41234** and **Stop**, which closes the game. After it closes, the play bar shows **2 addons on · 1 failed to load last time** when an addon failed, and **Core log** opens that session's `core.log`.
+**Play** writes the session file and starts Overcooked 2 with Swofty Core. A copy Steam installed starts through Steam, so Steam's overlay works in the game, and with it **Invite Friends**. Play starts Steam when it's closed, unless **Start Steam automatically** is off, and the play bar shows **Waiting for Steam to start Overcooked 2…** until the game is up. Play gives up after 90 seconds with `Steam didn't start Overcooked 2 within 90 s`, which usually means Steam has an update or a message waiting. While the game runs, the play bar shows **Running · 2 addons on · pid 41234** and **Stop**, which closes the game. After it closes, the play bar shows **2 addons on · 1 failed to load last time** when an addon failed, and **Core log** opens that session's `core.log`.
 
 On Linux, the launcher plays the native Linux build. A game folder with only the Windows build (`Overcooked2.exe`) plays under Proton, the one Steam is set to run Overcooked 2 with. On Windows, and under Proton, Play puts Doorstop's `winhttp.dll` in the game folder for the session and takes it back out after, even if the game or the launcher crashed. See [the launch](/overcooked-2/core#the-launch).
+
+A copy Steam didn't install, such as the Epic Games Store's, starts without Steam, and Steam's overlay doesn't work in it.
+
+### The Steam launch option
+
+On Windows, Play asks Steam to start the game with Swofty Core's settings as the game's arguments, and changes no Steam setting. Starting the game from Steam's library stays vanilla.
+
+On Linux, Steam starts Overcooked 2 through the launcher's `swofty` program, set as the game's Steam launch option:
+
+```text
+"<install folder>/bin/swofty" --game overcooked_2 run -- %command%
+```
+
+The first Play asks first:
+
+```text
+Set up Steam
+Swofty Launcher sets a Steam launch option for Overcooked 2 so Steam's overlay and invites work. Steam restarts once.
+                                                                  [SET UP]  [CANCEL]
+```
+
+**Set up** closes Steam, sets the launch option for every Steam user on the computer, starts Steam again and starts the game. Steam keeps its settings in memory and writes them back when it closes, so the option can only be set while Steam is closed. When Steam isn't running, nothing restarts.
+
+Launch options you had stay where they were: `gamemoderun %command% -screen-fullscreen 0` becomes `gamemoderun "<install folder>/bin/swofty" --game overcooked_2 run -- %command% -screen-fullscreen 0`, and options without `%command%` stay as the game's arguments. Before each change, Steam's file is copied to `userdata/<user>/config/localconfig.vdf.swofty-backup` in the Steam folder.
+
+With the option set, Steam's own **Play** starts the game with Swofty Core and the addons that are on, too.
+
+To take the option out, open **Settings → Advanced** and press **Remove** under **Overcooked 2**. Steam restarts once when it is running, and the rest of your launch options stay. You can also clear it in Steam: right-click Overcooked 2, then **Properties → General → Launch Options**. The next Play asks to set it again.
+
+From the command line, `play` and `levels play` stop when the option isn't set yet: `--set-up-steam` sets it, and `--direct` starts the game's exe without Steam.
 
 In the game, the main menu has a **MODS** tab after **SETTINGS**, with **ADDONS** and the buttons your addons add. **ADDONS** opens a dialog with Swofty Core's version, the game's build and every addon that is on:
 

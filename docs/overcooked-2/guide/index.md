@@ -35,9 +35,9 @@ F1 25's addons, profiles and data stay as they are. Overcooked 2 keeps its own u
 
 ## Windows
 
-On Windows, Play copies Doorstop's `winhttp.dll` into the game folder and turns Doorstop on from the game's command line. Steam's Windows build is 32-bit, so it gets Doorstop's 32-bit dll. Starting the game from Steam stays vanilla, even with the dll left there. The launcher takes the dll out when the game closes, or at its next start if the game or the launcher crashed.
+On Windows, Play copies Doorstop's `winhttp.dll` into the game folder and asks Steam to start the game with Doorstop turned on from its command line, so Steam's overlay works in it. Steam's Windows build is 32-bit, so it gets Doorstop's 32-bit dll. Starting the game from Steam's library stays vanilla, even with the dll left there. The launcher takes the dll out when the game closes, or at its next start if the game or the launcher crashed.
 
-On Linux, a game folder with only the Windows build plays under Proton, inside the Steam Linux Runtime, as Steam starts it. A game in a Steam library keeps Steam's own Proton prefix, so its saves are the ones Steam shows.
+On Linux, Steam starts the game through a launch option the launcher sets once, with your go-ahead: see [the Steam launch option](/overcooked-2/guide/playing#the-steam-launch-option). A game folder with only the Windows build plays under Proton, as Steam starts it. A game in a Steam library keeps Steam's own Proton prefix, so its saves are the ones Steam shows.
 
 Tested in game under Proton on Linux: Swofty Core and the **MODS** tab, addons, a Taco Stand order served, custom levels, the level editor, an addon hot-loaded while the game runs, and the game folder left clean after quitting. A run on a real Windows PC is still to come.
 
