@@ -85,13 +85,13 @@ impl Shell {
             .gap(px(16.))
             .child(picture)
             .child(about)
-            .children(self.level_addons_panel(&chips, p, cx))
             .child(self.level_facts(&entry, p));
         let side = v_flex()
             .w(px(SIDE_W))
             .flex_shrink_0()
             .gap(px(16.))
-            .child(self.level_actions(&entry, &chips, p, cx));
+            .child(self.level_actions(&entry, &chips, p, cx))
+            .children(self.level_addons_panel(&chips, p, cx));
         let body = v_flex()
             .id("level-detail")
             .px(px(GUTTER))

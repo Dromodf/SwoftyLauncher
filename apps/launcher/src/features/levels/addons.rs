@@ -425,20 +425,30 @@ impl Shell {
         let local = self.levels.entry(level);
         let wanted: &[LevelAddon] = local.map_or(&[], |e| e.envelope().addons.as_slice());
         let names = ref_names(refs, wanted, self.level_catalog()).join(", ");
-        let level_name = self.levels.name_of(level);
-        let (title, body) = match for_ {
-            NeedFor::Level => (
-                trf!("{name} needs addons", name = level_name),
+        let level_name = local.map(|e| e.envelope().name.clone());
+        let (title, body) = match (for_, level_name) {
+            (NeedFor::Level, name) => (
+                match name {
+                    Some(name) => trf!("{name} needs addons", name = name),
+                    None => tr("The level needs addons").to_owned(),
+                },
                 trf!(
                     "Install and turn on {addons}, then play it again.",
                     addons = names
                 ),
             ),
-            NeedFor::Lobby => (
+            (NeedFor::Lobby, Some(name)) => (
                 tr("The host's level needs addons").to_owned(),
                 trf!(
                     "To play {name} in this lobby, install {addons} at the host's versions.",
-                    name = level_name,
+                    name = name,
+                    addons = names
+                ),
+            ),
+            (NeedFor::Lobby, None) => (
+                tr("The host's level needs addons").to_owned(),
+                trf!(
+                    "To play the host's level in this lobby, install {addons} at the host's versions.",
                     addons = names
                 ),
             ),
