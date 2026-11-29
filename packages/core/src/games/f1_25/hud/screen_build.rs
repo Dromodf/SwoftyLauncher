@@ -724,6 +724,10 @@ fn editor_over(
 
 type Fragments = Vec<Vec<u8>>;
 
+fn host_cap(stock: &dyn Stock) -> Result<Vec<u8>> {
+    first(stock.game_copy(screens::FLOW_RACE, screens::CAP)?, screens::CAP)
+}
+
 /// The slots another addon's own tower adds to the board of `facts`: what its layered copy of the
 /// board's instance and mask scenes holds beyond the game's own copy.
 fn foreign_slots(stock: &dyn Stock, facts: &ScreenFacts) -> usize {
@@ -840,7 +844,8 @@ pub fn compose_screens(
     } = claims(stock, &recs, race_stock, spec_stock)?;
 
     let cap_bytes = race_read(screens::CAP)?;
-    let mut cap = Builder::new(&CAP_FACTS, &cap_bytes, mods, bar, Some(om_xm))?;
+    let host_bytes = host_cap(stock)?;
+    let mut cap = Builder::new(&CAP_FACTS, &host_bytes, mods, bar, Some(om_xm))?;
     cap.with_donors(&race_read(screens::STACKED)?, &race_read(screens::LAPC_SCENE)?)?;
     if recs.iter().any(|r| units::used(&r.input.record.elements)) {
         cap.units = units::load(stock, screens::FLOW_RACE)?;
@@ -1879,6 +1884,49 @@ mod tests {
                 .map(|b| vec![b.clone()])
                 .ok_or_else(|| err(format!("no {resource}")))
         }
+    }
+
+    #[test]
+    fn a_host_is_built_on_the_games_cap_not_on_another_addons_tower_in_it() {
+        let cap = |rows: usize| {
+            scene_bytes(
+                screens::CAP,
+                vec![
+                    el(
+                        screens::CAP_ANIM,
+                        "eNull",
+                        vec![el(screens::CAP_NULL, "eNull", vec![leaf(screens::CAP_MESH)])],
+                    ),
+                    el(
+                        "their_tower",
+                        "eNull",
+                        (0..rows).map(|i| leaf(&format!("row{i}"))).collect(),
+                    ),
+                ],
+            )
+        };
+        let (theirs, games) = (cap(6_500), cap(0));
+        let stock = Layered {
+            layered: BTreeMap::from([(screens::CAP.to_owned(), theirs.clone())]),
+            game: BTreeMap::from([(screens::CAP.to_owned(), games.clone())]),
+        };
+        let slots = |b: &[u8]| walk::cost(stock_edit::scene_root(&Pkg::parse(b).unwrap()).unwrap()).slots;
+        let host = host_cap(&stock).unwrap();
+        assert_eq!(host, games);
+        assert!(slots(&theirs) > 6_500 && slots(&host) < 20);
+
+        let mut kids = vec![el(
+            screens::CAP_ANIM,
+            "eNull",
+            vec![el(screens::CAP_NULL, "eNull", vec![leaf(screens::CAP_MESH)])],
+        )];
+        kids.extend([record_root("ee", 0), record_root(&preview_root("ee"), 0)]);
+        let grown = scene_bytes(screens::CAP, kids);
+        let all = vec!["ee".to_owned()];
+        let own = own_host(&grown, "ee", &all).unwrap();
+        assert!(slots(&own) < 30, "{}", slots(&own));
+        let board = board_of(slots(&theirs), &[0], &[slots(&own)], 0);
+        assert!(board.slots() < slots(&theirs) + 30);
     }
 
     #[test]
