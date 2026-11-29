@@ -16,6 +16,7 @@ namespace Swofty.Overcooked2.Content
         Pickup,
         Animation,
         Prop,
+        Instructions,
     }
 
     /// <summary>
@@ -59,6 +60,15 @@ namespace Swofty.Overcooked2.Content
         public static AnimationBuilder Animation(string localId)
         {
             return new AnimationBuilder(ContentRegistry.Begin(localId, ContentKind.Animation));
+        }
+
+        /// <summary>
+        /// A set of level instructions: the popup a level shows before its round starts, in place of the game's own
+        /// "how to cook" popup. A level names the set by its full id in its "instructions".
+        /// </summary>
+        public static InstructionsBuilder Instructions(string localId)
+        {
+            return new InstructionsBuilder(ContentRegistry.Begin(localId, ContentKind.Instructions));
         }
 
         /// <summary>Every published item: addons sorted by id, then each addon's items in registration order; content hot-loaded after the first kitchen comes after.</summary>
@@ -229,7 +239,7 @@ namespace Swofty.Overcooked2.Content
         /// <summary>The addon's folder.</summary>
         public string AddonDirectory { get; internal set; }
 
-        /// <summary>What the builder set: an <see cref="IngredientDefinition"/>, <see cref="StationDefinition"/>, <see cref="RecipeSpec"/>, <see cref="MovementDefinition"/> or <see cref="AnimationDefinition"/>.</summary>
+        /// <summary>What the builder set: an <see cref="IngredientDefinition"/>, <see cref="StationDefinition"/>, <see cref="RecipeSpec"/>, <see cref="MovementDefinition"/>, <see cref="AnimationDefinition"/> or <see cref="InstructionsDefinition"/>.</summary>
         public ContentDefinition Definition { get; private set; }
 
         internal object IconObject { get; set; }

@@ -195,6 +195,7 @@ namespace Swofty.Overcooked2.Core
             }
             ValidateAddons(level);
             ValidateSpecs(level);
+            ValidateInstructions(level);
             for (int i = 0; i < layout.Recipes.Count; i++)
             {
                 LevelRecipe r = layout.Recipes[i];
@@ -299,6 +300,29 @@ namespace Swofty.Overcooked2.Core
                 {
                     throw new FormatException(where + " (" + r.Id + ") needs a time from " + RecipeSpec.MinTime + " to " + RecipeSpec.MaxTime + " seconds");
                 }
+            }
+        }
+
+        private static void ValidateInstructions(LevelFile level)
+        {
+            LevelInstructions instructions = level.Instructions;
+            if (instructions == null)
+            {
+                return;
+            }
+            if (instructions.IsSet)
+            {
+                if (LevelFile.AddonOf(instructions.Set) == null)
+                {
+                    throw new FormatException("instructions must be an addon's instructions id (<addon id>/<id>) or an object with pages");
+                }
+                NeedListed(level, instructions.Set, "instructions");
+                return;
+            }
+            List<string> problems = InstructionsDefinition.Problems(instructions.Title, instructions.Label, instructions.Pages);
+            if (problems.Count > 0)
+            {
+                throw new FormatException("instructions: " + string.Join("; ", problems.ToArray()));
             }
         }
 
