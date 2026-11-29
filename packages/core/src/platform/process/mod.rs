@@ -175,6 +175,10 @@ pub fn started_elsewhere(
         .collect()
 }
 
+pub fn rtss_running() -> bool {
+    cfg!(windows) && !named("RTSS.exe").is_empty()
+}
+
 pub fn steamvr_running() -> bool {
     !named(if cfg!(windows) { "vrserver.exe" } else { "vrserver" }).is_empty()
 }
