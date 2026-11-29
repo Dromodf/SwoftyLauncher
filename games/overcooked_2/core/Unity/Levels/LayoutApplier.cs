@@ -140,13 +140,26 @@ namespace Swofty.Overcooked2.Core
                 pos = scan.PosOf(p.X, p.Z, source.position.y);
             }
             Quaternion rot = Quaternion.Euler(0f, p.Rot, 0f) * Quaternion.Inverse(Quaternion.Euler(0f, source.eulerAngles.y, 0f)) * source.rotation;
-            Transform parent = source.parent;
+            Transform parent = StillParent(source.parent);
             clone.transform.localPosition = parent == null ? pos : parent.InverseTransformPoint(pos);
             clone.transform.localRotation = parent == null ? rot : Quaternion.Inverse(parent.rotation) * rot;
             clone.transform.localScale = source.localScale;
             clone.transform.SetParent(parent, false);
             clone.transform.SetAsLastSibling();
             return clone;
+        }
+
+        internal static Transform StillParent(Transform parent)
+        {
+            Transform still = parent;
+            for (Transform t = parent; t != null; t = t.parent)
+            {
+                if (t.GetComponent<Animator>() != null || t.GetComponent<Animation>() != null)
+                {
+                    still = t.parent;
+                }
+            }
+            return still;
         }
 
         internal static GameObject CrateItem(KitchenScan scan, string item)

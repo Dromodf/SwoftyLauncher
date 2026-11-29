@@ -50,7 +50,7 @@ namespace Swofty.Overcooked2.Core
             {
                 pos = scan.PosOf(p.X, p.Z, info.Y);
                 rot = rot * Quaternion.Inverse(Quaternion.Euler(0f, info.Rotation.eulerAngles.y, 0f)) * info.Rotation;
-                parent = info.Parent;
+                parent = LayoutApplier.StillParent(info.Parent);
             }
             else if (info.Floor)
             {
