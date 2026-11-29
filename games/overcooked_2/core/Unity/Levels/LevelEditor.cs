@@ -180,6 +180,10 @@ namespace Swofty.Overcooked2.Core
 
         internal static void Open(LevelFile level)
         {
+            if (!LevelRunner.AddonsReady(level, true))
+            {
+                return;
+            }
             Ensure().ClosePicker();
             LevelRunner.Start(level, true);
         }
