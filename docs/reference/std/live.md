@@ -122,7 +122,7 @@ typedef struct SwoftyLiveCar {
     float time_penalty_s;
     int32_t gap_leader_ms, gap_ahead_ms; // SWOFTY_LIVE_NO_GAP when the game marks them invalid
     uint8_t drive_through, stop_go, warnings, track_limit_warnings;
-    char tyre_letter;              // 'S' 'M' 'H' 'I' 'W', 0 unknown
+    char tyre_letter;              // 'U' 'S' 'M' 'H' 'I' 'W', 0 unknown
     uint8_t sector;                // 1-based
     uint8_t drs;
     uint8_t pit_status;            // 0 on track, 1 in the pit lane, 2 in the pit box (SWOFTY_LIVE_HAVE_PIT_LANE)
@@ -388,6 +388,10 @@ swofty::services::when<swofty::badge_keys::Service>([](const swofty::badge_keys:
 ```
 
 An add-on publishes again whenever its map changes, such as at a season rollover; the new map replaces its old one, an empty map removes it, and the image revision changes so readers upload the image again. When several add-ons map the same key, the last `set` wins for that key; keys only one add-on maps are kept. The core reads one snapshot of the maps per request, so a publish never shows a half-replaced map.
+
+## Tyre letters
+
+`tyre_letter` names the fitted tyre: `S` soft, `M` medium, `H` hard, `I` intermediate, `W` wet and `U` for the F2 super soft. An F1-layout set needs its visual id (16, 17, 18, 7, 8) and its compound (3, 4, 5, 7, 8) to agree. An F2-layout set is read from its visual id alone: 19 super soft (`U`), 20 soft (`S`), 21 medium (`M`), 22 hard (`H`) and 15 wet (`W`), so an F2 soft is `S` like an F1 soft. The F2 ids are the UDP visual ids and are not yet confirmed in game, so the compound is not checked for them. A reader that only knows the older letters shows `U` as unknown.
 
 ## Tyre images
 
