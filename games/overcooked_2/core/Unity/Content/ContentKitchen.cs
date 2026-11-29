@@ -487,12 +487,117 @@ namespace Swofty.Overcooked2.Core
                 UnityEngine.Object step = R.Get(o, "m_cookingStep") as UnityEngine.Object;
                 if (comp != null && comp.Length == 1 && (UnityEngine.Object)comp.GetValue(0) == raw && Cooks(step, o.name, prep))
                 {
-                    Sprite s = step == null ? null : R.Get(step, "m_iconSprite") as Sprite;
-                    mod = s;
+                    mod = StepIcon(step, kitchen);
+                    if (mod == null)
+                    {
+                        log.Warn("content: no order tile in the game shows " + (step == null ? o.name : step.name) + ", so " + part + " has no step icon");
+                    }
                     return o;
                 }
             }
             return null;
+        }
+
+        private static readonly Dictionary<UnityEngine.Object, Sprite> stepIcons = new Dictionary<UnityEngine.Object, Sprite>();
+
+        private static Sprite StepIcon(UnityEngine.Object step, IList<UnityEngine.Object> kitchen)
+        {
+            if (step == null)
+            {
+                return null;
+            }
+            Sprite s = R.Get(step, "m_iconSprite") as Sprite;
+            if (s != null || stepIcons.TryGetValue(step, out s))
+            {
+                return s;
+            }
+            List<UnityEngine.Object> all = new List<UnityEngine.Object>(kitchen);
+            all.AddRange(Resources.FindObjectsOfTypeAll(R.Need("OrderDefinitionNode")));
+            foreach (UnityEngine.Object order in all)
+            {
+                s = order == null ? null : TileModifier(order, step);
+                if (s != null)
+                {
+                    stepIcons[step] = s;
+                    return s;
+                }
+            }
+            return null;
+        }
+
+        private static Sprite TileModifier(UnityEngine.Object order, UnityEngine.Object step)
+        {
+            Array tiles = R.Get(order, "m_orderGuiDescription") as Array;
+            if (tiles == null || tiles.Length == 0)
+            {
+                return null;
+            }
+            List<Sprite> raws = new List<Sprite>();
+            CookedIcons(order, step, raws, 0);
+            foreach (object tile in tiles)
+            {
+                object def = tile == null ? null : R.Get(tile, "m_tileDefinition");
+                IList mains = def == null ? null : R.Get(def, "m_mainPictures") as IList;
+                IList modifiers = def == null ? null : R.Get(def, "m_modifierPictures") as IList;
+                if (mains == null || modifiers == null || modifiers.Count == 0 || modifiers[0] == null)
+                {
+                    continue;
+                }
+                foreach (object main in mains)
+                {
+                    Sprite m = main as Sprite;
+                    if (m != null && raws.Exists(r => r == m || r.name == m.name))
+                    {
+                        return (Sprite)modifiers[0];
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static void CookedIcons(UnityEngine.Object node, UnityEngine.Object step, List<Sprite> raws, int depth)
+        {
+            if (node == null || depth > 6)
+            {
+                return;
+            }
+            Type cooked = R.Need("CookedCompositeOrderNode");
+            Type composite = R.Need("CompositeOrderNode");
+            if (cooked.IsInstanceOfType(node) && ReferenceEquals(R.Get(node, "m_cookingStep"), step))
+            {
+                RawIcons(node, raws, 0);
+            }
+            if (!composite.IsInstanceOfType(node))
+            {
+                return;
+            }
+            foreach (string field in new[] { "m_composition", "m_optional" })
+            {
+                Array parts = R.Get(node, field) as Array;
+                for (int i = 0; parts != null && i < parts.Length; i++)
+                {
+                    CookedIcons(parts.GetValue(i) as UnityEngine.Object, step, raws, depth + 1);
+                }
+            }
+        }
+
+        private static void RawIcons(UnityEngine.Object node, List<Sprite> raws, int depth)
+        {
+            if (node == null || depth > 6)
+            {
+                return;
+            }
+            Sprite icon = R.T("IngredientOrderNode").IsInstanceOfType(node) ? R.Get(node, "m_iconSprite") as Sprite : null;
+            if (icon != null)
+            {
+                raws.Add(icon);
+                return;
+            }
+            Array parts = R.T("CompositeOrderNode").IsInstanceOfType(node) ? R.Get(node, "m_composition") as Array : null;
+            for (int i = 0; parts != null && i < parts.Length; i++)
+            {
+                RawIcons(parts.GetValue(i) as UnityEngine.Object, raws, depth + 1);
+            }
         }
 
         private static ContentItem StationItem(string prep)
