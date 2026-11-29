@@ -3476,12 +3476,11 @@ fn an_overcooked_2_session_counts_as_a_game_session() {
 
 #[test]
 fn the_overcooked_2_copy_is_the_one_picked_else_the_first_found() {
-    let copies = || vec![steam_copy(Path::new("/a")), steam_copy(Path::new("/b"))];
-    let pick = |p: Option<&str>| {
-        super::overcooked_2::picked_copy(copies(), p.map(PathBuf::from).as_ref()).map(|f| f.dir)
-    };
+    let copies = vec![steam_copy(Path::new("/a")), steam_copy(Path::new("/b"))];
+    let pick =
+        |p: Option<&str>| crate::games::detect::play_copy(&copies, p.map(Path::new)).map(|f| f.dir.clone());
     assert_eq!(pick(Some("/b")), Some(PathBuf::from("/b")));
     assert_eq!(pick(Some("/gone")), Some(PathBuf::from("/a")));
     assert_eq!(pick(None), Some(PathBuf::from("/a")));
-    assert_eq!(super::overcooked_2::picked_copy(Vec::new(), None), None);
+    assert_eq!(crate::games::detect::play_copy(&[], None), None);
 }

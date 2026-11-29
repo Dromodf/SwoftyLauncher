@@ -10,8 +10,8 @@ use super::collect::{Collector, files_under, newest_in};
 use super::files::{file_name, read_ends};
 use super::redact::redact_json;
 use super::{SESSIONS, readable, size};
+use crate::games::Found;
 use crate::games::overcooked_2::{self as game, addons, inbox, levels, session};
-use crate::games::{Found, Probe};
 use crate::store::Store;
 
 /// The folder of the bundle that holds what it sends for Overcooked 2.
@@ -50,19 +50,9 @@ pub fn newest_sessions(root: &Path, n: usize) -> Vec<PathBuf> {
     newest_in(&addons::Store::new(root).sessions_dir(), n)
 }
 
-/// The Overcooked 2 copy Play uses, looked for the way the launcher looks: the one picked in the game switcher
-/// while it is there, else the first one found.
+/// The Overcooked 2 copy Play uses.
 pub fn overcooked_2_copy(store: &Store) -> Option<Found> {
-    let config = store.config();
-    let found = game::DEF.find(&Probe::here(&config));
-    picked_copy(found, config.game_copies.get(game::DEF.info.id))
-}
-
-pub(super) fn picked_copy(mut found: Vec<Found>, picked: Option<&PathBuf>) -> Option<Found> {
-    match picked.and_then(|p| found.iter().position(|f| &f.dir == p)) {
-        Some(i) => Some(found.swap_remove(i)),
-        None => found.into_iter().next(),
-    }
+    game::DEF.play_copy(&store.config())
 }
 
 /// What the data folder keeps for Overcooked 2, and the copy Play uses.
