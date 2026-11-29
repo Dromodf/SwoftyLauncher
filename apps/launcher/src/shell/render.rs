@@ -192,6 +192,7 @@ impl Render for Shell {
             .children(self.found_data_overlay(p, cx))
             .when(self.overlays.dropping, |d| d.child(self.drop_overlay(p)))
             .children(self.scale_rescue(p, window, cx))
+            .children(self.tour_layer(p, window, cx))
             .children(self.consent_probe(p))
             .children(self.ads.sweep());
         self.note_slow("render", page, started);

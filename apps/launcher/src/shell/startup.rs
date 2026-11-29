@@ -166,6 +166,8 @@ impl Shell {
             },
             overlays: super::overlays::Overlays::default(),
             games,
+            tours: crate::features::tour::Tours::new(&config, cx),
+            picker: Default::default(),
             navigation: crate::shell::nav::Navigation {
                 page: Page::News,
                 cursor: None,

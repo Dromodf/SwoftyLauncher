@@ -18,4 +18,5 @@ pub(crate) mod shaders;
 pub(crate) mod store;
 pub(crate) mod time_trial;
 pub(crate) mod tools;
+pub(crate) mod tour;
 pub(crate) mod update;
