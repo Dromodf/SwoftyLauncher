@@ -167,7 +167,7 @@ impl Store {
         if !dir.is_dir() {
             return Err(Error::Other(format!("no addon named {id} is installed")));
         }
-        std::fs::remove_dir_all(&dir).map_err(io_err(&dir))?;
+        super::folders::remove(&dir)?;
         let mut ids = self.enabled();
         ids.retain(|i| i != id);
         self.save_enabled(ids)
@@ -237,16 +237,32 @@ impl Store {
         copy_dir(src, &staging).inspect_err(|_| {
             std::fs::remove_dir_all(&staging).ok();
         })?;
-        if dest.exists() {
-            std::fs::remove_dir_all(&dest).map_err(io_err(&dest))?;
+        if let Some(other) = self.case_twin(&m.id) {
+            std::fs::remove_dir_all(&staging).ok();
+            return Err(Error::Other(format!(
+                "{} can't be installed beside {other}: their ids differ only in case, which Windows can't keep apart",
+                m.id
+            )));
         }
-        std::fs::rename(&staging, &dest).map_err(io_err(&dest))?;
+        super::folders::swap_in(&staging, &dest).inspect_err(|_| {
+            std::fs::remove_dir_all(&staging).ok();
+        })?;
         self.set_enabled(&m.id, true)?;
         Ok(Stored {
             manifest: m,
             dir: dest,
             enabled: true,
         })
+    }
+
+    /// An installed addon whose id is `id` in another case.
+    fn case_twin(&self, id: &str) -> Option<String> {
+        std::fs::read_dir(self.addons_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+            .find(|name| name != id && name.eq_ignore_ascii_case(id))
     }
 
     /// Downloads `v` of `addon`, checks its size and SHA-256 against the catalog and installs it.

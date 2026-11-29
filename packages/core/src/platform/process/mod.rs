@@ -19,8 +19,8 @@ pub(crate) use list::named;
 #[cfg(windows)]
 pub(crate) use list::named_paths;
 pub use list::{descends_from, parent_name};
-use paths::{exe_folder, host_path};
-pub use paths::{same_folder, same_path};
+use paths::exe_folder;
+pub use paths::{host_path, same_folder, same_path};
 #[cfg(any(target_os = "linux", windows))]
 pub(crate) use times::started;
 
@@ -219,12 +219,32 @@ pub fn stop_game_in(dir: &Path) -> std::io::Result<Vec<u32>> {
 mod tests;
 
 /// The pid of a process running `exe` that `pid` is, or that `pid` started directly or further down: a game a
-/// wrapper such as `steam-run` started runs as a grandchild.
+/// wrapper such as `steam-run` started runs as a grandchild, and a Windows exe Proton started runs in a Wine
+/// process that names the exe as its first argument.
 pub fn descendant_running(pid: u32, exe: &Path) -> Option<u32> {
-    if !cfg!(target_os = "linux") {
-        return None;
+    #[cfg(target_os = "linux")]
+    {
+        let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let wine = name.to_ascii_lowercase().ends_with(".exe");
+        let runs = |p: u32| {
+            std::fs::read_link(format!("/proc/{p}/exe")).is_ok_and(|e| same_path(&e, exe))
+                || (wine
+                    && list::runs_exe(
+                        &std::fs::read(format!("/proc/{p}/cmdline")).unwrap_or_default(),
+                        name,
+                    ))
+        };
+        descendant_where(pid, runs)
     }
-    let runs = |p: u32| std::fs::read_link(format!("/proc/{p}/exe")).is_ok_and(|e| same_path(&e, exe));
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (pid, exe);
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn descendant_where(pid: u32, runs: impl Fn(u32) -> bool) -> Option<u32> {
     if runs(pid) {
         return Some(pid);
     }

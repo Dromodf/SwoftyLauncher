@@ -1,19 +1,30 @@
 //! Starting Overcooked 2 with the Swofty Core: the Linux build through Doorstop's `LD_PRELOAD`, the Windows build
-//! through Doorstop's `winhttp.dll` and `doorstop_config.ini` placed next to the exe for the session.
+//! through Doorstop's `winhttp.dll` placed next to the exe for the session, on Windows or under Proton on Linux.
+//!
+//! The Windows launches give Doorstop its settings on the command line (`--doorstop-enabled`,
+//! `--doorstop-target-assembly`) and never write a `doorstop_config.ini`: Doorstop is off by default, so a
+//! `winhttp.dll` an unfinished session left behind does nothing when Steam starts the game, and Swofty Core only
+//! ever loads in a launch the launcher made.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::core_dir::CoreDir;
+use super::proton::Proton;
 use crate::{Error, Result, io_err};
 
 pub const LINUX_EXE: &str = "Overcooked2.x86_64";
 pub const WINDOWS_EXE: &str = "Overcooked2.exe";
 pub const DOORSTOP_DLL: &str = "winhttp.dll";
+/// The settings file Doorstop reads next to the exe. The launcher never writes it; a copy someone else put there
+/// is left alone.
 pub const DOORSTOP_INI: &str = "doorstop_config.ini";
 pub const STEAM_APP_ID: &str = "728880";
 /// The loader the Linux build's ELF names; a system without it (NixOS) runs the game through `steam-run`.
 pub const ELF_LOADER: &str = "/lib64/ld-linux-x86-64.so.2";
+/// Wine loads the game folder's `winhttp.dll` (Doorstop) before its own.
+pub const DOORSTOP_OVERRIDE: &str = "winhttp";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
@@ -24,6 +35,75 @@ pub enum Os {
 impl Os {
     pub fn here() -> Self {
         if cfg!(windows) { Self::Windows } else { Self::Linux }
+    }
+}
+
+/// Which build of the game Play starts, and how.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Build {
+    /// The Linux build, with Doorstop preloaded.
+    Linux,
+    /// The Windows build on Windows, with Doorstop's `winhttp.dll` beside it.
+    Windows,
+    /// The Windows build on Linux under Proton, with Doorstop's `winhttp.dll` beside it.
+    Proton,
+}
+
+impl Build {
+    pub fn exe(self) -> &'static str {
+        match self {
+            Self::Linux => LINUX_EXE,
+            Self::Windows | Self::Proton => WINDOWS_EXE,
+        }
+    }
+
+    /// How the game names the launcher's files.
+    pub fn paths(self) -> Paths {
+        match self {
+            Self::Proton => Paths::Wine,
+            Self::Linux | Self::Windows => Paths::Host,
+        }
+    }
+}
+
+/// How the game names a file of this computer: as the launcher does, or, for a Windows build under Wine, through
+/// the `Z:` drive Wine maps to the root.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Paths {
+    #[default]
+    Host,
+    Wine,
+}
+
+impl Paths {
+    /// `path` as the game opens it.
+    pub fn show(self, path: &Path) -> PathBuf {
+        match self {
+            Self::Host => path.to_path_buf(),
+            Self::Wine => {
+                let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+                PathBuf::from(format!("Z:{}", abs.display().to_string().replace('/', "\\")))
+            }
+        }
+    }
+
+    /// A path the game gave back, as the launcher opens it. A Wine path names this computer's root through `Z:`.
+    pub fn read(text: &str) -> PathBuf {
+        if cfg!(windows) {
+            return PathBuf::from(text);
+        }
+        crate::platform::process::host_path(text, None).unwrap_or_else(|| PathBuf::from(text))
+    }
+
+    /// The style of a path the game was given: a drive path on a system without drives was shown through Wine.
+    pub fn of(text: &str) -> Self {
+        let drive = text.as_bytes().get(1) == Some(&b':')
+            && text.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
+        if !cfg!(windows) && drive {
+            Self::Wine
+        } else {
+            Self::Host
+        }
     }
 }
 
@@ -40,11 +120,20 @@ impl Place {
             Self::Copy { to, .. } | Self::Write { to, .. } => to,
         }
     }
+
+    /// What the file holds once placed.
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        match self {
+            Self::Copy { from, .. } => std::fs::read(from).map_err(io_err(from)),
+            Self::Write { text, .. } => Ok(text.as_bytes().to_vec()),
+        }
+    }
 }
 
 /// How Play starts the game: the program, its arguments and environment, and the files it places first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
+    pub build: Build,
     pub program: PathBuf,
     pub args: Vec<String>,
     pub cwd: PathBuf,
@@ -62,19 +151,37 @@ pub struct Host {
     pub ld_preload: Option<String>,
     /// The `steam-run` to wrap the Linux build in, when the system has no [`ELF_LOADER`].
     pub wrapper: Option<PathBuf>,
+    /// The `steam-run` to run Proton in, when the system has one (NixOS), as F1 25's direct launch does.
+    pub steam_run: Option<PathBuf>,
+    /// `WINEDLLOVERRIDES` as the launcher has it.
+    pub dll_overrides: Option<String>,
+    /// The Proton that runs the Windows build on Linux, when [`Host::for_copy`] found one.
+    pub proton: Option<Proton>,
 }
 
 impl Host {
     pub fn here() -> Self {
         let os = Os::here();
-        let wrapper = (os == Os::Linux && !Path::new(ELF_LOADER).exists())
-            .then(|| which("steam-run"))
-            .flatten();
+        let steam_run = (os == Os::Linux).then(|| which("steam-run")).flatten();
+        let wrapper = steam_run.clone().filter(|_| !Path::new(ELF_LOADER).exists());
         Self {
             os,
             ld_preload: std::env::var("LD_PRELOAD").ok().filter(|v| !v.is_empty()),
             wrapper,
+            steam_run,
+            dll_overrides: std::env::var("WINEDLLOVERRIDES").ok().filter(|v| !v.is_empty()),
+            proton: None,
         }
+    }
+
+    /// [`Host::here`] for the copy in `game_dir`, with the Proton it runs under when it is the Windows build on
+    /// Linux; the data folder `root` holds the Wine prefix of a copy outside a Steam library.
+    pub fn for_copy(game_dir: &Path, root: &Path) -> Result<Self> {
+        let mut host = Self::here();
+        if needs_proton(game_dir, host.os) {
+            host.proton = Some(super::proton::find(game_dir, root)?);
+        }
+        Ok(host)
     }
 }
 
@@ -84,23 +191,29 @@ fn which(name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Which build of the game is in `game_dir`, for `os`.
-pub fn build_in(game_dir: &Path, os: Os) -> Result<PathBuf> {
-    let linux = game_dir.join(LINUX_EXE);
-    let windows = game_dir.join(WINDOWS_EXE);
-    match os {
-        Os::Linux if linux.is_file() => Ok(linux),
-        Os::Windows if windows.is_file() => Ok(windows),
-        Os::Linux if windows.is_file() => Err(Error::Other(
-            "this is the Windows build of Overcooked 2; the Swofty Core plays the Linux build on Linux, the \
-             Windows build under Proton is not supported yet. Install the Linux build in Steam (Properties > \
+/// Whether the copy in `game_dir` is only the Windows build, which Linux runs under Proton.
+pub fn needs_proton(game_dir: &Path, os: Os) -> bool {
+    os == Os::Linux && !game_dir.join(LINUX_EXE).is_file() && game_dir.join(WINDOWS_EXE).is_file()
+}
+
+/// Which build of the game is in `game_dir`, and how `host` runs it.
+pub fn build_in(game_dir: &Path, host: &Host) -> Result<Build> {
+    let linux = game_dir.join(LINUX_EXE).is_file();
+    let windows = game_dir.join(WINDOWS_EXE).is_file();
+    match host.os {
+        Os::Linux if linux => Ok(Build::Linux),
+        Os::Windows if windows => Ok(Build::Windows),
+        Os::Linux if windows && host.proton.is_some() => Ok(Build::Proton),
+        Os::Linux if windows => Err(Error::Other(
+            "this is the Windows build of Overcooked 2, which runs under Proton on Linux, and no Proton was found; \
+             install one in Steam (search the Library for Proton), or install the Linux build (Properties > \
              Compatibility, untick forcing a compatibility tool)"
                 .into(),
         )),
         _ => Err(Error::Other(format!(
             "{} has no {}",
             game_dir.display(),
-            match os {
+            match host.os {
                 Os::Linux => LINUX_EXE,
                 Os::Windows => WINDOWS_EXE,
             }
@@ -108,24 +221,43 @@ pub fn build_in(game_dir: &Path, os: Os) -> Result<PathBuf> {
     }
 }
 
+/// The arguments that turn Doorstop on for one launch of the Windows build, loading `target`.
+pub fn doorstop_args(target: &Path) -> Vec<String> {
+    vec![
+        "--doorstop-enabled".to_owned(),
+        "true".to_owned(),
+        "--doorstop-target-assembly".to_owned(),
+        target.display().to_string(),
+    ]
+}
+
 /// The launch of the copy in `game_dir` with `core`, playing the session at `session`.
 pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Result<Plan> {
-    let exe = build_in(game_dir, host.os)?;
+    let build = build_in(game_dir, host)?;
+    let paths = build.paths();
+    let exe = game_dir.join(build.exe());
     let session_dir = session.parent().unwrap_or(game_dir);
-    let args = vec![
+    let mut game_args = vec![
         "-logFile".to_owned(),
-        session_dir
-            .join(super::session::GAME_LOG_FILE)
+        paths
+            .show(&session_dir.join(super::session::GAME_LOG_FILE))
             .display()
             .to_string(),
     ];
     let mut env = vec![
         ("SteamAppId".to_owned(), STEAM_APP_ID.to_owned()),
         ("SteamGameId".to_owned(), STEAM_APP_ID.to_owned()),
-        (super::session::ENV.to_owned(), session.display().to_string()),
+        (
+            super::session::ENV.to_owned(),
+            paths.show(session).display().to_string(),
+        ),
     ];
-    match host.os {
-        Os::Linux => {
+    let doorstop = vec![Place::Copy {
+        from: core.doorstop_windows(),
+        to: game_dir.join(DOORSTOP_DLL),
+    }];
+    let (program, args, place) = match build {
+        Build::Linux => {
             let preload = match &host.ld_preload {
                 Some(existing) => format!("{}:{existing}", core.doorstop_linux().display()),
                 None => core.doorstop_linux().display().to_string(),
@@ -135,54 +267,63 @@ pub fn plan(game_dir: &Path, core: &CoreDir, session: &Path, host: &Host) -> Res
                 "DOORSTOP_TARGET_ASSEMBLY".into(),
                 core.target_assembly().display().to_string(),
             ));
-            let (program, args) = match &host.wrapper {
+            match &host.wrapper {
                 Some(wrapper) => {
                     let mut wrapped = vec![
                         "env".to_owned(),
                         format!("LD_PRELOAD={preload}"),
                         exe.display().to_string(),
                     ];
-                    wrapped.extend(args);
-                    (wrapper.clone(), wrapped)
+                    wrapped.extend(game_args);
+                    (wrapper.clone(), wrapped, Vec::new())
                 }
                 None => {
                     env.push(("LD_PRELOAD".into(), preload));
-                    (exe.clone(), args)
+                    (exe.clone(), game_args, Vec::new())
                 }
+            }
+        }
+        Build::Windows => {
+            game_args.extend(doorstop_args(&core.target_assembly()));
+            (exe.clone(), game_args, doorstop)
+        }
+        Build::Proton => {
+            let proton = host
+                .proton
+                .as_ref()
+                .ok_or_else(|| Error::Other("no Proton to run the Windows build with".into()))?;
+            game_args.extend(doorstop_args(&paths.show(&core.target_assembly())));
+            let overrides =
+                crate::session::with_dll_override(host.dll_overrides.as_deref(), DOORSTOP_OVERRIDE)
+                    .or_else(|| host.dll_overrides.clone());
+            if let Some(overrides) = overrides {
+                env.push(("WINEDLLOVERRIDES".into(), overrides));
+            }
+            env.extend(proton.env(game_dir));
+            let script = proton.script();
+            let mut args = Vec::new();
+            let program = match &host.steam_run {
+                Some(steam_run) => {
+                    args.push(script.display().to_string());
+                    steam_run.clone()
+                }
+                None => script,
             };
-            Ok(Plan {
-                program,
-                args,
-                cwd: game_dir.to_path_buf(),
-                env,
-                place: Vec::new(),
-                exe,
-            })
+            args.push("waitforexitandrun".to_owned());
+            args.push(exe.display().to_string());
+            args.extend(game_args);
+            (program, args, doorstop)
         }
-        Os::Windows => {
-            let ini = format!(
-                "[General]\r\nenabled = true\r\ntarget_assembly = {}\r\n",
-                core.target_assembly().display()
-            );
-            Ok(Plan {
-                program: exe.clone(),
-                args,
-                cwd: game_dir.to_path_buf(),
-                env,
-                place: vec![
-                    Place::Copy {
-                        from: core.doorstop_windows(),
-                        to: game_dir.join(DOORSTOP_DLL),
-                    },
-                    Place::Write {
-                        to: game_dir.join(DOORSTOP_INI),
-                        text: ini,
-                    },
-                ],
-                exe,
-            })
-        }
-    }
+    };
+    Ok(Plan {
+        build,
+        program,
+        args,
+        cwd: game_dir.to_path_buf(),
+        env,
+        place,
+        exe,
+    })
 }
 
 impl Plan {
@@ -215,14 +356,22 @@ impl Plan {
         Ok(placed)
     }
 
-    /// Spawns the game with its output in `output`.
+    /// Spawns the game with its output in `output`. Proton packs the game's environment into one Windows block,
+    /// so under Proton the launcher's build-shell variables are left out, as F1 25's direct launch does.
     pub fn spawn(&self, output: &Path) -> Result<std::process::Child> {
         let out = std::fs::File::create(output).map_err(io_err(output))?;
         let err = out.try_clone().map_err(io_err(output))?;
-        Command::new(&self.program)
-            .args(&self.args)
-            .current_dir(&self.cwd)
-            .envs(self.env.iter().map(|(k, v)| (k, v)))
+        let mut command = Command::new(&self.program);
+        command.args(&self.args).current_dir(&self.cwd);
+        if self.build == Build::Proton {
+            let overrides: BTreeMap<String, String> = self.env.iter().cloned().collect();
+            command
+                .env_clear()
+                .envs(crate::session::game_env(std::env::vars(), &overrides));
+        } else {
+            command.envs(self.env.iter().map(|(k, v)| (k, v)));
+        }
+        command
             .stdin(Stdio::null())
             .stdout(out)
             .stderr(err)

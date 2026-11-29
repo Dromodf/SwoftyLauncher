@@ -503,20 +503,27 @@ pub fn is_compat_layer(name: &str) -> bool {
 /// registry a wineserver wrote back over the launcher's. None when the value
 /// already names version.dll, which is left as the player set it.
 pub fn with_version_override(value: Option<&str>) -> Option<String> {
-    const OVERRIDE: &str = "version=n,b";
-    let names_version = |v: &str| {
+    with_dll_override(value, "version")
+}
+
+/// `WINEDLLOVERRIDES` with Wine loading the native `dll` (a name such as
+/// `winhttp`) from the game folder before its own. None when the value
+/// already names that dll, which is left as the player set it.
+pub fn with_dll_override(value: Option<&str>, dll: &str) -> Option<String> {
+    let names_dll = |v: &str| {
         v.split(';').any(|entry| {
             let names = entry.split_once('=').map_or(entry, |(names, _)| names);
             names.split(',').any(|n| {
                 let n = n.trim().trim_start_matches('*').to_ascii_lowercase();
-                n == "version" || n == "version.dll"
+                n == dll || n.strip_suffix(".dll") == Some(dll)
             })
         })
     };
+    let entry = format!("{dll}=n,b");
     match value.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(v) if names_version(v) => None,
-        Some(v) => Some(format!("{};{OVERRIDE}", v.trim_end_matches(';'))),
-        None => Some(OVERRIDE.to_owned()),
+        Some(v) if names_dll(v) => None,
+        Some(v) => Some(format!("{};{entry}", v.trim_end_matches(';'))),
+        None => Some(entry),
     }
 }
 

@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use super::launch::Paths;
 use crate::{Result, io_err};
 
 pub const INBOX_DIR: &str = "inbox";
@@ -122,10 +123,26 @@ fn next_name() -> String {
     format!("{at:013}-{n:03}")
 }
 
-/// Sends `cmd` to the core playing the session in `session`, through a temporary file renamed into place.
+impl Command {
+    /// The command with its folders as the game names them.
+    pub fn shown(&self, paths: Paths) -> Self {
+        match self {
+            Self::PlayLevel { dir } => Self::PlayLevel { dir: paths.show(dir) },
+            Self::OpenEditor { dir } => Self::OpenEditor {
+                dir: dir.as_deref().map(|d| paths.show(d)),
+            },
+            Self::LoadAddons { dirs } => Self::LoadAddons {
+                dirs: dirs.iter().map(|d| paths.show(d)).collect(),
+            },
+        }
+    }
+}
+
+/// Sends `cmd` to the core playing the session in `session`, through a temporary file renamed into place, with its
+/// folders named the way that session's game names them.
 pub fn send(session: &Path, cmd: &Command) -> Result<PathBuf> {
     let path = inbox_dir(session).join(format!("{}.json", next_name()));
-    crate::write_json(&path, cmd)?;
+    crate::write_json(&path, &cmd.shown(super::session::paths_of(session)))?;
     Ok(path)
 }
 

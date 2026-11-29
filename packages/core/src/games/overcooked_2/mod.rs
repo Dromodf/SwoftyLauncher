@@ -4,10 +4,13 @@
 
 pub mod addons;
 pub mod core_dir;
+pub mod folders;
 pub mod inbox;
 pub mod launch;
 pub mod levels;
 pub mod manifest;
+pub mod placed;
+pub mod proton;
 pub mod session;
 
 #[cfg(test)]
@@ -52,7 +55,7 @@ impl Launch for Direct {
         start(
             root,
             game_dir,
-            &launch::Host::here(),
+            &launch::Host::for_copy(game_dir, root)?,
             &crate::updates::release::current_version().to_string(),
             None,
         )
@@ -63,7 +66,7 @@ impl Launch for Direct {
         start(
             root,
             game_dir,
-            &launch::Host::here(),
+            &launch::Host::for_copy(game_dir, root)?,
             &crate::updates::release::current_version().to_string(),
             Some(level),
         )
@@ -72,10 +75,15 @@ impl Launch for Direct {
     fn running_session(&self, root: &Path) -> Option<PathBuf> {
         running_session(&addons::Store::new(root))
     }
+
+    fn tidy(&self, root: &Path) -> Vec<String> {
+        placed::sweep_here(&addons::Store::new(root)).lines()
+    }
 }
 
 /// Writes the session, places what the launch needs and spawns the game; `play_level` is a level folder the core
-/// plays once the main menu shows.
+/// plays once the main menu shows. What an unfinished session left in the game folder comes out first, and a
+/// game this data folder started that is still running is not started again.
 pub fn start(
     root: &Path,
     game_dir: &Path,
@@ -83,39 +91,115 @@ pub fn start(
     launcher: &str,
     play_level: Option<&Path>,
 ) -> Result<Started> {
-    let core = core_dir::require()?;
-    launch::build_in(game_dir, host.os)?;
+    start_with(&core_dir::require()?, root, game_dir, host, launcher, play_level)
+}
+
+/// [`start`] with the core in `core`.
+pub fn start_with(
+    core: &core_dir::CoreDir,
+    root: &Path,
+    game_dir: &Path,
+    host: &launch::Host,
+    launcher: &str,
+    play_level: Option<&Path>,
+) -> Result<Started> {
+    let build = launch::build_in(game_dir, host)?;
     let store = addons::Store::new(root);
-    let written = session::write(&store, game_dir, launcher, catalog::now_secs(), play_level)?;
-    let plan = launch::plan(game_dir, &core, &written.path, host)?;
-    let placed = plan.place()?;
-    let started = Started {
-        child: match plan.spawn(&written.dir.join(session::OUTPUT_FILE)) {
-            Ok(child) => child,
-            Err(e) => {
-                for p in &placed {
-                    std::fs::remove_file(p).ok();
-                }
-                return Err(e);
-            }
-        },
-        session: written.dir,
+    let swept = placed::sweep_here(&store);
+    for line in swept.lines() {
+        eprintln!("swofty-core: overcooked 2: {line}");
+    }
+    if let Some(running) = running_session(&store) {
+        return Err(Error::Other(format!(
+            "{} is already running from this launcher (session {}); close it first",
+            DEF.info.name,
+            running.display()
+        )));
+    }
+    if let Some(proton) = &host.proton {
+        proton::ensure(proton)?;
+    }
+    let written = session::write(
+        &store,
+        game_dir,
+        launcher,
+        catalog::now_secs(),
+        play_level,
+        build.paths(),
+    )?;
+    let plan = launch::plan(game_dir, core, &written.path, host)?;
+    let mut record = placed::Record::of(&plan)?;
+    let recorded = !record.files.is_empty();
+    if recorded {
+        record.write(&written.dir)?;
+    }
+    let placed = match plan.place() {
+        Ok(placed) => placed,
+        Err(e) => {
+            std::fs::remove_file(placed::record_path(&written.dir)).ok();
+            return Err(e);
+        }
+    };
+    let child = match plan.spawn(&written.dir.join(session::OUTPUT_FILE)) {
+        Ok(child) => child,
+        Err(e) => {
+            placed::take_out(&written.dir);
+            return Err(e);
+        }
+    };
+    if recorded {
+        record.pid = Some(child.id());
+        if let Err(e) = record.write(&written.dir) {
+            eprintln!("swofty-core: overcooked 2: {e}");
+        }
+    }
+    Ok(Started {
+        child,
+        session: written.dir.clone(),
         exe: plan.exe,
         placed,
+        record: recorded.then(|| placed::record_path(&written.dir)),
+    })
+}
+
+/// The pids of every Overcooked 2 running on this computer, either build, from any launcher or none.
+pub fn running_pids() -> Vec<u32> {
+    let mut pids = crate::platform::process::running_named(launch::LINUX_EXE);
+    pids.extend(crate::platform::process::running_named(launch::WINDOWS_EXE));
+    pids
+}
+
+/// The session folders of the Overcooked 2 games running now that a launcher or the CLI started from the data
+/// folder of `store`: read from the session each game process was given where the system shows it (Linux, the
+/// Windows build under Proton too), else from the process each session recorded (Windows).
+pub fn running_sessions(store: &addons::Store) -> Vec<PathBuf> {
+    let Ok(sessions) = std::path::absolute(store.sessions_dir()) else {
+        return Vec::new();
     };
-    Ok(started)
+    let mut found: Vec<PathBuf> = running_pids()
+        .into_iter()
+        .filter_map(|pid| crate::platform::process::env_of(pid, session::ENV))
+        .map(|file| launch::Paths::read(&file))
+        .filter_map(|file| file.parent().map(Path::to_path_buf))
+        .filter(|dir| dir.starts_with(&sessions) && dir.join(session::SESSION_FILE).is_file())
+        .collect();
+    if cfg!(windows) {
+        found.extend(
+            placed::recorded(store)
+                .into_iter()
+                .filter(|dir| placed::Record::read(dir).is_some_and(|r| placed::pid_runs(&r)))
+                .map(|dir| std::path::absolute(&dir).unwrap_or(dir)),
+        );
+    }
+    found.sort();
+    found.dedup();
+    found
 }
 
 /// The session folder of an Overcooked 2 running now that a launcher or the CLI started from the data folder of
-/// `store`, read from the session its process was given.
+/// `store`.
 pub fn running_session(store: &addons::Store) -> Option<PathBuf> {
-    let sessions = std::path::absolute(store.sessions_dir()).ok()?;
-    crate::platform::process::running_named(launch::LINUX_EXE)
-        .into_iter()
-        .filter_map(|pid| crate::platform::process::env_of(pid, session::ENV))
-        .map(PathBuf::from)
-        .filter_map(|file| file.parent().map(Path::to_path_buf))
-        .find(|dir| dir.starts_with(&sessions) && dir.join(session::SESSION_FILE).is_file())
+    running_sessions(store).into_iter().next()
 }
 
 /// The Overcooked 2 addon store as the games seam offers it.

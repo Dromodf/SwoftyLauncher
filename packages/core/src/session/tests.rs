@@ -29,6 +29,18 @@ fn wine_loads_a_native_version_dll_unless_the_player_set_one() {
 }
 
 #[test]
+fn wine_loads_a_native_winhttp_dll_for_doorstop_unless_the_player_set_one() {
+    assert_eq!(with_dll_override(None, "winhttp").as_deref(), Some("winhttp=n,b"));
+    assert_eq!(
+        with_dll_override(Some("version=n,b"), "winhttp").as_deref(),
+        Some("version=n,b;winhttp=n,b")
+    );
+    for set in ["winhttp=b", "WinHttp.dll=n", "dxgi,winhttp=n,b"] {
+        assert_eq!(with_dll_override(Some(set), "winhttp"), None, "{set}");
+    }
+}
+
+#[test]
 fn config_remembers_and_clamps_download_job_limit() {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     assert_eq!(config.download_jobs(), 2);
