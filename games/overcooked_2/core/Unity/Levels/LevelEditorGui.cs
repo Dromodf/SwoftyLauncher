@@ -167,6 +167,15 @@ namespace Swofty.Overcooked2.Core
             }
             foreach (BaseKitchen k in BaseKitchens.All)
             {
+                if (SceneDump.Enabled)
+                {
+                    List<string> orders = new List<string>();
+                    foreach (object e in BaseKitchens.BaseEntries(k))
+                    {
+                        orders.Add(BaseKitchens.OrderName(e));
+                    }
+                    CoreHost.Instance.Log.Info("level editor: kitchen " + k.Scene + " \"" + k.Title + "\" " + k.Theme + " dlc " + k.Dlc + " orders " + string.Join(",", orders.ToArray()));
+                }
                 Card c = new Card();
                 c.Kitchen = k;
                 c.Title = k.Title;
@@ -443,6 +452,7 @@ namespace Swofty.Overcooked2.Core
             tipKey = null;
             mouseGui = Event.current.mousePosition;
             tipClip = Screenful;
+            unfocusCheck = Event.current.type == EventType.MouseDown && !string.IsNullOrEmpty(GUI.GetNameOfFocusedControl());
             bool live = modal == Modal.None;
             GUI.enabled = live;
             float e = Ease(panelT);
@@ -490,6 +500,11 @@ namespace Swofty.Overcooked2.Core
             }
             ToastGui();
             TooltipGui();
+            if (unfocusCheck)
+            {
+                GUIUtility.keyboardControl = 0;
+                unfocusCheck = false;
+            }
             if (Event.current.type == EventType.Repaint)
             {
                 string focused = GUI.GetNameOfFocusedControl();
@@ -704,6 +719,16 @@ namespace Swofty.Overcooked2.Core
             return p;
         }
 
+        private bool unfocusCheck;
+
+        private void NoteField(Rect r)
+        {
+            if (unfocusCheck && r.Contains(Event.current.mousePosition) && tipClip.Contains(mouseGui))
+            {
+                unfocusCheck = false;
+            }
+        }
+
         private void Heading(Rect r, string text)
         {
             FitLabel(r, text, Aligned(skin.Heading, TextAnchor.MiddleLeft));
@@ -720,6 +745,7 @@ namespace Swofty.Overcooked2.Core
             y += 42f;
             Rect field = new Rect(x, y, w, 40f);
             GUI.SetNextControlName("swofty.filter");
+            NoteField(field);
             string f = GUI.TextField(field, filter ?? string.Empty, 40, skin.FieldLine);
             if (f != filter)
             {
@@ -978,6 +1004,7 @@ namespace Swofty.Overcooked2.Core
             y += 28f;
             GUI.SetNextControlName("swofty.name");
             Rect nameRect = new Rect(x, y, w, 40f);
+            NoteField(nameRect);
             string name = GUI.TextField(nameRect, l.Name ?? string.Empty, 60, skin.FieldLine);
             Tip(nameRect, "The name players see in the Levels tab", "L");
             if (focusName)
@@ -993,6 +1020,7 @@ namespace Swofty.Overcooked2.Core
             Heading(new Rect(x, y, w, 26f), "DESCRIPTION");
             y += 28f;
             GUI.SetNextControlName("swofty.description");
+            NoteField(new Rect(x, y, w, 84f));
             string description = GUI.TextArea(new Rect(x, y, w, 84f), l.Description ?? string.Empty, 280, skin.Field);
             if (description != l.Description)
             {
@@ -1223,7 +1251,7 @@ namespace Swofty.Overcooked2.Core
             if (recipe != null)
             {
                 string k = key;
-                GUI.Label(new Rect(x, y, 70f, 40f), "How often", Aligned(skin.Small, TextAnchor.MiddleLeft));
+                FitLabel(new Rect(x, y, 70f, 40f), "How often", Aligned(skin.Small, TextAnchor.MiddleLeft));
                 if (KeyButton(new Rect(x + 74f, y, 40f, 40f), "-", null, "Order it less often", skin.Soft))
                 {
                     model.Change(() => Weight(k, -0.5f));
@@ -1568,18 +1596,13 @@ namespace Swofty.Overcooked2.Core
             {
                 string label = (serious > 0 ? "! " : string.Empty) + problems.Count + (problems.Count == 1 ? " CHECK" : " CHECKS");
                 Rect chip = new Rect(x, r.y + 6f, 140f, 40f);
-                GUI.contentColor = serious > 0 ? new Color(1f, 0.5f, 0.42f) : new Color(1f, 0.82f, 0.45f);
-                if (GUI.Button(chip, GUIContent.none, GUIStyle.none))
+                if (KeyButton(chip, label, null, "Show the checks in the level settings", serious > 0 ? skin.Danger : skin.Chip))
                 {
                     panelsOpen = true;
                     scrollToChecks = true;
                     GUIUtility.ExitGUI();
                 }
-                Tip(chip, "Show the checks in the level settings", null);
-                GUIStyle bold = Aligned(skin.BarStrong, TextAnchor.MiddleLeft);
-                GUI.Label(chip, label, bold);
-                GUI.contentColor = old;
-                x += 150f;
+                x += 152f;
             }
             HintRow(new Rect(x, r.y, r.xMax - x - 12f, r.height), Hints());
         }

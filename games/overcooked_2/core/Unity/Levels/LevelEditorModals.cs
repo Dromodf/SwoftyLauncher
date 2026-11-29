@@ -436,6 +436,7 @@ namespace Swofty.Overcooked2.Core
             y += 62f;
             GUI.Label(new Rect(x, y, 70f, 44f), "NAME", Aligned(skin.Heading, TextAnchor.MiddleLeft));
             Rect nameRect = new Rect(x + 74f, y, Math.Min(360f, w * 0.45f), 44f);
+            NoteField(nameRect);
             GUI.SetNextControlName("swofty.recipe-name");
             draft.Name = GUI.TextField(nameRect, draft.Name ?? string.Empty, 40, skin.FieldLine);
             Tip(nameRect, "What players see on the order", "Tab");

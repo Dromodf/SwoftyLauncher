@@ -343,6 +343,14 @@ namespace Swofty.Overcooked2.Core
             }
             if (SceneDump.Enabled)
             {
+                foreach (KitchenObject o in scan.Objects)
+                {
+                    CoreHost.Instance.Log.Info("level editor: base " + o.Kind.Name + " " + (o.Item ?? "-") + " " + o.X + " " + o.Z + " " + Yaw(o.Go.transform));
+                }
+                foreach (Recipe r in recipes)
+                {
+                    CoreHost.Instance.Log.Info("level editor: recipe " + r.Order + " " + r.Title + " needs " + string.Join(",", r.Needs.ToArray()));
+                }
                 foreach (KeyValuePair<string, KitchenObject> t in scan.Templates)
                 {
                     CoreHost.Instance.Log.Info("level editor: template " + t.Key + " " + t.Value.Go.name + Ghosts.Describe(t.Value.Go));
@@ -2225,6 +2233,8 @@ namespace Swofty.Overcooked2.Core
             RenderTexture previousTarget = cam.targetTexture;
             RenderTexture previousActive = RenderTexture.active;
             Vector3 position = cam.transform.position;
+            Rect previousRect = cam.rect;
+            cam.rect = new Rect(0f, 0f, 1f, 1f);
             Texture2D tex = new Texture2D(width, height, TextureFormat.RGB24, false);
             try
             {
@@ -2239,6 +2249,7 @@ namespace Swofty.Overcooked2.Core
             {
                 cam.transform.position = position;
                 cam.targetTexture = previousTarget;
+                cam.rect = previousRect;
                 RenderTexture.active = previousActive;
                 capturing(false);
                 UnityEngine.Object.Destroy(rt);
