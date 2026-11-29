@@ -230,7 +230,7 @@ namespace Swofty.Overcooked2.Content
 
         /// <summary>
         /// A chef could stand in the cell: inside the kitchen, no station on it and nothing solid in the way (a wall, a
-        /// blocking prop, a closed gate). False outside a kitchen.
+        /// blocking prop, a closed gate). Chefs and items in the cell don't count. False outside a kitchen.
         /// </summary>
         public static bool Walkable(Cell cell)
         {

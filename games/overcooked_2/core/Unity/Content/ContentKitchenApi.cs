@@ -18,6 +18,7 @@ namespace Swofty.Overcooked2.Core
             audio = null;
             sounds = null;
             solidMask = -1;
+            floorMask = -1;
             flow = null;
             timeLimit = -1f;
             scene = null;
@@ -348,14 +349,17 @@ namespace Swofty.Overcooked2.Core
 
         private void Drop(GameObject item, Cell cell)
         {
-            Vector3 to = PosOf(cell, Mathf.Max(item.transform.position.y, 0.4f));
-            Rigidbody rb = item.GetComponent<Rigidbody>();
+            Rigidbody rb = item.GetComponentInParent<Rigidbody>();
+            Transform body = rb != null ? rb.transform : item.transform;
+            Vector3 centre = PosOf(cell, 0f);
+            Vector3 to = body.position + new Vector3(centre.x - item.transform.position.x, 0f, centre.z - item.transform.position.z);
+            to.y = Mathf.Max(to.y, 0.4f);
             if (rb != null)
             {
                 rb.position = to;
                 rb.velocity = Vector3.zero;
             }
-            item.transform.position = to;
+            body.position = to;
         }
 
         private List<GameObject> LooseItemsIn(Cell cell)
@@ -381,6 +385,8 @@ namespace Swofty.Overcooked2.Core
         }
 
         private int solidMask = -1;
+        private int floorMask = -1;
+        private int probeMask = ~0;
 
         public bool Walkable(Cell cell)
         {
@@ -394,13 +400,24 @@ namespace Swofty.Overcooked2.Core
             {
                 solidMask = SolidMask();
             }
+            if (floorMask == -1)
+            {
+                floorMask = LayerMask.GetMask("Ground", "SlopedGround");
+                probeMask = ~LayerMask.GetMask("Players", "Attachments");
+            }
             RaycastHit hit;
-            if (!Physics.Raycast(centre + Vector3.up * 3f, Vector3.down, out hit, 6f, ~0, QueryTriggerInteraction.Ignore) || hit.point.y > 1.2f)
+            if (!Physics.Raycast(centre + Vector3.up * 3f, Vector3.down, out hit, 6f, probeMask, QueryTriggerInteraction.Ignore) || hit.point.y > 1.2f)
             {
                 return false;
             }
+            RaycastHit floor = default(RaycastHit);
+            if (floorMask != 0 && !Physics.Raycast(centre + Vector3.up * 3f, Vector3.down, out floor, 6f, floorMask, QueryTriggerInteraction.Ignore))
+            {
+                return false;
+            }
+            float ground = floorMask != 0 ? floor.point.y : hit.point.y;
             Vector3 half = new Vector3(size.x * 0.3f, 0.45f, size.z * 0.3f);
-            return !Physics.CheckBox(new Vector3(centre.x, hit.point.y + 0.6f, centre.z), half, Quaternion.identity, solidMask, QueryTriggerInteraction.Ignore);
+            return !Physics.CheckBox(new Vector3(centre.x, ground + 0.6f, centre.z), half, Quaternion.identity, solidMask, QueryTriggerInteraction.Ignore);
         }
 
         private static int SolidMask()
