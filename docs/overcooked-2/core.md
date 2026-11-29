@@ -34,6 +34,7 @@ cores/overcooked_2/
 │   └── 0Harmony.dll
 └── doorstop/
     ├── linux_x64/libdoorstop.so
+    ├── windows_x86/winhttp.dll        for the Windows build Steam ships, which is 32-bit
     └── windows_x64/winhttp.dll
 ```
 
@@ -54,7 +55,7 @@ SWOFTY_OC2_SESSION=$DATA/games/overcooked_2/sessions/<stamp>/session.json
 
 Steam must be running. Nothing in the game folder changes.
 
-On the Windows build, the launcher copies `winhttp.dll` into the game folder and starts `Overcooked2.exe` with Doorstop's settings on its command line, plus the same `SteamAppId`, `SteamGameId` and `SWOFTY_OC2_SESSION`:
+On the Windows build, the launcher copies `winhttp.dll` (`windows_x86`, or `windows_x64` for a 64-bit exe) into the game folder and starts `Overcooked2.exe` with Doorstop's settings on its command line, plus the same `SteamAppId`, `SteamGameId` and `SWOFTY_OC2_SESSION`:
 
 ```text
 Overcooked2.exe -logFile <session>\player.log --doorstop-enabled true --doorstop-target-assembly <core>\Swofty.Overcooked2.Core.dll
