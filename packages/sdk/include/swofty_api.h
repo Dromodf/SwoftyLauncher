@@ -1447,8 +1447,9 @@ typedef struct SwoftyLiveSession {
     uint32_t road_order[SWOFTY_LIVE_MAX_CARS];
     uint32_t on_track;
     /* The session time left and the session's length in seconds (SWOFTY_LIVE_SHAVE_TIME_LEFT) and the race's lap
-       count (SWOFTY_LIVE_SHAVE_TOTAL_LAPS), from the game's UDP Session packet (formats 2024 and 2025). They take the
-       first three words of what was reserved[8]. */
+       count (SWOFTY_LIVE_SHAVE_TOTAL_LAPS), from the game's memory where the core has proven it (Steam 26566308), else
+       from the game's UDP Session packet (formats 2024 and 2025). They take the first three words of what was
+       reserved[8]. */
     float time_left_s;
     uint32_t total_laps;
     float duration_s;
