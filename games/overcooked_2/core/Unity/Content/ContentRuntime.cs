@@ -28,6 +28,16 @@ namespace Swofty.Overcooked2.Core
             ContentMovement.Install(harmony);
             Patch(harmony, "ClientKitchenFlowControllerBase", "OnSuccessfulDelivery", "DeliveredPrefix", null);
             Patch(harmony, "ClientFlowControllerBase", "OnGameStateChanged", null, "GameStatePostfix");
+            Type orderData = R.T("OrderController.ServerOrderData");
+            ConstructorInfo ctor = orderData == null ? null : AccessTools.GetDeclaredConstructors(orderData).Find(c => c.GetParameters().Length == 3);
+            if (ctor != null)
+            {
+                harmony.Patch(ctor, prefix: new HarmonyMethod(typeof(ContentRuntime), "OrderLifetimePrefix"));
+            }
+            else
+            {
+                host.Log.Warn("content: the game has no ServerOrderData(id, entry, lifetime); recipe times are the kitchen's");
+            }
             Content.Content.Registered += OnRegistered;
             host.Log.Info("content runtime ready: " + Content.Content.All.Count + " item(s)");
         }
@@ -55,19 +65,16 @@ namespace Swofty.Overcooked2.Core
         {
             string name = scene.name;
             inKitchen = name.StartsWith("s_", StringComparison.Ordinal) || name.StartsWith("dlc", StringComparison.OrdinalIgnoreCase);
+            ContentMovement.LevelWide = null;
             if (inKitchen)
             {
                 ContentRegistry.Seal();
-                string movement = ContentMovement.LevelWide;
-                if (movement != null)
-                {
-                    CoreBehaviour.Post(() => ApplyLevelMovement(movement));
-                }
             }
-            else
-            {
-                ContentMovement.LevelWide = null;
-            }
+        }
+
+        internal static void LevelMovement(string id)
+        {
+            ContentMovement.LevelWide = string.IsNullOrEmpty(id) ? null : id;
         }
 
         internal static void BeforeLayout(KitchenScan scan)
@@ -212,6 +219,23 @@ namespace Swofty.Overcooked2.Core
             }
         }
 
+        private static void OrderLifetimePrefix(object[] __args)
+        {
+            try
+            {
+                UnityEngine.Object node = R.Get(__args[1], "m_order") as UnityEngine.Object;
+                int seconds = node == null ? 0 : ContentKitchen.TimeFor((int)R.Get(node, "m_uID"));
+                if (seconds > 0)
+                {
+                    __args[2] = (float)seconds;
+                }
+            }
+            catch (Exception e)
+            {
+                host.Log.Warn("content: order time: " + e.Message);
+            }
+        }
+
         private static void GameStatePostfix(object[] __args)
         {
             try
@@ -222,6 +246,10 @@ namespace Swofty.Overcooked2.Core
                 if (trigger == AnimationTrigger.None)
                 {
                     return;
+                }
+                if (trigger == AnimationTrigger.LevelStart && ContentMovement.LevelWide != null)
+                {
+                    ApplyLevelMovement(ContentMovement.LevelWide);
                 }
                 foreach (AnimationDefinition def in ContentAnimations.WithTrigger(trigger, null))
                 {

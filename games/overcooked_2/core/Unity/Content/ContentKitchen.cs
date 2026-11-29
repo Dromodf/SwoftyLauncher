@@ -41,6 +41,7 @@ namespace Swofty.Overcooked2.Core
         private static readonly Dictionary<string, ScriptableObject> nodes = new Dictionary<string, ScriptableObject>(StringComparer.Ordinal);
         private static readonly Dictionary<string, ScriptableObject> orders = new Dictionary<string, ScriptableObject>(StringComparer.Ordinal);
         private static readonly Dictionary<int, string> recipeByUid = new Dictionary<int, string>();
+        private static readonly Dictionary<int, int> timeByUid = new Dictionary<int, int>();
         private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         private static readonly Dictionary<string, GameObject> prototypes = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         private static GameObject root;
@@ -56,6 +57,12 @@ namespace Swofty.Overcooked2.Core
         {
             string id;
             return recipeByUid.TryGetValue(uid, out id) ? id : null;
+        }
+
+        internal static int TimeFor(int uid)
+        {
+            int t;
+            return timeByUid.TryGetValue(uid, out t) ? t : 0;
         }
 
         internal static ScriptableObject Node(string ingredient, string prep)
@@ -364,7 +371,10 @@ namespace Swofty.Overcooked2.Core
             R.Set(twin, "m_orderGuiDescription", Array.CreateInstance(R.Need("RecipeWidgetUIController+RecipeTileData"), 0));
             orders[key] = order;
             orders[key + " (any part)"] = twin;
-            recipeByUid[uid] = spec.Id;
+            recipeByUid[uid] = key;
+            recipeByUid[uid + 1] = key;
+            timeByUid[uid] = spec.Time;
+            timeByUid[uid + 1] = spec.Time;
             return order;
         }
 
