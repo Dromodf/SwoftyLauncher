@@ -15,6 +15,8 @@ Open it from the main menu: **MODS**, then **LEVEL EDITOR**. The launcher's **Op
 4. **TEST** (`F5`) plays it. When the round ends, or you quit from the pause menu, you are back in the editor.
 5. **SAVE** (`Ctrl+S`) writes the level to `levels/mine/<id>/`. **EXIT** (`Esc`) goes back to the main menu and asks first when there are unsaved changes.
 
+Kitchens that open with a story cutscene, like the Tutorial, skip it in custom levels: the round starts straight away and ends on the results screen. Their in-game hints still show.
+
 ## Building
 
 The cursor is the cell under the mouse, or the cell you moved to with the arrows. The ghost of the brush shows on it: green where it fits, amber where it replaces what is there, red where it can't go, with the reason next to it.

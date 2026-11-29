@@ -188,6 +188,33 @@ namespace Swofty.Overcooked2.Core
                     {
                     }
                 }
+                PropertyInfo color = type.GetProperty("color", BindingFlags.Public | BindingFlags.Instance);
+                if (color != null && color.PropertyType == typeof(Color) && type.GetProperty("canvasRenderer", BindingFlags.Public | BindingFlags.Instance) != null)
+                {
+                    try
+                    {
+                        sb.Append(" color=").Append(((Color)color.GetValue(c, null)).ToString("0.00"));
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                Behaviour b = c as Behaviour;
+                if (b != null && !b.enabled)
+                {
+                    sb.Append("(off)");
+                }
+                Camera cam = c as Camera;
+                if (cam != null)
+                {
+                    Vector3 p = cam.transform.position;
+                    Vector3 f = cam.transform.forward;
+                    sb.Append("(depth=").Append(cam.depth).Append(" mask=").Append(cam.cullingMask.ToString("X")).Append(" clear=").Append(cam.clearFlags);
+                    sb.Append(" bg=").Append(cam.backgroundColor).Append(" rect=").Append(cam.rect).Append(" fov=").Append(cam.fieldOfView.ToString("0.#"));
+                    sb.Append(" near=").Append(cam.nearClipPlane.ToString("0.##")).Append(" far=").Append(cam.farClipPlane.ToString("0.#"));
+                    sb.Append(" pos=").Append(p.ToString("0.0")).Append(" fwd=").Append(f.ToString("0.00")).Append(" tag=").Append(cam.tag);
+                    sb.Append(" target=").Append(cam.targetTexture == null ? "screen" : cam.targetTexture.name).Append(cam == Camera.main ? " MAIN" : string.Empty).Append(')');
+                }
                 sb.Append(' ');
             }
             sb.Append("]\n");
