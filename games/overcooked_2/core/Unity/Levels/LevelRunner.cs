@@ -649,6 +649,7 @@ namespace Swofty.Overcooked2.Core
             if (editing != null && SceneManager.GetActiveScene().name == editing.Base.Scene)
             {
                 host.Log.Info("level editor: the round is held");
+                LevelEditor.RoundHeld();
                 return false;
             }
             return true;

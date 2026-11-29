@@ -132,6 +132,22 @@ namespace Swofty.Overcooked2.Core
         private bool typing;
         private bool capturing;
         private int quietUntil;
+        private float shownAt;
+        private bool pointerReset;
+
+        internal static void RoundHeld()
+        {
+            if (instance != null && instance.view == View.Kitchen && instance.shownAt > Time.realtimeSinceStartup)
+            {
+                instance.shownAt = Time.realtimeSinceStartup + 1.5f;
+                instance.toastAt = instance.shownAt;
+            }
+        }
+
+        private bool Shown
+        {
+            get { return Time.realtimeSinceStartup >= shownAt; }
+        }
 
         internal static bool BlocksInput
         {
@@ -275,6 +291,7 @@ namespace Swofty.Overcooked2.Core
             painting = erasing = dragArmed = dragging = panning = false;
             lastMouse = Input.mousePosition;
             mouseLive = false;
+            pointerReset = false;
             Bounds();
             cx = (minX + maxX) / 2;
             cz = (minZ + maxZ) / 2;
@@ -294,6 +311,7 @@ namespace Swofty.Overcooked2.Core
             Camera.onPostRender += PostRender;
             view = View.Kitchen;
             quietUntil = Time.frameCount + 2;
+            shownAt = Time.realtimeSinceStartup + 20f;
             Rebuild();
             Toast("Editing " + l.Name + ". F1 shows every key.", false);
             SceneDump.Bundles(l.Base.Scene);
@@ -767,9 +785,19 @@ namespace Swofty.Overcooked2.Core
                         typing = false;
                     }
                 }
-                else if (Time.frameCount > quietUntil)
+                else if (Shown && Time.frameCount > quietUntil)
                 {
+                    if (!pointerReset)
+                    {
+                        lastMouse = Input.mousePosition;
+                        mouseLive = false;
+                        pointerReset = true;
+                    }
                     Keys();
+                    if (view != View.Kitchen || scan == null)
+                    {
+                        return;
+                    }
                     Mouse();
                 }
                 UpdatePreview();
@@ -984,14 +1012,12 @@ namespace Swofty.Overcooked2.Core
 
         private static void Step(KeyCode key, int sx, int sz, ref int dx, ref int dz, ref bool down)
         {
-            if (Input.GetKey(key))
+            bool pressed = Input.GetKeyDown(key);
+            if (pressed || Input.GetKey(key))
             {
                 dx += sx;
                 dz += sz;
-                if (Input.GetKeyDown(key))
-                {
-                    down = true;
-                }
+                down |= pressed;
             }
         }
 
@@ -1876,7 +1902,7 @@ namespace Swofty.Overcooked2.Core
             }
             try
             {
-                if (!capturing)
+                if (!capturing && Shown)
                 {
                     DrawWorld();
                 }

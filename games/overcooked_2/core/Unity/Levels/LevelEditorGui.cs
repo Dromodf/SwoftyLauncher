@@ -197,7 +197,7 @@ namespace Swofty.Overcooked2.Core
 
         private void OnGUI()
         {
-            if (view == View.Hidden || capturing)
+            if (view == View.Hidden || capturing || (view == View.Kitchen && !Shown))
             {
                 return;
             }

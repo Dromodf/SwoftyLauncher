@@ -20,6 +20,7 @@ namespace Swofty.Overcooked2.Core
         internal static readonly Color Cream = new Color32(255, 248, 230, 255);
 
         internal Font Font;
+        internal Font Header;
         internal GUIStyle Panel;
         internal GUIStyle Bar;
         internal GUIStyle Title;
@@ -56,15 +57,20 @@ namespace Swofty.Overcooked2.Core
         internal static EditorSkin Build()
         {
             EditorSkin s = new EditorSkin();
-            s.Font = GameFont();
+            s.Font = Named("Body_Font") ?? GameFont();
+            s.Header = Named("Header_Font") ?? s.Font;
+            if (s.Font != null)
+            {
+                CoreHost.Instance.Log.Info("level editor: fonts " + s.Font.name + ", " + (s.Header == null ? "none" : s.Header.name));
+            }
             s.White = Solid(Color.white);
             s.Shade = Solid(new Color(0.08f, 0.06f, 0.05f, 0.62f));
             s.Panel = Box(Rounded(Paper, PaperEdge, 14, 3), 14, 18);
             s.Modal = Box(Rounded(Paper, PaperEdge, 18, 4), 18, 28);
             s.Bar = Box(Rounded(Board, new Color32(18, 20, 19, 255), 12, 2), 12, 10);
-            s.Title = Text(30, Ink, FontStyle.Bold, s.Font);
-            s.Big = Text(40, Ink, FontStyle.Bold, s.Font);
-            s.Heading = Text(19, OrangeDark, FontStyle.Bold, s.Font);
+            s.Title = Text(30, Ink, FontStyle.Bold, s.Header);
+            s.Big = Text(40, Ink, FontStyle.Bold, s.Header);
+            s.Heading = Text(19, OrangeDark, FontStyle.Bold, s.Header);
             s.Heading.margin = new RectOffset(0, 0, 10, 4);
             s.Label = Text(18, Ink, FontStyle.Normal, s.Font);
             s.Label.wordWrap = true;
@@ -127,6 +133,18 @@ namespace Swofty.Overcooked2.Core
             return s;
         }
 
+        private static Font Named(string name)
+        {
+            foreach (Font f in Resources.FindObjectsOfTypeAll<Font>())
+            {
+                if (f != null && f.name == name)
+                {
+                    return f;
+                }
+            }
+            return null;
+        }
+
         private static Font GameFont()
         {
             try
@@ -158,10 +176,6 @@ namespace Swofty.Overcooked2.Core
                         best = kv.Key;
                         most = kv.Value;
                     }
-                }
-                if (best != null)
-                {
-                    CoreHost.Instance.Log.Info("level editor: font " + best.name);
                 }
                 return best;
             }
