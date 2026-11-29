@@ -11,7 +11,7 @@ Content.Animation("taco-cheer")
     .Hop(0f, 0.5f, 0.6f)
     .Spin(0.5f, 0.5f)
     .Hop(1.0f, 0.4f, 0.35f)
-    .OnServe("taco", "veggie-taco");
+    .OnServe("taco", "veggie-taco", "fish-taco");
 
 Content.Animation("salsa-dance")
     .Name("Salsa Dance")

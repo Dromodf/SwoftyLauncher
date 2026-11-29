@@ -14,9 +14,10 @@ Taco Stand (`swofty.taco-stand`) is the sample level content addon, in `games/ov
 | Comal | station | a griddle on a counter that toasts tortillas in six seconds |
 | Taco | recipe | toasted tortilla, fried meat, chopped lettuce |
 | Veggie Taco | recipe | toasted tortilla, chopped avocado, chopped tomato |
+| Fish Taco | recipe | toasted tortilla, chopped fish, chopped avocado: for sushi kitchens |
 | Hot Sauce | pickup | 60% faster and dashes twice as often for five seconds |
 | Salsa Spill | surface | slippery floor |
-| Taco Cheer | animation | hop, spin and hop when a taco is served |
+| Taco Cheer | animation | hop, spin and hop when any of the three tacos is served |
 | Salsa Dance | animation | emote on key 1 |
 
 ## The folder
@@ -92,9 +93,18 @@ Content.Recipe("veggie-taco")
     .Part("Tomato", "chopped")
     .Score(36)
     .Time(70);
+
+Content.Recipe("fish-taco")
+    .Name("Fish Taco")
+    .Icon("icons/fish-taco.png")
+    .Part("tortilla", "toasted")
+    .Part("SushiFish", "chopped")
+    .Part("avocado", "chopped")
+    .Score(38)
+    .Time(70);
 ```
 
-`Meat`, `Lettuce` and `Tomato` are the game's. A Taco needs a kitchen with meat and lettuce crates, a pan and a board; the editor's recipe builder says when one is missing.
+`Meat`, `Lettuce`, `Tomato` and `SushiFish` are the game's. A Taco needs a kitchen with meat and lettuce crates, a pan and a board; a Fish Taco only boards, so it works in the sushi kitchens. The editor's recipe builder says when something is missing.
 
 ## Movement
 
@@ -126,7 +136,7 @@ Content.Animation("taco-cheer")
     .Hop(0f, 0.5f, 0.6f)
     .Spin(0.5f, 0.5f)
     .Hop(1.0f, 0.4f, 0.35f)
-    .OnServe("taco", "veggie-taco");
+    .OnServe("taco", "veggie-taco", "fish-taco");
 
 Content.Animation("salsa-dance")
     .Name("Salsa Dance")
@@ -150,4 +160,4 @@ The build writes `examples/taco-stand/dist/swofty.taco-stand/` and `swofty.taco-
 
 ## In a level
 
-In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add Taco and Veggie Taco in the level's recipes. The level lists `swofty.taco-stand 1.0.0`, and players without it are asked to install it before they play.
+In the level editor, add **Taco Stand** to the level's addons. Its content shows in the palette under **Taco Stand**: place tortilla and avocado crates, a comal, hot-sauce bottles and salsa spills, then add the tacos the kitchen can make to the level's recipes. The level lists `swofty.taco-stand 1.0.0`, and players without it are asked to install it before they play.

@@ -59,14 +59,15 @@ namespace Swofty.Overcooked2.Tests
             Assert.Equal(new[]
             {
                 "Ingredient swofty.taco-stand/tortilla", "Ingredient swofty.taco-stand/avocado", "Station swofty.taco-stand/comal",
-                "Recipe swofty.taco-stand/taco", "Recipe swofty.taco-stand/veggie-taco", "Pickup swofty.taco-stand/hot-sauce",
+                "Recipe swofty.taco-stand/taco", "Recipe swofty.taco-stand/veggie-taco", "Recipe swofty.taco-stand/fish-taco",
+                "Pickup swofty.taco-stand/hot-sauce",
                 "Surface swofty.taco-stand/salsa-spill", "Animation swofty.taco-stand/taco-cheer", "Animation swofty.taco-stand/salsa-dance",
             }, Content.All.Select(i => i.ToString()));
             RecipeSpec taco = (RecipeSpec)Content.Find("swofty.taco-stand/taco").Definition;
             Assert.Equal("Taco: swofty.taco-stand/toasted swofty.taco-stand/tortilla + fried Meat + chopped Lettuce on a plate", taco.ToString());
             IngredientDefinition tortilla = (IngredientDefinition)Content.Find("swofty.taco-stand/tortilla").Definition;
             Assert.NotNull(tortilla.PreparedModel("swofty.taco-stand/toasted"));
-            Assert.Equal(new[] { "swofty.taco-stand/taco", "swofty.taco-stand/veggie-taco" }, ((AnimationDefinition)Content.Find("swofty.taco-stand/taco-cheer").Definition).Recipes);
+            Assert.Equal(new[] { "swofty.taco-stand/taco", "swofty.taco-stand/veggie-taco", "swofty.taco-stand/fish-taco" }, ((AnimationDefinition)Content.Find("swofty.taco-stand/taco-cheer").Definition).Recipes);
         }
 
         [Fact]
