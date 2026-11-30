@@ -147,6 +147,8 @@ core/guards/career/sequencer_records_guard.cpp: if (arm("events sequencer player
 core/guards/career/sequencer_records_guard.cpp: if (arm("recognition record guard", SITE_RECOGNITION, SITE_RECOGNITION_EXIT, recognition_record, h_recognition, => mid binding SITE_RECOGNITION
 core/guards/career/standings_drop.cpp: bool install() override => none
 core/guards/career/standings_drop.cpp: auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(recompute), reinterpret_cast<void *>(&recompute_hook)); => inline sig S_RECOMPUTE
+core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed f = runtime::loader::install(h_first_key, first, S_FIRST_KEY.what, first_lookup); => mid sig S_FIRST_KEY
+core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_compare, compare_at, S_COMPARE.what, compare); => mid sig S_COMPARE
 core/guards/career/teamhq_track_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, s.what, fn); => via
 core/guards/career/teamhq_track_guard.cpp: uintptr_t track = arm(h_track, S_TRACK_LOAD, track_load, track_next, TRACK_LOAD_LEN), => mid sig S_TRACK_LOAD
 core/guards/career/teamhq_track_guard.cpp: handle = arm(h_handle, S_RECORD_HANDLE, record_handle, handle_next, RECORD_LOAD_LEN), => mid sig S_RECORD_HANDLE
