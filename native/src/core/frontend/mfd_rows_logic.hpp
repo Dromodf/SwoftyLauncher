@@ -128,6 +128,22 @@ inline size_t list_count(uintptr_t begin, uintptr_t end)
 
 inline constexpr const char *PAGE_DATA = "ui_menu_data.swofty";
 inline constexpr const char *PAGE_LIST = "mfd_list";
+inline constexpr const char *PAGE_SELECTION = "mfd_page_current";
+
+// The slot the addon page's list starts on: its first row the player can change, else its first row.
+inline std::optional<size_t> first_selectable(const std::vector<Row> &rows, Page p)
+{
+    std::optional<size_t> first;
+    for (size_t k = 0; k < rows.size(); k++) {
+        if (rows[k].page != p)
+            continue;
+        if (!rows[k].read_only)
+            return k;
+        if (!first)
+            first = k;
+    }
+    return first;
+}
 
 inline std::string command(size_t slot, bool right)
 {

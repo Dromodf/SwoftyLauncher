@@ -141,8 +141,25 @@ static void the_pit_info_line_takes_a_label_a_value_and_a_tone()
     CHECK(mr::set_pit_info(p, "", "LOW", 0) == mr::OK && p.dirty && p.label.empty() && p.value.empty());
 }
 
+static void the_addon_page_starts_on_its_first_row_the_player_can_change()
+{
+    mr::AddonSpec a{"a.one", true, true, {}};
+    a.rows.push_back(spec("p0", "pit_settings", {"X", "Y"}));
+    a.rows.push_back(spec("info", "addon", {"LOW"}, 0, true));
+    a.rows.push_back(spec("gaps", "addon", {"ASK"}));
+    a.rows.push_back(spec("box", "addon", {"STAY OUT", "BOX"}));
+    auto rows = mr::select({a});
+    CHECK(mr::first_selectable(rows, mr::Page::addon) == std::optional<size_t>(2));
+    CHECK(mr::entry_name(*mr::first_selectable(rows, mr::Page::addon)) == "swofty_mfd_2");
+    CHECK(mr::first_selectable(rows, mr::Page::pit_settings) == std::optional<size_t>(0));
+    CHECK(!mr::first_selectable(rows, mr::Page::car_settings));
+    mr::AddonSpec only_info{"b.info", true, true, {spec("info", "addon", {"LOW"}, 0, true)}};
+    CHECK(mr::first_selectable(mr::select({only_info}), mr::Page::addon) == std::optional<size_t>(0));
+}
+
 int main()
 {
+    the_addon_page_starts_on_its_first_row_the_player_can_change();
     the_pit_info_line_takes_a_label_a_value_and_a_tone();
     addon_sets_check_their_values_and_mark_the_row_for_writing();
     rows_take_slots_in_load_order_up_to_each_pages_capacity();

@@ -2,7 +2,7 @@
 //! repair row whose texts and flags the core writes under `ui_menu_data.swofty.mfd_r<slot>`, and whose
 //! left and right raise the view-model commands `swofty_mfd_<slot>_left` and `_right`.
 
-use swofty_addon::manifest::{MfdRowIcon, MfdRowPage};
+use swofty_addon::manifest::{MFD_ADDON_PAGE_ROWS_MAX, MfdRowIcon, MfdRowPage};
 use swofty_formats::pkg::{Node, Val};
 
 use super::addons_page::PageRow;
@@ -29,7 +29,9 @@ const DROPPED: &[&str] = &[
 pub const PAGE_PANEL: &str = "swofty_mfd_page_panel";
 pub const PAGE_ENABLED: &str = "#ui_menu_data.swofty.mfd_page_enabled";
 pub const PAGE_LIST: &str = "#ui_menu_data.swofty.mfd_list";
-const PAGE_HEIGHT: usize = 6;
+/// The addon page list's selected row, a reference to one of its entries that the core sets to the first
+/// selectable row, as the game sets `current_setting` for its pages. Without one the cursor cannot move.
+pub const PAGE_SELECTION: &str = "#ui_menu_data.swofty.mfd_page_current";
 const TITLE_GROUP: &str = "pit position";
 const TITLE_LABEL: &str = "Pit_window_title";
 /// The tones a row's value takes besides white, each a copy of the value label in that colour that shows while the
@@ -290,6 +292,12 @@ pub fn metadata_panels(settings_page: bool, rows: &[PageRow]) -> Vec<(&'static s
     out
 }
 
+/// The addon page list's `viewHeight`: the list moves its cursor through that many rows, so it is every row the
+/// page holds, as the game's lists have their row count.
+fn page_view_height(rows: usize) -> u32 {
+    rows.min(MFD_ADDON_PAGE_ROWS_MAX) as u32
+}
+
 fn set_height(list: &mut Node, path: &str, f: impl FnOnce(u32) -> u32) -> Result<()> {
     let height = list
         .props_mut()?
@@ -323,12 +331,12 @@ fn page_panel(panels: &Node, title: &str, rows: &[&PageRow], stock_row: &Node) -
         .retain(|c| !c.is_node() || c.type_code() != "UILE");
     bind(list, "dataContext", PAGE_LIST)?;
     bind(list, "data", PAGE_LIST)?;
-    list.props_mut()?.drop_key("selection");
+    bind(list, "selection", PAGE_SELECTION)?;
     for r in rows {
         let n = row(stock_row, &list_at, r)?;
         list.slot_mut(CHILDREN)?.push(n);
     }
-    set_height(list, &list_at, |_| rows.len().min(PAGE_HEIGHT) as u32)?;
+    set_height(list, &list_at, |_| page_view_height(rows.len()))?;
     for c in panel.slot_mut(5)? {
         set_str(c.o_mut()?, "name", PAGE_PANEL)?;
     }
@@ -444,6 +452,14 @@ mod tests {
             )]))
             .is_empty()
         );
+    }
+
+    #[test]
+    fn the_addon_page_cursor_reaches_every_row_up_to_twelve() {
+        for n in 1..=12 {
+            assert_eq!(super::page_view_height(n), n as u32);
+        }
+        assert_eq!(super::page_view_height(15), 12);
     }
 
     #[test]
@@ -841,8 +857,19 @@ mod real {
         assert_eq!(kids(list), ["swofty_mfd_3", "swofty_mfd_4"]);
         assert_eq!(prop_str(list, "data", "dbentry"), Some(PAGE_LIST));
         assert_eq!(prop_str(list, "dataContext", "dbentry"), Some(PAGE_LIST));
-        assert!(list.props().unwrap().get("selection").is_none());
+        assert_eq!(prop_str(list, "selection", "dbentry"), Some(PAGE_SELECTION));
         assert_eq!(height(list), Some(2));
+        let full: Vec<PageRow> = (0..12)
+            .map(|k| page_row(k, MfdRowPage::Addon, &format!("r{k}"), &["ASK"], false))
+            .collect();
+        let full = Pkg::parse(&templates(&stock, &full).unwrap()).unwrap();
+        let full_list = node(&full.root, &format!("{PANELS_PATH}.{PAGE_PANEL}.{LIST}"));
+        assert_eq!(kids(full_list).len(), 12);
+        assert_eq!(
+            height(full_list),
+            Some(12),
+            "the cursor reaches only viewHeight rows"
+        );
         let gaps = node(
             &t.root,
             &format!("{PANELS_PATH}.{PAGE_PANEL}.{LIST}.swofty_mfd_3"),

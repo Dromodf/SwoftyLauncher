@@ -2,6 +2,7 @@
 
 #include "core/frontend/mfd_rows_logic.hpp"
 #include "core/frontend/node_calls.hpp"
+#include "core/frontend/node_ref_logic.hpp"
 #include "core/frontend/ui_vm.hpp"
 #include "core/hooks/core_events.hpp"
 #include "core/runtime/build.hpp"
@@ -239,12 +240,31 @@ void *page_list(std::string &path)
     return h ? *h : nullptr;
 }
 
+// Points the addon page list's selection at the entry it starts on, as the game points `current_setting` at its
+// first row: the list moves its cursor through that reference, so without it up and down do nothing.
+void select_entry(void *reg, void **entry)
+{
+    auto &c = host().calls;
+    uintptr_t data = frontend::ui_vm_node_token(PAGE_DATA);
+    if (!c || !data) {
+        swofty::log("[mfd] addon page: no selection set (%s)", data ? "VM calls missing" : "no page data");
+        return;
+    }
+    void *parent = reinterpret_cast<uint8_t *>(data) + 8;
+    int r = frontend::node_ref::bind(
+        entry, c.empty, [&](void *handle) { return c.set_ref(reg, parent, PAGE_SELECTION, handle, 1); },
+        [&](void *released) { c.release(reg, released); });
+    swofty::log("[mfd] addon page selection %s.%s: %s", PAGE_DATA, PAGE_SELECTION, frontend::node_ref::describe(r));
+}
+
 void add_entries(Page p, void *list, const std::vector<Row> &rows)
 {
     void *reg = registry();
     if (!reg || !host().child)
         return;
     auto *parent = static_cast<uint8_t *>(list) + 8;
+    std::optional<size_t> start = p == Page::addon ? first_selectable(rows, p) : std::nullopt;
+    void **start_entry = nullptr;
     size_t added = 0;
     for (size_t k = 0; k < rows.size(); k++) {
         if (rows[k].page != p)
@@ -253,6 +273,8 @@ void add_entries(Page p, void *list, const std::vector<Row> &rows)
         void **h = reinterpret_cast<Child_t *>(host().child)(reg, parent, &hash);
         if (!h || !*h)
             continue;
+        if (start == k)
+            start_entry = h;
         auto *entry = static_cast<uint8_t *>(*h) + 8;
         uint8_t on = 1, enabled = rows[k].read_only ? 0 : 1;
         if (swofty::game::Vm_Set_Bool.address()) {
@@ -262,6 +284,8 @@ void add_entries(Page p, void *list, const std::vector<Row> &rows)
         added++;
     }
     swofty::log("[mfd] %s: %zu addon row(s) added to its settings list", p == Page::addon ? "addon page" : panel(p), added);
+    if (start_entry)
+        select_entry(reg, start_entry);
 }
 
 void tick_lists(const std::vector<Row> &rows)
