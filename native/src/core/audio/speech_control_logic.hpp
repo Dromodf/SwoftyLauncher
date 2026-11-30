@@ -661,12 +661,18 @@ inline std::vector<uint8_t> wem_pcm(uint32_t rate, uint16_t channels, const int1
 // game queues as sound_of_silence under the request's id; the PostLine wrap binds the line of that id (or, if the game
 // posts it before the request call returns, the line of the id the game was about to hand out, when its request key is
 // sound_of_silence's) and points it at the part's item. One line at a time: the game will not play a second
-// sound_of_silence line while one plays, so the next part, or the next saying in the order they came, is asked when the
-// last line ends. An ask the game has not posted within ASK_RETRY_SECONDS is asked again (the game refuses a request
-// while a line of higher priority plays), its ids kept so that a late line for it is held back; a part not posted
-// within ASK_GIVE_UP_SECONDS of its first ask fails the rest of its saying.
+// sound_of_silence line while one plays, so the next part, or the next saying in the order they came, is asked once the
+// game has let go of the last line: the speech system refuses a sound_of_silence request while a line of that leaf is
+// still on its active list, and an ended line leaves it only after the audio manager moves it from 9 to 10 and the
+// next speech update drops it. So the next ask waits for state 10 and ASK_SETTLE_SECONDS more (at once when the line is
+// gone or reused), or ASK_RELEASE_SECONDS after the end when 10 never shows. An ask the game has not posted within
+// ASK_RETRY_SECONDS is asked again (the game refuses a request while a line of higher priority plays), its ids kept so
+// that a late line for it is held back; a part not posted within ASK_GIVE_UP_SECONDS of its first ask fails the rest of
+// its saying.
 inline constexpr size_t ASK_SLOTS = 8, ASK_PARTS = 16, ABANDONED_IDS = 32;
-inline constexpr double ASK_RETRY_SECONDS = 1.5, ASK_GIVE_UP_SECONDS = 20.0, ASK_KEEP_SECONDS = 5.0, ASK_PLAY_SECONDS = 120.0;
+inline constexpr double ASK_RETRY_SECONDS = 1.5, ASK_GIVE_UP_SECONDS = 20.0, ASK_KEEP_SECONDS = 5.0, ASK_PLAY_SECONDS = 120.0,
+                        ASK_SETTLE_SECONDS = 0.1, ASK_RELEASE_SECONDS = 1.0;
+inline constexpr uint32_t STATE_FINISHED = 9, STATE_RELEASED = 10;
 
 enum class AskState : uint8_t { free, waiting, asked, posted, playing, ended, failed };
 
@@ -844,7 +850,13 @@ public:
                     s.state = AskState::playing;
                     s.started = now;
                 } else if (!ok || state >= STATE_WWISE_ENDED) {
-                    next_part(s, s.state == AskState::playing || s.started >= 0, now);
+                    if (s.ended < 0)
+                        s.ended = now;
+                    if (s.released < 0 && ok && state >= STATE_RELEASED)
+                        s.released = now;
+                    if (!ok || (s.released >= 0 && now - s.released >= ASK_SETTLE_SECONDS) ||
+                        now - s.ended >= ASK_RELEASE_SECONDS)
+                        next_part(s, s.state == AskState::playing || s.started >= 0, now);
                 } else if (now - s.posted > ASK_PLAY_SECONDS) {
                     end(s, AskState::failed, now);
                 }
@@ -897,7 +909,7 @@ private:
         uint64_t order = 0;
         uintptr_t line = 0;
         Media media;
-        double queued = 0, part_since = 0, asked = 0, posted = -1, started = -1, done = 0;
+        double queued = 0, part_since = 0, asked = 0, posted = -1, started = -1, ended = -1, released = -1, done = 0;
         bool cancelled = false, reported = false, all_played = true;
     };
 
@@ -937,6 +949,7 @@ private:
         s.part++;
         s.line = 0;
         s.line_id = s.request = s.predicted = 0;
+        s.ended = s.released = -1;
         if (s.part < s.items.size() && !s.cancelled) {
             s.state = AskState::waiting;
             s.part_since = now;

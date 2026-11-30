@@ -471,8 +471,17 @@ static void test_asks()
     expect(a.state(s0) == sc::AskState::playing && a.due() == -1, "playing; the carrier waits");
     state = sc::STATE_WWISE_ENDED;
     a.tick(12.0, read, ends);
+    expect(a.state(s0) == sc::AskState::playing && a.due() == -1, "an ended line the game has not finished holds the next ask");
+    state = sc::STATE_FINISHED;
+    a.tick(12.02, read, ends);
+    expect(a.state(s0) == sc::AskState::playing && a.due() == -1, "a finished line still on the game's list holds it too");
+    state = sc::STATE_RELEASED;
+    a.tick(12.05, read, ends);
+    a.tick(12.05 + sc::ASK_SETTLE_SECONDS / 2, read, ends);
+    expect(a.state(s0) == sc::AskState::playing && a.due() == -1, "until the speech update has dropped the released line");
+    a.tick(12.06 + sc::ASK_SETTLE_SECONDS, read, ends);
     expect(a.state(s0) == sc::AskState::waiting && a.part(s0) == 1 && a.due() == s0 && ends.empty(),
-           "the next part is due when the last ends, before the next saying");
+           "the next part is due once the game lets go of the last, before the next saying");
     a.asking(s0, 41, 12.1);
     a.asked(s0, 43);
     expect(a.match(0x2000, 41, silence, 12.2).slot == -1, "with the id handed back the predicted one binds nothing");
@@ -483,6 +492,10 @@ static void test_asks()
     a.tick(12.3, read, ends);
     state = sc::STATE_WWISE_ENDED;
     a.tick(13.0, read, ends);
+    state = sc::STATE_FINISHED;
+    a.tick(13.0 + sc::ASK_RELEASE_SECONDS / 2, read, ends);
+    expect(a.state(s0) == sc::AskState::playing && ends.empty(), "a line the game never moves to 10 holds it a while");
+    a.tick(13.01 + sc::ASK_RELEASE_SECONDS, read, ends);
     expect(a.state(s0) == sc::AskState::ended && ends.size() == 1 && ends[0].slot == s0 && !ends[0].radio && ends[0].finished,
            "every part said, reported once");
 
@@ -507,8 +520,9 @@ static void test_asks()
     state = sc::STATE_PLAYING;
     a.tick(17.3, read, ends);
     expect(a.stop(0x80000001) && !a.stop(0x80000001), "stop, once");
-    state = sc::STATE_WWISE_ENDED;
+    state = sc::STATE_RELEASED;
     a.tick(18.0, read, ends);
+    a.tick(18.01 + sc::ASK_SETTLE_SECONDS, read, ends);
     expect(ends.empty() && a.state(s1) == sc::AskState::failed, "a stopped line that played out is not reported");
 
     int s2 = a.begin({8}, 0x80000002, media, 20.0);
@@ -556,8 +570,9 @@ static void test_asks()
     id = 6;
     state = sc::STATE_PLAYING;
     h.tick(0.3, read, ends);
-    state = sc::STATE_WWISE_ENDED;
+    state = sc::STATE_RELEASED;
     h.tick(1.0, read, ends);
+    h.tick(1.01 + sc::ASK_SETTLE_SECONDS, read, ends);
     expect(ends.size() == 1 && !ends[0].finished, "but it does not finish");
 }
 
