@@ -15,6 +15,7 @@ init
   src/core/guards/tracks/collision_pool_guard.cpp
   src/core/guards/ai/ai_marker_cap_guard.cpp
   src/core/guards/engine/phys_nonfinite_guard.cpp
+  src/core/audio/voice.cpp
   src/core/audio/speech.cpp
   src/core/guards/engine/anim_packet_time_guard.cpp
   src/core/guards/session/marshal_lights_guard.cpp
@@ -385,6 +386,7 @@ exit
   src/core/guards/session/marshal_lights_guard.cpp
   src/core/guards/engine/anim_packet_time_guard.cpp
   src/core/audio/speech.cpp
+  src/core/audio/voice.cpp
   src/core/guards/engine/phys_nonfinite_guard.cpp
   src/core/guards/ai/ai_marker_cap_guard.cpp
   src/core/guards/tracks/collision_pool_guard.cpp
