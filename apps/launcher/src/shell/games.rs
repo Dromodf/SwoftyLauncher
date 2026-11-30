@@ -168,11 +168,7 @@ impl Side {
         let run = self.run.take()?;
         run.started.finish();
         if let Some(report) = run.usage {
-            let name = self.def.info.name;
-            let stopped = run
-                .stopping
-                .then(|| format!("Stop in the launcher closed {name}"));
-            let end = status.session_end(name, stopped.as_deref());
+            let end = status.session_end(self.def.info.name, run.stopping);
             std::thread::spawn(move || report.end(&end));
         }
         let status_file = swofty_core::games::overcooked_2::session::read_status(&run.started.session);

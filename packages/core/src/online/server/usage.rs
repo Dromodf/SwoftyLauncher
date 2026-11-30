@@ -340,7 +340,7 @@ pub fn follow(data: &Path, game: GameId, dir: &Path, pid: u32) {
         std::thread::sleep(FOLLOW_POLL);
     }
     let exit = probe.and_then(|p| p.exit_code()).map_or(Exit::Gone, Exit::Code);
-    session.end(&exit.session_end(game.info().name, None));
+    session.end(&exit.session_end(game.info().name, false));
 }
 
 /// Whether `pid` still runs the process that started at `born`, not one that took its pid after it exited.

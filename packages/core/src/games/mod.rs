@@ -221,9 +221,9 @@ impl Exit {
         None
     }
 
-    /// How the session of `game` that ended this way ended: stopped when `stopped` says who closed it, a quit on
-    /// exit code 0, a crash on a crash code or a crash signal, else unknown.
-    pub fn session_end(&self, game: &str, stopped: Option<&str>) -> crate::session::SessionEnd {
+    /// How the session of `game` that ended this way ended: stopped when the player pressed Stop in the launcher
+    /// (`stopped`), a quit on exit code 0, a crash on a crash code or a crash signal, else unknown.
+    pub fn session_end(&self, game: &str, stopped: bool) -> crate::session::SessionEnd {
         use crate::session::{Ending, SessionEnd};
         let exit_code = self.code();
         let end = |end, crash_code, reason| SessionEnd {
@@ -232,8 +232,12 @@ impl Exit {
             crash_code,
             reason,
         };
-        if let Some(who) = stopped {
-            return end(Ending::Stopped, None, format!("{who}; {game} {self}"));
+        if stopped {
+            return end(
+                Ending::Stopped,
+                None,
+                format!("Stop in the launcher closed {game}; {game} {self}"),
+            );
         }
         match exit_code {
             Some(0) => end(Ending::Quit, None, format!("{game} exited with code 0")),

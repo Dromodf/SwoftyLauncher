@@ -149,7 +149,7 @@ impl Execute for PlayArgs {
         let status = started.wait().context("waiting for the game")?;
         started.finish();
         if let Some(usage) = usage {
-            usage.end(&status.session_end(game.info.name, None));
+            usage.end(&status.session_end(game.info.name, false));
         }
         println!("exited {status}");
         match session::read_status(&started.session) {

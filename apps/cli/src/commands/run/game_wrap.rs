@@ -73,7 +73,7 @@ fn become_game(invocation: &Invocation, exec: Exec) -> Result<ExitCode> {
         .wait()
         .with_context(|| format!("running {}", exec.program))?;
     if let Some(usage) = usage {
-        usage.end(&swofty_core::games::Exit::Status(status).session_end(game.info.name, None));
+        usage.end(&swofty_core::games::Exit::Status(status).session_end(game.info.name, false));
     }
     Ok(match status.code() {
         Some(0) => ExitCode::SUCCESS,
