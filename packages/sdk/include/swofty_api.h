@@ -1700,6 +1700,7 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_SHAVE_PIT_WINDOW (1ull << 18)
 #define SWOFTY_LIVE_SHAVE_START_LIGHTS (1ull << 19)
 #define SWOFTY_LIVE_SHAVE_HUD (1ull << 20)
+#define SWOFTY_LIVE_SHAVE_MFD (1ull << 21)
 
 #define SWOFTY_LIVE_NO_CAR 0xff
 #define SWOFTY_LIVE_SC_DEPLOYED 0
@@ -1712,6 +1713,8 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_HUD_REPLAY 4
 #define SWOFTY_LIVE_HUD_PHOTO 8
 #define SWOFTY_LIVE_HUD_PAUSED 16
+
+#define SWOFTY_LIVE_MFD_CLOSED 0xff
 
 #define SWOFTY_LIVE_MODE_UNKNOWN 0
 #define SWOFTY_LIVE_MODE_GRAND_PRIX 1
@@ -1774,7 +1777,11 @@ typedef struct SwoftyLiveSession {
        states and pause calls, not its HUD setting. */
     uint8_t hud_visible;
     uint8_t hud_hidden_by;
-    uint8_t pad2[2];
+    /* The player's MFD (SWOFTY_LIVE_SHAVE_MFD): the panel open on it, SWOFTY_LIVE_MFD_CLOSED while it is closed. From
+       the game's UDP Car Telemetry packet (m_mfdPanelIndex), so it needs the game's UDP telemetry output on. It takes
+       the first byte of what was pad2[2]. */
+    uint8_t mfd_panel;
+    uint8_t pad2;
     uint32_t reserved[1];
 } SwoftyLiveSession;
 

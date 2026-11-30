@@ -556,8 +556,8 @@ void live_udp(const uint8_t *buf, size_t len)
     }
     if (read && !g_udp_said.exchange(true)) {
         DWORD err = GetLastError();
-        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing and identity "
-                    "from the game's UDP packets (format %d)",
+        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing, identity "
+                    "and the MFD panel from the game's UDP packets (format %d)",
                     buf[0] | buf[1] << 8);
         SetLastError(err);
     }
