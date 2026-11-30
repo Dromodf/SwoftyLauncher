@@ -71,7 +71,7 @@ The scope switch (`ScopeSwitch`) runs when the setup screen's VM initialises (`G
 
 ## Adding rows to the stock screen
 
-Append mode adds a section to the game's screen in one scope and leaves the rest of it as the game builds it. This record adds a "Power unit" tab with two rows on the 2025 and 2026 F1 cars (`setup_mode` `f1` and `f1_26`, which My Team uses too) and nowhere else (`examples/power_unit@1.1.json`):
+Append mode adds a section to the game's screen in one scope and leaves the rest of it as the game builds it. This record adds a "Power unit" tab with two labelled rows on the 2025 and 2026 F1 cars (`setup_mode` `f1` and `f1_26`, which My Team uses too) and nowhere else (`examples/power_unit@1.1.json`):
 
 ```json
 { "setup.layout": { "power_unit": {
@@ -82,17 +82,11 @@ Append mode adds a section to the game's screen in one scope and leaves the rest
     { "slider": "brake_cooling_rear", "name": "ERS map", "labels": ["Harvest", "Balanced", "Defend", "Attack", "Quali", "Custom 1", "Custom 2"], "min": 1, "max": 7, "range_text": "" } ] }] } } }
 ```
 
-Pick sliders the game never shows on those cars and whose `F1Tuning` range is min == max there, so the step changes no physics: the brake cooling pair 37 and 38 (the stock constructor pins them to 1050 and 900; the duct pair 39 and 40 default to 0 to 1, which is live). The addon reads the chosen step from `car.setup.applied` or `cars::live::setup_slider` (see [Setup steps](/std/systems/car-physics#setup-steps)); it is saved with the setup like every step. Every stock preset stores step 1 on sliders 37 and 38 (read in game on the 2025 cars), so a row on them puts the stock choice at step 1. `min` and `max` make the value behind each label its position, 1 to the label count. The setup screen shows that position (Engine map 1 to 4, ERS map 1 to 7) and not the label for now (see Row text).
+Pick sliders the game never shows on those cars and whose `F1Tuning` range is min == max there, so the step changes no physics: the brake cooling pair 37 and 38 (the stock constructor pins them to 1050 and 900; the duct pair 39 and 40 default to 0 to 1, which is live). The addon reads the chosen step from `car.setup.applied` or `cars::live::setup_slider` (see [Setup steps](/std/systems/car-physics#setup-steps)); it is saved with the setup like every step. Every stock preset stores step 1 on sliders 37 and 38 (read in game on the 2025 cars), so a row on them puts the stock choice at step 1. `min` and `max` make the value behind each label its position, 1 to the label count; the screen shows the label.
 
 ## Row text
 
-Optional fields of a row control the text beside the bar and the right-hand text.
-
-::: warning Labels and format do not show yet
-On Steam 1.0.145 (build 26566308) the setup screen shows the game's number beside the bar for every row, `lerp(min, max, step / steps)` from the row's cells, and not its `labels` or `format` text: the core writes that text, and the game's number formatter writes the number over it (below). What shows today is the row's `name`, its place and section, the tab title, `min` and `max` (through that number) and `range_text`. Pick `min` and `max` so the number reads well on its own, as the power unit example does with positions 1 to N.
-:::
-
-With a `range_text`, `labels`, `format` or a `min` and `max`, the game's `Soft/Firm` or `Min/Max` range text never shows.
+Optional fields of a row control the text beside the bar and the right-hand text. With any of them, or a `min` and `max`, the row's text is its own and the game's stock number and its `Soft/Firm` or `Min/Max` range text never show.
 
 ```json
 { "slider": "front_susp", "name": "Front spring", "min": 1050, "max": 1350, "steps": 6, "format": "{v} lb/in", "group": true }
@@ -100,23 +94,22 @@ With a `range_text`, `labels`, `format` or a `min` and `max`, the game's `Soft/F
 { "slider": "diff_preload", "name": "Final drive", "labels": ["Short", "Medium", "Long", "Very long"] }
 ```
 
-- `format`: the value text, `{v}` the number at the step, `lerp(min, max, step / steps)` (not shown yet, see above).
+- `format`: the value text, `{v}` the number at the step, `lerp(min, max, step / steps)`.
 - `decimals` (0 to 3): digits of `{v}`; absent, the fewest that show the step size exactly. `group`: thousands separator (`1,050`).
-- `labels`: one text per step, meant to show instead of the number (not shown yet, see above); steps become `labels.length - 1` (a `steps` that disagrees is refused).
+- `labels`: one text per step, shown instead of the number; steps become `labels.length - 1` (a `steps` that disagrees is refused).
 - `range_text`: a string replaces the right-hand text, an empty string hides it; absent, it is the row's min to max through `format` (`1,050 - 1,350 lb/in`), or the first and last label.
 
-The text is written per row on the entry node (`value_str`, `range_desc` with `range_localise` false), so rows that share a range key in the game each get their own text. The entry nodes are rebuilt by the game every time the screen opens, so leaving the scope needs no restore beyond the cells.
+The text is written per row on the entry node (`value_str`, `range_desc` with `range_localise` false), and the value text also on the row the list shows, so rows that share a range key in the game each get their own text. The entry nodes are rebuilt by the game every time the screen opens, so leaving the scope needs no restore beyond the cells.
 
-Each of the list's nine row slots prints `value_str` through a number formatter element of its own (`value_format`, a UIVF: the entry's `value` in its `value_format` unit with `decimal_places`), which writes `value_str` again whenever the value changes and whenever the slot is bound to another entry, a frame or more after the core's write. The core has a hook on the formatter's publish meant to write the row's text back after it, for a formatter whose output is `value_str` of an entry whose row the layout controls; on Steam 26566308 it does not take effect yet, so the formatter's number is what shows. `native/test/setup_row_scene_test.py` checks that shape against the game's own scene (`F1_25_DIR`).
+Each of the list's nine row slots prints `value_str` of a row that `Game_CarSetupVm_BuildSetupGroupList` makes as `<tab name>.group.<slider name>`: a link to the slider's entry that ends at a node of its own, not the entry node. The slot's number formatter element (`value_format`, a UIVF: the entry's `value` in its `value_format` unit with `decimal_places`) writes that `value_str` again whenever the value changes and whenever the slot is bound to another row, a frame or more after the core's write. So after each build the core resolves the rows it made with the game's own path resolver (`Vm_Path_Resolve_Node`), and a hook on the formatter's publish writes the row's text back right after it when the formatter's output is `value_str` and its scope is the row of a slider the layout controls. The formatter publishes before the core works out a changed step's text, so the core also writes that text on the row itself. `native/test/setup_row_scene_test.py` checks that shape against the game's own scene (`F1_25_DIR`).
 
 ## Open points
 
-- Value text (Steam 26566308, 2026-12-01, on the 2026 car): the screen shows the formatter's number, `lerp(min, max, step / steps)` from the cells, and not a row's `labels` or `format` text; `range_text`, names, order and titles show. With `SWOFTY_SETUP_LAYOUT_LOG=1` the core logs the text it wrote for each step (`slider 37 step 2/3 text 'Push'`). Making the formatter hook write it back is open.
 - A saved setup keeps all 42 steps, so a step saved in a scope returns the same row in that scope; outside it the same step is read by the stock slider of that index. Layouts should pick sliders whose stock use is inert in the scope's cars.
 
 ## Hooks and the builds they run on
 
-The layout hooks (`native/src/core/hooks/setup_layout_hooks.cpp`) find five sites by byte scan, each on its own, on Steam 1.0.145 (build 26566308), where the KB addresses are not valid: `Game_CarSetupVm_PublishSetupCounts` (0x140c14ce0 there), `Game_CarSetupVm_BuildSetupGroupList` (0x140c154f0), `Game_CarSetupVm_PopulateGarageMonitorSettings` (0x140c18640), the three `car_setup.sliders` cell arrays (leas inside the populate function, 0x150 apart) and the number formatter's publish (0x15318f340, behind the jump at 0x144296d50). A site that does not resolve, or a hook that fails, logs one `[setups] layout:` line and leaves the stock screen; without the publish hook a tab 7 section shows only on a car whose game builds that tab, and a row's label or format text is replaced by the game's number until the formatter hook takes effect (it does not on Steam 26566308 yet). The layouts are the records of the `setup.layout` registry (`registry/setup_layout.json` in an addon, schema `packages/sdk/std/registries/setup.layout/1.1.json`, experimental). They are read each time the setup screen opens, and the one whose `within` matches the current facts (the last in load order; no `within` matches everywhere) is the screen. `SWOFTY_SETUP_LAYOUT_FILE` names a JSON file with the same `setup.layout` record, read in addition to the registry for development, and `SWOFTY_SETUP_LAYOUT_LOG=1` logs what the screen did.
+The layout hooks (`native/src/core/hooks/setup_layout_hooks.cpp`) find six sites by byte scan, each on its own, on Steam 1.0.145 (build 26566308), where the KB addresses are not valid: `Game_CarSetupVm_PublishSetupCounts` (0x140c14ce0 there), `Game_CarSetupVm_BuildSetupGroupList` (0x140c154f0), `Game_CarSetupVm_PopulateGarageMonitorSettings` (0x140c18640), the three `car_setup.sliders` cell arrays (leas inside the populate function, 0x150 apart) the number formatter's publish (0x15318f340, behind the jump at 0x144296d50) and `Vm_Path_Resolve_Node` (0x144292c70). A site that does not resolve, or a hook that fails, logs one `[setups] layout:` line and leaves the stock screen; without the publish hook a tab 7 section shows only on a car whose game builds that tab, and without the formatter hook or the path resolver a row's label or format shows only until the game formats the row. The layouts are the records of the `setup.layout` registry (`registry/setup_layout.json` in an addon, schema `packages/sdk/std/registries/setup.layout/1.1.json`, experimental). They are read each time the setup screen opens, and the one whose `within` matches the current facts (the last in load order; no `within` matches everywhere) is the screen. `SWOFTY_SETUP_LAYOUT_FILE` names a JSON file with the same `setup.layout` record, read in addition to the registry for development, and `SWOFTY_SETUP_LAYOUT_LOG=1` logs what the screen did.
 
 `tab` is the game's own tab slot, a number or its name: 0 `fuel_load`, 1 `aerodynamics`, 2 `transmission`, 3 `suspension_geometry`, 4 `suspension`, 5 `brakes`, 6 `tyres`, 7 `weight_distribution`. `slider` is the SDK name or the stock database label.
 

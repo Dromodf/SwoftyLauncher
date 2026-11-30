@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -51,7 +52,8 @@
 //                                         car_setup.sliders cells. A scope's layout is entered just before it runs.
 //   the min, max and steps cells (rip-relative leas inside that function): three arrays of 42 handles, value at
 //                                         [[cell + 8 * slider] + 8].
-//   the number formatter's publish (UIVF, disk 0x15318f340 behind the jmp at 0x144296d50, KB 0x1539d21b0): rcx the
+//   the number formatter's publish (UIVF, disk 0x15318f340 behind the jmp at 0x144296d50, KB 0x1539d21b0; in the
+//                                         second code section, .data1 on the KB build and .trace on Steam): rcx the
 //                                         element. When active (+0x5df bit 2) it resolves its output path (+0x48: 15
 //                                         djb2 segments, count +0x78, absolute flag +0x79) in its scope's node
 //                                         (Vm_Find_AncestorScopeComponent, the first call: +0xb0 the node holder unless
@@ -120,7 +122,16 @@ const runtime::Sig S_FORMAT{"Ui_ValueFormatter_Publish",
                             runtime::Sig::addr,
                             0,
                             0,
-                            0};
+                            0,
+                            ".data1"};
+
+const runtime::Sig S_RESOLVE{"Vm_Path_Resolve_Node",
+                             "41 57 41 56 41 54 56 57 53 48 83 EC 28 4C 89 C3 48 89 D7 44 0F B6 72 78",
+                             0x42906a0,
+                             runtime::Sig::addr,
+                             0,
+                             0,
+                             0};
 
 safetyhook::InlineHook h_build, h_populate, h_changed, h_publish, h_format;
 thread_local void *t_setup;
@@ -132,8 +143,11 @@ namespace rt = swofty_core::hooks::setup_row_text;
 std::mutex g_text_lock;
 std::vector<rt::Row> g_texts;
 std::atomic<bool> g_texts_live{false};
+std::vector<rt::GroupRow> g_group;
 using ScopeFn = void *(*)(void *);
 ScopeFn g_scope;
+using ResolveFn = void **(*)(void *registry, const void *path, void **start);
+ResolveFn g_resolve;
 
 using Entry = c::ParsedLayout;
 std::vector<Entry> g_layouts;
@@ -281,6 +295,7 @@ void forget_row_texts()
 {
     std::lock_guard<std::mutex> g(g_text_lock);
     g_texts.clear();
+    g_group.clear();
     g_texts_live.store(false, std::memory_order_release);
 }
 
@@ -337,12 +352,6 @@ bool slot_parent(uintptr_t slot, void *&parent)
     return true;
 }
 
-bool slot_node(uintptr_t slot, uintptr_t &node)
-{
-    uintptr_t holder = 0;
-    return swofty::mem::read(slot, holder) && holder && swofty::mem::read(holder + HOLDER_NODE, node) && node;
-}
-
 bool stored_step(void *vm, int slider, int &step)
 {
     uintptr_t setup = 0;
@@ -352,44 +361,19 @@ bool stored_step(void *vm, int slider, int &step)
     return swofty::mem::read(setup + SETUP_STEPS + uintptr_t(slider) * 4 + uintptr_t(slot) * SETUP_SLOT_SIZE, step);
 }
 
-void put_row_texts(void *vm)
+uintptr_t resolve(void *reg, const rt::VmPath &path, void **start)
 {
-    void *reg = *swofty::game::g_Vm_Registry;
-    if (g_active < 0 || !vm || !reg)
-        return;
-    std::vector<rt::Row> rows;
-    for (const auto &sec : g_layouts[g_active].layout.sections)
-        for (const auto &r : sec.rows) {
-            if (!c::controls_text(r))
-                continue;
-            float mn = 0, mx = 0;
-            int game_steps = 0, step = 0;
-            uintptr_t slot = entry_slot(vm, r.slider), node = 0;
-            void *parent = nullptr;
-            if (!read_cells(r.slider, mn, mx, game_steps) || !slot_parent(slot, parent) || !stored_step(vm, r.slider, step))
-                continue;
-            int steps = game_steps > 0 ? game_steps : 1;
-            uint8_t no = 0;
-            std::string value = c::value_text(r, step, steps), range = c::range_text_of(r, steps);
-            if (!value.empty()) {
-                frontend::vm::set_string(reg, parent, "value_str", value.c_str());
-                if (slot_node(slot, node))
-                    rows.push_back({slot, node, value, r.slider});
-            }
-            swofty::game::Vm_Set_Bool(reg, parent, "range_localise", &no, 1);
-            frontend::vm::set_string(reg, parent, "range_desc", range.c_str());
-            if (g_probe)
-                swofty::log("[setup-layout] slider %d step %d/%d text '%s' range '%s'", r.slider, step, steps, value.c_str(),
-                            range.c_str());
-        }
-    std::lock_guard<std::mutex> g(g_text_lock);
-    g_texts = std::move(rows);
-    g_texts_live.store(!g_texts.empty(), std::memory_order_release);
+    static const rt::VmPath none = rt::leaf_path(frontend::name_hash::djb2("swofty_no_such_leaf"));
+    if (!g_resolve || !reg || !start || !*start)
+        return 0;
+    void **miss = g_resolve(reg, &none, start), **found = g_resolve(reg, &path, start);
+    return found && found != miss ? uintptr_t(*found) : 0;
 }
 
 constexpr uintptr_t FMT_OUTPUT = 0x48, PATH_COUNT = 0x78, PATH_ABSOLUTE = 0x79, SCOPE_HOLDER = 0xb0, SCOPE_FLAGS = 0xf8,
                     HOLDER_NEXT = 0x58;
 constexpr uint8_t SCOPE_DETACHED = 0x20;
+constexpr uintptr_t LIST_ROOT = 8;
 constexpr int PROXY_DEPTH = 0x62;
 constexpr size_t VT_IS_PROXY = 6, VT_TARGET = 7;
 constexpr uint32_t VALUE_STR = frontend::name_hash::djb2("value_str");
@@ -400,14 +384,9 @@ template <class R> R virtual_call(uintptr_t obj, size_t slot)
     return reinterpret_cast<R (*)(void *)>(vt[slot])(reinterpret_cast<void *>(obj));
 }
 
-uintptr_t scope_node(void *element)
+uintptr_t final_handle(uintptr_t holder)
 {
-    uintptr_t scope = uintptr_t(g_scope(element)), holder = 0, node = 0;
-    uint8_t flags = 0;
-    if (!scope || !swofty::mem::read(scope + SCOPE_FLAGS, flags) || (flags & SCOPE_DETACHED) ||
-        !swofty::mem::read(scope + SCOPE_HOLDER, holder) || !holder)
-        return 0;
-    for (int depth = 0; virtual_call<bool>(holder, VT_IS_PROXY); depth++) {
+    for (int depth = 0; holder && virtual_call<bool>(holder, VT_IS_PROXY); depth++) {
         uintptr_t next = 0;
         if (depth >= PROXY_DEPTH || !swofty::mem::read(holder + HOLDER_NEXT, next) || !next)
             return 0;
@@ -416,38 +395,168 @@ uintptr_t scope_node(void *element)
             return 0;
         holder = *target;
     }
-    return swofty::mem::read(holder + HOLDER_NODE, node) ? node : 0;
+    return holder ? holder + HOLDER_NODE : 0;
 }
 
-void d_format(void *element)
+uintptr_t scope_handle(void *element)
 {
-    h_format.call<void>(element);
-    if (!g_texts_live.load(std::memory_order_acquire))
+    uintptr_t scope = uintptr_t(g_scope(element)), holder = 0;
+    uint8_t flags = 0;
+    if (!scope || !swofty::mem::read(scope + SCOPE_FLAGS, flags) || (flags & SCOPE_DETACHED) ||
+        !swofty::mem::read(scope + SCOPE_HOLDER, holder) || !holder)
+        return 0;
+    return final_handle(holder);
+}
+
+uintptr_t node_at(uintptr_t handle)
+{
+    uintptr_t node = 0;
+    return handle && swofty::mem::read(handle, node) ? node : 0;
+}
+
+uintptr_t group_row_handle(void *reg, uintptr_t list, uint32_t tab, int slider, uintptr_t *link = nullptr)
+{
+    static const uint32_t GROUP = frontend::name_hash::djb2("group");
+    uintptr_t root = 0;
+    if (!reg || !list || tab >= uint32_t(c::LAYOUT_TABS) || slider < 0 || size_t(slider) >= std::size(rt::GROUP_ROW_NAMES) ||
+        !swofty::mem::read(list + LIST_ROOT, root) || !root)
+        return 0;
+    rt::VmPath path = rt::group_row_path(frontend::name_hash::djb2(c::TAB_NAMES[tab]), GROUP,
+                                         frontend::name_hash::djb2(rt::GROUP_ROW_NAMES[slider]));
+    uintptr_t child = resolve(reg, path, reinterpret_cast<void **>(root + HOLDER_NODE));
+    if (link)
+        *link = child;
+    return child ? final_handle(child) : 0;
+}
+
+void record_group(void *list, const uint32_t *idx, uint32_t n, uint32_t tab)
+{
+    void *reg = *swofty::game::g_Vm_Registry;
+    if (!reg || !list || !idx)
         return;
+    std::vector<rt::GroupRow> rows;
+    std::string seen;
+    for (uint32_t i = 0; i < n; i++) {
+        uintptr_t link = 0, node = node_at(group_row_handle(reg, uintptr_t(list), tab, int(idx[i]), &link));
+        if (node)
+            rows.push_back({node, int(idx[i]), tab, uintptr_t(list)});
+        if (g_probe) {
+            char one[80];
+            std::snprintf(one, sizeof one, "%s%u:%p>%p", i ? " " : "", idx[i], reinterpret_cast<void *>(link),
+                          reinterpret_cast<void *>(node));
+            seen += one;
+        }
+    }
+    if (g_probe)
+        swofty::log("[setup-layout] tab %u list rows under %p: %s", tab, list, seen.c_str());
+    std::lock_guard<std::mutex> g(g_text_lock);
+    rt::add_group_rows(g_group, rows);
+}
+
+void put_row_texts(void *vm)
+{
+    void *reg = *swofty::game::g_Vm_Registry;
+    if (g_active < 0 || !vm || !reg)
+        return;
+    std::vector<rt::Row> rows;
+    std::vector<rt::GroupRow> group;
+    {
+        std::lock_guard<std::mutex> g(g_text_lock);
+        group = g_group;
+    }
+    for (const auto &sec : g_layouts[g_active].layout.sections)
+        for (const auto &r : sec.rows) {
+            if (!c::controls_text(r))
+                continue;
+            float mn = 0, mx = 0;
+            int game_steps = 0, step = 0;
+            uintptr_t slot = entry_slot(vm, r.slider);
+            void *parent = nullptr;
+            if (!read_cells(r.slider, mn, mx, game_steps) || !slot_parent(slot, parent) || !stored_step(vm, r.slider, step))
+                continue;
+            int steps = game_steps > 0 ? game_steps : 1;
+            uint8_t no = 0;
+            std::string value = c::value_text(r, step, steps), range = c::range_text_of(r, steps);
+            if (!value.empty()) {
+                frontend::vm::set_string(reg, parent, "value_str", value.c_str());
+                if (const rt::GroupRow *g = rt::group_row_of(group, r.slider))
+                    if (uintptr_t row = group_row_handle(reg, g->list, g->tab, r.slider))
+                        frontend::vm::set_string(reg, reinterpret_cast<void *>(row), "value_str", value.c_str());
+                rows.push_back({value, r.slider});
+            }
+            swofty::game::Vm_Set_Bool(reg, parent, "range_localise", &no, 1);
+            frontend::vm::set_string(reg, parent, "range_desc", range.c_str());
+            if (g_probe)
+                swofty::log("[setup-layout] slider %d step %d/%d text '%s' range '%s' (entry %p)", r.slider, step, steps,
+                            value.c_str(), range.c_str(), parent);
+        }
+    std::lock_guard<std::mutex> g(g_text_lock);
+    g_texts = std::move(rows);
+    g_texts_live.store(!g_texts.empty(), std::memory_order_release);
+}
+
+std::atomic<int> g_format_told{0}, g_format_leaf_told{0};
+
+std::mutex g_seen_lock;
+std::vector<std::pair<uintptr_t, uintptr_t>> g_seen;
+
+void probe_format(void *element, bool live, bool read, bool leaf, uint64_t first, uint8_t count, uint8_t absolute, uintptr_t node,
+                  int slider)
+{
+    if (!(leaf && live)) {
+        if (g_format_told.fetch_add(1) < 6)
+            swofty::log("[setup-layout] formatter %p, rows %s: output %s count %u absolute %u first %016llx (value_str %08x)",
+                        element, live ? "live" : "none", read ? "read" : "unreadable", count, absolute, (unsigned long long)first,
+                        VALUE_STR);
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> g(g_seen_lock);
+        auto key = std::make_pair(uintptr_t(element), node);
+        if (g_seen.size() >= 256 || std::find(g_seen.begin(), g_seen.end(), key) != g_seen.end())
+            return;
+        g_seen.push_back(key);
+    }
+    swofty::log("[setup-layout] formatter %p: list row %p, %s %d", element, reinterpret_cast<void *>(node),
+                slider >= 0 ? "slider" : "no row", slider);
+}
+
+uintptr_t d_format(void *element)
+{
+    auto ret = h_format.call<uintptr_t>(element);
+    bool live = g_texts_live.load(std::memory_order_acquire);
+    if (!live && !g_probe)
+        return ret;
     uintptr_t e = uintptr_t(element);
     uint64_t first = 0;
     uint8_t count = 0, absolute = 0;
-    if (!swofty::mem::read(e + FMT_OUTPUT, first) || !swofty::mem::read(e + FMT_OUTPUT + PATH_COUNT, count) ||
-        !swofty::mem::read(e + FMT_OUTPUT + PATH_ABSOLUTE, absolute) || !rt::writes_leaf(first, count, absolute, VALUE_STR))
-        return;
-    uintptr_t node = scope_node(element), slot = 0;
+    bool read = swofty::mem::read(e + FMT_OUTPUT, first) && swofty::mem::read(e + FMT_OUTPUT + PATH_COUNT, count) &&
+                swofty::mem::read(e + FMT_OUTPUT + PATH_ABSOLUTE, absolute);
+    bool leaf = read && rt::writes_leaf(first, count, absolute, VALUE_STR);
+    if (!live || !leaf) {
+        if (g_probe)
+            probe_format(element, live, read, leaf, first, count, absolute, 0, -1);
+        return ret;
+    }
+    void *reg = *swofty::game::g_Vm_Registry;
+    uintptr_t handle = scope_handle(element), node = node_at(handle);
     std::string text;
     int slider = -1;
     {
         std::lock_guard<std::mutex> g(g_text_lock);
-        const rt::Row *r = rt::row_for(g_texts, node, slot_node);
-        if (!r)
-            return;
-        slot = r->slot;
-        text = r->text;
-        slider = r->slider;
+        if (const rt::Row *r = rt::row_of_slider(g_texts, rt::slider_of(g_group, node))) {
+            text = r->text;
+            slider = r->slider;
+        }
     }
-    void *reg = *swofty::game::g_Vm_Registry, *parent = nullptr;
-    if (!reg || !slot_parent(slot, parent))
-        return;
-    frontend::vm::set_string(reg, parent, "value_str", text.c_str());
     if (g_probe)
+        probe_format(element, live, read, leaf, first, count, absolute, node, slider);
+    if (slider < 0 || !reg)
+        return ret;
+    frontend::vm::set_string(reg, reinterpret_cast<void *>(handle), "value_str", text.c_str());
+    if (g_probe && g_format_leaf_told.fetch_add(1) < 200)
         swofty::log("[setup-layout] slider %d: the formatter wrote value_str, text '%s' written back", slider, text.c_str());
+    return ret;
 }
 
 ScopeFn scope_call(uintptr_t publish)
@@ -508,7 +617,9 @@ uint64_t build_rows(void *vm, const std::vector<uint32_t> &rows, void *node, uin
     if (g_probe)
         swofty::log("[setup-layout] tab %u (%s) scope %s: game [%s] -> layout [%s]", tab, c::TAB_NAMES[tab],
                     g_layouts[g_active].layout.id.c_str(), joined(game, count).c_str(), joined(buf, n).c_str());
-    return h_build.call<uint64_t>(vm, buf, n, node, tab);
+    uint64_t r = h_build.call<uint64_t>(vm, buf, n, node, tab);
+    record_group(node, buf, n, tab);
+    return r;
 }
 
 uint64_t d_build(void *vm, uint32_t *idx, uint32_t count, void *node, uint32_t tab)
@@ -534,6 +645,10 @@ uint64_t d_build(void *vm, uint32_t *idx, uint32_t count, void *node, uint32_t t
 void d_publish(void *vm, void *setup)
 {
     t_setup = setup;
+    {
+        std::lock_guard<std::mutex> g(g_text_lock);
+        g_group.clear();
+    }
     if (g_probe) {
         uintptr_t tuning = 0;
         float v[10] = {};
@@ -645,6 +760,11 @@ void arm()
     } else
         swofty::log("[setups] layout: %s did not resolve; row texts refresh only when the screen opens", S_VALUE_CHANGED.what);
     uintptr_t format = runtime::find(S_FORMAT, "setups", "setups");
+    g_resolve = reinterpret_cast<ResolveFn>(runtime::find(S_RESOLVE, "setups", "setups"));
+    if (!g_resolve)
+        swofty::log("[setups] layout: %s did not resolve; a row's label or format is written back only where the "
+                    "formatter's scope is the entry itself",
+                    S_RESOLVE.what);
     g_scope = format ? scope_call(format) : nullptr;
     if (g_scope) {
         auto f = runtime::loader::install(h_format, format, S_FORMAT.what, reinterpret_cast<void *>(&d_format));
