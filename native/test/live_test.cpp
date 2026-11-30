@@ -557,6 +557,14 @@ static void test_helpers()
     CHECK(checked_tyre_letter(19, 2) == 'U' && checked_tyre_letter(20, 3) == 'S' && checked_tyre_letter(21, 4) == 'M' &&
           checked_tyre_letter(22, 5) == 'H' && checked_tyre_letter(15, 8) == 'W');
     CHECK(checked_tyre_letter(23, 0) == 0 && checked_tyre_letter(14, 0) == 0);
+    CHECK(tyre_letter_of(16, 3, 0) == 'S' && tyre_letter_of(17, 4, 1) == 'M' && tyre_letter_of(18, 5, 2) == 'H' &&
+          tyre_letter_of(7, 7, 3) == 'I' && tyre_letter_of(8, 8, 4) == 'W');
+    CHECK(tyre_letter_of(16, 4, 0) == 0 && tyre_letter_of(20, 3, 3) == 'S' && tyre_letter_of(15, 8, 4) == 'W');
+    CHECK(tyre_letter_of(3, 3, 0) == 'S' && tyre_letter_of(4, 4, 1) == 'M' && tyre_letter_of(5, 5, 2) == 'H');
+    CHECK(tyre_letter_of(3, -1, 0) == 'S' && tyre_letter_of(4, 0, 1) == 'M' && tyre_letter_of(5, 1, 2) == 'H');
+    CHECK(tyre_letter_of(2, 7, 3) == 'I' && tyre_letter_of(6, 8, 4) == 'W' && tyre_letter_of(6, -1, 4) == 'W');
+    CHECK(tyre_letter_of(3, 3, 5) == 0 && tyre_letter_of(3, 3, 9) == 0 && tyre_letter_of(3, -1, 3) == 0);
+    CHECK(tyre_letter_of(3, 3, 1) == 0 && tyre_letter_of(3, 2, 0) == 0 && tyre_letter_of(3, 7, 1) == 0);
 }
 
 static void test_snapshot()
@@ -1334,14 +1342,43 @@ static void test_steam_26566308()
     constexpr uint64_t session_bits =
         SWOFTY_LIVE_SHAVE_TYPE | SWOFTY_LIVE_SHAVE_TRACK_LENGTH | SWOFTY_LIVE_SHAVE_GAME_MODE | SWOFTY_LIVE_SHAVE_ROAD_ORDER;
     CHECK((live.ses.have & session_bits) == session_bits);
+    {
+        struct Case {
+            uint32_t option;
+            uint8_t stat;
+            int32_t compound;
+            char want;
+        };
+        const Case cases[] = {{0, 3, -1, 'S'}, {1, 4, 0, 'M'}, {2, 5, 1, 'H'}, {3, 2, 7, 'I'},
+                              {4, 6, 8, 'W'},  {7, 3, -1, 0},  {1, 16, 3, 'S'}};
+        uintptr_t c = components[1], set = a.get<uintptr_t>(c + L::tyres::set_begin);
+        uintptr_t visual = a.get<uintptr_t>(c + L::tyres::list + L::tyres::desc_visual);
+        double now = 1.0;
+        for (const Case &k : cases) {
+            a.put<uint32_t>(set + 0xc, k.option);
+            a.put<uint32_t>(c + L::tyres::list, k.option);
+            a.put<uint8_t>(visual, k.stat);
+            a.put<int32_t>(visual + L::tyres::visual_compound, k.compound);
+            live.update(now += 1.0);
+            CHECK(live.cars[1].tyre_visual == k.stat && live.cars[1].tyre_letter == k.want);
+            auto notes = live.take_tyre_notes();
+            bool stock = k.stat == 16 || k.stat == 7 || k.stat == 8;
+            CHECK(stock ? notes.empty() : notes.size() == 1);
+            if (!stock && notes.size() == 1)
+                CHECK(notes[0].car == 1 && notes[0].option == k.option && notes[0].visual == k.stat &&
+                      notes[0].compound == k.compound && notes[0].letter == k.want);
+            live.update(now += 1.0);
+            CHECK(live.take_tyre_notes().empty());
+        }
+    }
     char name[128];
     CHECK(!live.read_driver_name(0, name, sizeof name));
     a.put<uint64_t>(components[0] + L::tyres::built_for, 2);
-    live.update(2.0);
+    live.update(9.0);
     CHECK(!(live.cars[0].have & SWOFTY_LIVE_HAVE_TYRE));
     CHECK(live.cars[1].have & SWOFTY_LIVE_HAVE_TYRE);
     a.put<uint64_t>(components[0] + L::tyres::built_for, 1);
-    live.update(3.0);
+    live.update(10.0);
     CHECK(live.cars[0].have & SWOFTY_LIVE_HAVE_TYRE);
 
     if constexpr (L::HAS_TYRE_DAMAGE) {

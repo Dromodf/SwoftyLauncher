@@ -75,11 +75,44 @@ inline char checked_tyre_letter(uint8_t visual, int32_t compound)
     return a && a == b ? a : 0;
 }
 
+inline bool stock_tyre_visual(uint8_t v) { return tyre_letter_of_visual(v) || tyre_letter_of_f2_visual(v); }
+
+inline char tyre_letter_of_slot(uint32_t option, int32_t compound)
+{
+    if (option == 4)
+        return compound >= 3 && compound <= 5 ? 0 : 'W';
+    if (option == 3)
+        return compound == 7 ? 'I' : compound == 5 ? 'H' : 0;
+    if (option > 2 || compound == 2 || compound == 7 || compound == 8)
+        return 0;
+    if (compound >= 3 && compound <= 5 && compound != 3 + int32_t(option))
+        return 0;
+    return "SMH"[option];
+}
+
+inline char tyre_letter_of(uint8_t visual, int32_t compound, uint32_t option)
+{
+    return stock_tyre_visual(visual) ? checked_tyre_letter(visual, compound) : tyre_letter_of_slot(option, compound);
+}
+
 using swofty_core::utf8_prefix;
 
 struct Event {
     enum Kind : uint8_t { retirement, overtake, collision } kind;
     int64_t a, b;
+};
+
+struct TyreNote {
+    unsigned car = 0;
+    uint32_t option = 0;
+    uint8_t visual = 0xff, actual = 0xff;
+    int32_t compound = 0;
+    char letter = 0;
+    bool operator==(const TyreNote &o) const
+    {
+        return car == o.car && option == o.option && visual == o.visual && actual == o.actual && compound == o.compound &&
+               letter == o.letter;
+    }
 };
 
 struct Observed {
@@ -154,6 +187,13 @@ public:
         std::vector<Event> e;
         e.swap(events_);
         return e;
+    }
+
+    std::vector<TyreNote> take_tyre_notes()
+    {
+        std::vector<TyreNote> n;
+        n.swap(tyre_notes_);
+        return n;
     }
 
     void set_retirements_from_bus(bool on) { retire_from_bus_ = on; }
@@ -375,6 +415,8 @@ private:
         bool have = false;
         uint8_t visual = 0xff, actual = 0xff;
         char letter = 0;
+        uint32_t option = 0;
+        int32_t compound = 0;
         bool damage = false;
         uint8_t state[4] = {};
         float deflation[4] = {};
@@ -458,6 +500,9 @@ private:
     Observed observed_[MAX_CARS];
     bool observed_valid_ = false;
     std::vector<Event> events_;
+    std::vector<TyreNote> tyre_notes_;
+    TyreNote tyre_noted_[MAX_CARS] = {};
+    bool tyre_seen_[MAX_CARS] = {};
 
     void reset()
     {
@@ -466,6 +511,7 @@ private:
         std::memset(details, 0, sizeof details);
         std::memset(pit_, 0xff, sizeof pit_);
         std::memset(pit_lane_ok_, 0, sizeof pit_lane_ok_);
+        std::memset(tyre_seen_, 0, sizeof tyre_seen_);
         std::memset(garage_ok_, 0, sizeof garage_ok_);
         reset_timers();
     }
@@ -1148,7 +1194,22 @@ private:
         t.have = true;
         t.visual = vr[L::tyres::visual_stat_id];
         t.actual = act;
-        t.letter = checked_tyre_letter(vr[L::tyres::visual_stat_id], c);
+        t.option = field<uint32_t>(desc, 0, 0);
+        t.compound = c;
+        t.letter = tyre_letter_of(vr[L::tyres::visual_stat_id], c, t.option);
+    }
+
+    void note_tyre(unsigned vid, const Tyre &t)
+    {
+        if (!t.have || (t.letter && stock_tyre_visual(t.visual)))
+            return;
+        TyreNote n{vid, t.option, t.visual, t.actual, t.compound, t.letter};
+        if (tyre_seen_[vid] && tyre_noted_[vid] == n)
+            return;
+        tyre_seen_[vid] = true;
+        tyre_noted_[vid] = n;
+        if (tyre_notes_.size() < 64)
+            tyre_notes_.push_back(n);
     }
 
     void job_tyres()
@@ -1164,6 +1225,7 @@ private:
         for (unsigned vid = 0; vid < MAX_CARS && vid < n; vid++)
             if (racer(vid)) {
                 read_tyre(ptr[vid], tyre_[vid]);
+                note_tyre(vid, tyre_[vid]);
                 if (g_[G_TYRE_AGE] && laps_[vid].have && ptr[vid] && !(ptr[vid] & 7))
                     read_tyre_age(ptr[vid], laps_[vid].completed, tyre_[vid]);
             }
