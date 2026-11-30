@@ -77,22 +77,29 @@ inline char checked_tyre_letter(uint8_t visual, int32_t compound)
 
 inline bool stock_tyre_visual(uint8_t v) { return tyre_letter_of_visual(v) || tyre_letter_of_f2_visual(v); }
 
-inline char tyre_letter_of_slot(uint32_t option, int32_t compound)
+enum class TyreLayout : uint8_t { unknown, f1, f2 };
+
+inline TyreLayout tyre_layout_of(bool has_slot3, int32_t slot3_compound)
 {
-    if (option == 4)
-        return compound >= 3 && compound <= 5 ? 0 : 'W';
-    if (option == 3)
-        return compound == 7 ? 'I' : compound == 5 ? 'H' : 0;
-    if (option > 2 || compound == 2 || compound == 7 || compound == 8)
-        return 0;
-    if (compound >= 3 && compound <= 5 && compound != 3 + int32_t(option))
-        return 0;
-    return "SMH"[option];
+    if (!has_slot3)
+        return TyreLayout::unknown;
+    return slot3_compound == 7                          ? TyreLayout::f1
+           : slot3_compound >= 2 && slot3_compound <= 5 ? TyreLayout::f2
+                                                        : TyreLayout::unknown;
 }
 
-inline char tyre_letter_of(uint8_t visual, int32_t compound, uint32_t option)
+inline char tyre_letter_of_slot(uint32_t option, TyreLayout layout)
 {
-    return stock_tyre_visual(visual) ? checked_tyre_letter(visual, compound) : tyre_letter_of_slot(option, compound);
+    if (option == 4)
+        return 'W';
+    if (option > 3 || layout == TyreLayout::unknown)
+        return 0;
+    return layout == TyreLayout::f1 ? "SMHI"[option] : "USMH"[option];
+}
+
+inline char tyre_letter_of(uint8_t visual, int32_t compound, uint32_t option, TyreLayout layout)
+{
+    return stock_tyre_visual(visual) ? checked_tyre_letter(visual, compound) : tyre_letter_of_slot(option, layout);
 }
 
 using swofty_core::utf8_prefix;
@@ -1196,7 +1203,18 @@ private:
         t.actual = act;
         t.option = field<uint32_t>(desc, 0, 0);
         t.compound = c;
-        t.letter = tyre_letter_of(vr[L::tyres::visual_stat_id], c, t.option);
+        TyreLayout layout = TyreLayout::unknown;
+        if (!stock_tyre_visual(vr[L::tyres::visual_stat_id]) && t.option <= 4) {
+            bool has3 = false;
+            int32_t c3 = -1;
+            for (size_t i = 0; i < count && !has3; i++)
+                if (field<uint32_t>(list, 0, i * L::tyres::desc_stride) == 3) {
+                    uintptr_t v3 = field<uintptr_t>(list, 0, i * L::tyres::desc_stride + L::tyres::desc_visual);
+                    has3 = v3 && m_.get(v3 + L::tyres::visual_compound, c3);
+                }
+            layout = tyre_layout_of(has3, c3);
+        }
+        t.letter = tyre_letter_of(vr[L::tyres::visual_stat_id], c, t.option, layout);
     }
 
     void note_tyre(unsigned vid, const Tyre &t)
