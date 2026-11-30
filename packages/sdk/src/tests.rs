@@ -114,6 +114,9 @@ fn layout_matches_header() {
         "#define SWOFTY_RADIO_TEXT_BYTES 240",
         "} SwoftyRadioLine;",
         "SwoftyCoreRadio(void);",
+        "#define SWOFTY_ADDONS_VERSION 1",
+        "} SwoftyAddons;",
+        "SwoftyCoreAddons(void);",
         "#define SWOFTY_EVENT_CAREER_STARTING \"career.starting\"",
         "SWOFTY_CAREER_START_CONTINUE = 2",
         "} SwoftyCareerStart;",
@@ -295,6 +298,10 @@ fn template_headers_match() {
     assert_eq!(
         include_str!("../../../templates/addon/native/include/swofty/fake_live.hpp"),
         FAKE_LIVE_HEADER
+    );
+    assert_eq!(
+        include_str!("../../../templates/addon/native/include/swofty/addons.hpp"),
+        ADDONS_HEADER
     );
 }
 

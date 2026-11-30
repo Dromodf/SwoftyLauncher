@@ -9,6 +9,7 @@
 #include <string>
 #include <type_traits>
 
+#include <swofty/addons.hpp>
 #include <swofty/d3d12.hpp>
 #include <swofty/ease.hpp>
 #include <swofty/events.hpp>
@@ -1076,8 +1077,48 @@ static void game_memory()
     gm::set_table(nullptr);
 }
 
+namespace addons_fake {
+int on(const char *id)
+{
+    return id && (std::strcmp(id, "swofty.rnd-tyres-thermal") == 0 || std::strcmp(id, "swofty.pirelli-rainbow-tyres") == 0) ? 1
+                                                                                                                            : 0;
+}
+}
+
+static void addons_queries()
+{
+    namespace a = swofty::addons;
+    CHECK(!a::available());
+    CHECK(!a::on("swofty.rnd-tyres-thermal"));
+    CHECK(!a::on(""));
+
+    SwoftyAddons bad_ver{sizeof(SwoftyAddons), 0, addons_fake::on};
+    a::detail::set_table(&bad_ver);
+    CHECK(!a::available());
+    CHECK(!a::on("swofty.rnd-tyres-thermal"));
+
+    SwoftyAddons bad_size{sizeof(uint32_t) * 2, SWOFTY_ADDONS_VERSION, addons_fake::on};
+    a::detail::set_table(&bad_size);
+    CHECK(!a::available());
+    CHECK(!a::on("swofty.rnd-tyres-thermal"));
+
+    SwoftyAddons t{sizeof(SwoftyAddons), SWOFTY_ADDONS_VERSION, addons_fake::on};
+    a::detail::set_table(&t);
+    CHECK(a::available());
+    CHECK(a::on("swofty.rnd-tyres-thermal"));
+    CHECK(a::on("swofty.pirelli-rainbow-tyres"));
+    CHECK(!a::on("swofty.disabled-addon"));
+    CHECK(!a::on(""));
+    // Non-null-terminated string_view slice must still match cleanly.
+    std::string padded = "xxswofty.pirelli-rainbow-tyresyy";
+    CHECK(a::on(std::string_view(padded).substr(2, 28)));
+    a::detail::set_table(nullptr);
+    CHECK(!a::available());
+}
+
 int main()
 {
+    addons_queries();
     game_memory();
     hud_runtime_headers();
     game_assets_wrappers();

@@ -23,6 +23,9 @@ _Static_assert(sizeof(SwoftyText) == 16, "text layout");
 _Static_assert(SWOFTY_MEM_VERSION == 1 && offsetof(SwoftyMem, readable) == 8 && offsetof(SwoftyMem, invalidate) == 16 &&
                    sizeof(SwoftyMem) == 24,
                "memory table version 1 layout");
+_Static_assert(SWOFTY_ADDONS_VERSION == 1 && offsetof(SwoftyAddons, version) == 4 && offsetof(SwoftyAddons, on) == 8 &&
+                   sizeof(SwoftyAddons) == 16,
+               "addons table version 1 layout");
 _Static_assert(SWOFTY_TOO_SMALL == 4 && SWOFTY_SCOPE_CAREER == 2 && SWOFTY_SCOPE_AUTOMATIC == 3 && SWOFTY_PHASE_AFTER == 2,
                "codes");
 
@@ -40,10 +43,11 @@ int main(void)
     SwoftyCoreRegistryFn r = 0;
     SwoftyCoreHooksFn h = 0;
     SwoftyCoreServicesFn s = 0;
+    SwoftyCoreAddonsFn a = 0;
     SwoftyAddonRegisterFn reg = 0;
     api.version = SWOFTY_API_VERSION;
     SwoftyEvBundleResolve b = {sizeof b, 1, 4, "game/williams_2026", "williams", "game/williams_2026", 0, 0};
-    if (api.registry || api.hooks || api.services || r || h || s || reg || phase_count() != 3 || b.size != 56)
+    if (api.registry || api.hooks || api.services || r || h || s || a || reg || phase_count() != 3 || b.size != 56)
         return 1;
     printf("sdk_api_c_test: ok\n");
     return 0;

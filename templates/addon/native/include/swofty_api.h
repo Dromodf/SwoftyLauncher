@@ -658,6 +658,17 @@ typedef struct SwoftyRadio {
     uint32_t (*pending)(void);
 } SwoftyRadio;
 
+/* Enabled-addon queries (swofty/addons.hpp), read through the SwoftyCoreAddons export, so an addon built against
+   this header also loads on an older core (the export is missing there and on() returns 0). Table version 1.
+   on: returns 1 when the addon with that id is enabled in the current launch profile (native or data-only), 0 when
+   it is disabled, unknown, NULL or empty. Safe from any thread, from SWOFTY_REGISTER onward. */
+#define SWOFTY_ADDONS_VERSION 1
+typedef struct SwoftyAddons {
+    uint32_t size;
+    uint32_t version;
+    int (*on)(const char *id);
+} SwoftyAddons;
+
 /* The list a ui tile event (ui.home.tiles, ui.career_content.tiles, ui.car_category.tiles, ui.era.tiles) hands a
    handler, as a versioned table of C functions: payload version 2 carries `const SwoftyTileList *tiles` next to the
    opaque v1 `list`. `self` is the first argument of every function. A function a core does not implement is NULL (check
@@ -2243,6 +2254,7 @@ typedef const SwoftySessionHost *(*SwoftyCoreSessionHostFn)(void);
 typedef uint32_t (*SwoftyCoreLangVersionFn)(void);
 typedef const SwoftyUi *(*SwoftyCoreUiFn)(void);
 typedef const SwoftyRadio *(*SwoftyCoreRadioFn)(void);
+typedef const SwoftyAddons *(*SwoftyCoreAddonsFn)(void);
 
 #define SWOFTY_STAGE_WINDOW 1
 
@@ -2273,6 +2285,7 @@ SWOFTY_EXPORT const SwoftySessionHost *SwoftyCoreSessionHost(void);
 SWOFTY_EXPORT uint32_t SwoftyCoreLangVersion(void);
 SWOFTY_EXPORT const SwoftyUi *SwoftyCoreUi(void);
 SWOFTY_EXPORT const SwoftyRadio *SwoftyCoreRadio(void);
+SWOFTY_EXPORT const SwoftyAddons *SwoftyCoreAddons(void);
 
 #ifdef __cplusplus
 }
