@@ -9,6 +9,7 @@ namespace Swofty.Overcooked2.Core
     internal static class ContentPlates
     {
         private const string RenderPrefix = "Swofty render ";
+        private static readonly HashSet<object> added = new HashSet<object>();
         private static FieldInfo container;
 
         internal static void Install(Harmony harmony, CoreLog log)
@@ -125,28 +126,40 @@ namespace Swofty.Overcooked2.Core
                 R.Set(entry, "m_amountAllowed", 1);
                 mine.Add(entry);
             }
+            List<object> previous = new List<object>(added);
+            added.UnionWith(mine);
             foreach (UnityEngine.Object l in lookups)
             {
-                Array old = (Array)array.GetValue(l) ?? Array.CreateInstance(entryType, 0);
-                List<object> keep = new List<object>();
+                array.SetValue(l, Replace((Array)array.GetValue(l), entryType, added, mine));
+                cached.SetValue(l, false);
+            }
+            foreach (object p in previous)
+            {
+                added.Remove(p);
+            }
+            return lookups.Count;
+        }
+
+        internal static Array Replace(Array old, Type entryType, ICollection<object> ours, IList<object> mine)
+        {
+            List<object> keep = new List<object>();
+            if (old != null)
+            {
                 foreach (object e in old)
                 {
-                    GameObject prefab = e == null ? null : R.Get(e, "m_prefab") as GameObject;
-                    if (e != null && (prefab == null || !prefab.name.StartsWith(RenderPrefix, StringComparison.Ordinal)))
+                    if (e != null && !ours.Contains(e))
                     {
                         keep.Add(e);
                     }
                 }
-                keep.AddRange(mine);
-                Array next = Array.CreateInstance(entryType, keep.Count);
-                for (int i = 0; i < keep.Count; i++)
-                {
-                    next.SetValue(keep[i], i);
-                }
-                array.SetValue(l, next);
-                cached.SetValue(l, false);
             }
-            return lookups.Count;
+            keep.AddRange(mine);
+            Array next = Array.CreateInstance(entryType, keep.Count);
+            for (int i = 0; i < keep.Count; i++)
+            {
+                next.SetValue(keep[i], i);
+            }
+            return next;
         }
 
         private static HashSet<UnityEngine.Object> Gates()
