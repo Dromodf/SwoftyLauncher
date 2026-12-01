@@ -9,6 +9,86 @@ namespace Swofty.Overcooked2.Core
     internal static class ContentPlates
     {
         private const string RenderPrefix = "Swofty render ";
+        private static FieldInfo container;
+
+        internal static void Install(Harmony harmony, CoreLog log)
+        {
+            Type meal = R.T("OverlapModelsMealDecisions");
+            MethodInfo create = meal == null ? null : AccessTools.Method(meal, "CreateRenderChildren");
+            container = R.T("MealCosmeticDecisions") == null ? null : AccessTools.Field(R.T("MealCosmeticDecisions"), "m_container");
+            if (create == null || container == null)
+            {
+                log.Warn("content: the game has no OverlapModelsMealDecisions.CreateRenderChildren; custom food on a plate isn't stacked");
+                return;
+            }
+            harmony.Patch(create, postfix: new HarmonyMethod(typeof(ContentPlates), nameof(StackPostfix)));
+        }
+
+        private static void StackPostfix(object __instance)
+        {
+            try
+            {
+                GameObject box = container.GetValue(__instance) as GameObject;
+                if (box != null)
+                {
+                    Stack(box.transform);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static void Stack(Transform box)
+        {
+            List<Transform> mine = new List<Transform>();
+            foreach (Transform c in box)
+            {
+                if (c.name.StartsWith(RenderPrefix, StringComparison.Ordinal))
+                {
+                    mine.Add(c);
+                }
+            }
+            if (mine.Count < 2)
+            {
+                return;
+            }
+            mine.Sort((a, b) => Footprint(b).CompareTo(Footprint(a)));
+            Bounds bottom = Extent(mine[0]);
+            float lift = bottom.size.y * 0.7f;
+            int toppings = mine.Count - 1;
+            for (int i = 1; i < mine.Count; i++)
+            {
+                float angle = toppings == 1 ? 0f : (i - 1) * Mathf.PI * 2f / toppings;
+                float spread = toppings == 1 ? 0f : bottom.extents.x * 0.35f;
+                mine[i].position += new Vector3(Mathf.Cos(angle) * spread, lift, Mathf.Sin(angle) * spread);
+            }
+        }
+
+        private static float Footprint(Transform t)
+        {
+            Bounds b = Extent(t);
+            return b.size.x * b.size.z;
+        }
+
+        private static Bounds Extent(Transform t)
+        {
+            Bounds b = new Bounds(t.position, Vector3.zero);
+            bool any = false;
+            foreach (Renderer r in t.GetComponentsInChildren<Renderer>())
+            {
+                if (!any)
+                {
+                    b = r.bounds;
+                    any = true;
+                }
+                else
+                {
+                    b.Encapsulate(r.bounds);
+                }
+            }
+            return b;
+        }
 
         internal static int Add(IList<KeyValuePair<ScriptableObject, GameObject>> forms, Transform parent)
         {
