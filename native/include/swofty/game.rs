@@ -23790,6 +23790,46 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Snd_CarAudio_Aux1Switch: Binding = Binding {
+        id: "site_Snd_CarAudio_Aux1Switch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_Aux2Switch: Binding = Binding {
+        id: "site_Snd_CarAudio_Aux2Switch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_Aux3Switch: Binding = Binding {
+        id: "site_Snd_CarAudio_Aux3Switch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_CabinSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_CabinSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_EngineSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_EngineSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_ExhaustSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_ExhaustSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_GearboxSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_GearboxSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_SwitchesSet: Binding = Binding {
+        id: "site_Snd_CarAudio_SwitchesSet",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Team_LoadInsertCall: Binding = Binding {
         id: "site_Team_LoadInsertCall",
         kind: "call",
