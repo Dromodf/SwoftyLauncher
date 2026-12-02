@@ -186,6 +186,7 @@ UNITS = [
     Unit('resume_press', 'Resume list row press checks unit test'),
     Unit('tile_list_select', 'Tile list select guard unit test'),
     Unit('timing_live', 'Live to timing tower adapter test'),
+    Unit('osd_editor', 'HUD editor preset layers, element keys, layer file and canvas geometry unit test'),
     Unit('toast', 'Lap toast message and state machine unit test'),
     Unit('track_acclim', 'Track acclimatisation guard decision unit test'),
     Unit('track_data_lookup', 'Track data lookup guard unit test (the game\'s GetTrack bytes)'),
