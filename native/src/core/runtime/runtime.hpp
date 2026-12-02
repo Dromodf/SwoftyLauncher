@@ -263,6 +263,8 @@ void garage_placement_reset();
 bool garage_placement_listening();
 bool save_heap_raised(uint64_t &bytes);
 std::string track_select_time_trial();
+// The track code of the track record the game last looked up (the track select's selected track), or empty.
+std::string track_select_looked_up();
 uint8_t *team_record_of(uint16_t stat);
 void team_record_inserted(std::function<void(uint16_t, uint8_t *)> fn);
 void quali_tyres_box(uint8_t mask, const std::string &line);

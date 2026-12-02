@@ -11,6 +11,7 @@
 #include <string>
 
 #include "core/apply/tracks/box.hpp"
+#include "core/frontend/track_tabs.hpp"
 #include "core/guards/tracks/track_data_lookup_logic.hpp"
 #include "core/guards/tracks/track_select_logic.hpp"
 
@@ -38,6 +39,10 @@
 // picks from the matched set (melbourne, else the set's first track), so the lookup returns that track's data where it
 // faulted, and the weekend track guard moves the weekend itself to melbourne when the mode starts.
 // SWOFTY_TRACK_LOOKUP_GUARD=0 or off turns it off.
+//
+// The track tabs (frontend/track_tabs.cpp) wrap the Time Trial handler above the guard, in their own mixin set: the
+// Base / Addon tab commands the track select build adds to the screen never reach the game, and a select on an empty
+// tab is dropped. SWOFTY_TRACK_TABS=0 or off turns them off.
 
 namespace {
 
@@ -52,13 +57,15 @@ constexpr const char *TT = "Trk_TimeTrialTrackSelectVm_OnCommandRaised";
 constexpr const char *SITE = "site_Trk_TrackData_SetMatched";
 constexpr const char *LOOKUP_MIXIN = "swofty_core.dll (track data lookup guard)";
 constexpr const char *LOOKUP_ENV = "SWOFTY_TRACK_LOOKUP_GUARD";
+constexpr const char *TABS_MIXIN = "swofty_core.dll (track tabs)";
+constexpr const char *TABS_ENV = "SWOFTY_TRACK_TABS";
 constexpr uintptr_t RECORD_STAT_ID = 0x01, RECORD_NAME = 0xd0;
 constexpr uint32_t LOG_FIRST = 8;
 constexpr int LOOKUP_LOG_FIRST = 8;
 
 using Handler = void *(void *vm, uint32_t **cmd);
 
-Handler *gp_orig, *tt_orig;
+Handler *gp_orig, *tt_orig, *tabs_orig;
 std::atomic<uintptr_t> last_record{0};
 std::atomic<uint64_t> counter{0}, record_seq{0}, select_seq{0};
 std::atomic<bool> live, lookup_live;
@@ -138,6 +145,16 @@ void *gp_entry(void *vm, uint32_t **cmd) { return handle(gp_orig, vm, cmd, ts::A
 
 void *tt_entry(void *vm, uint32_t **cmd) { return handle(tt_orig, vm, cmd, ts::SELECT_PRESSED, true); }
 
+void *tabs_entry(void *vm, uint32_t **cmd)
+{
+    uint32_t hash = 0;
+    uintptr_t p = 0;
+    if (cmd && mem::read(reinterpret_cast<uintptr_t>(cmd), p) && p && mem::read(p, hash) &&
+        frontend::track_tabs::handled(vm, hash))
+        return nullptr;
+    return tabs_orig(vm, cmd);
+}
+
 class TrackSelectGuard final : public guards::Guard {
 public:
     TrackSelectGuard() : Guard(guards::CoreSetId::track_select) {}
@@ -152,6 +169,15 @@ private:
             swofty::log("[tracks] track select guard off (SWOFTY_TRACK_GUARD=%s)", v);
         if (!lookup)
             swofty::log("[tracks] track data lookup guard off (SWOFTY_TRACK_LOOKUP_GUARD=%s)", lv);
+        char tv[16] = {};
+        std::string missing;
+        if (guards::env_off(TABS_ENV, tv))
+            swofty::log("[tracks] track tabs off (%s=%s)", TABS_ENV, tv);
+        else if (!swofty::api->resolve(TT) || !frontend::track_tabs::resolve(missing))
+            swofty::log("[tracks] track tabs off: needs %s, which this build does not resolve",
+                        missing.empty() ? TT : missing.c_str());
+        else
+            out.push_back({TABS_MIXIN, {{TT, SWOFTY_MIXIN_WRAP, 110, (void *)&tabs_entry, (void **)&tabs_orig}}});
         if (!swofty::api->resolve(SITE)) {
             if (select)
                 swofty::log("[tracks] track select guard off: needs %s, which this build does not resolve", SITE);
@@ -182,6 +208,11 @@ private:
                         guards::install_state(site, "armed: a track data lookup for a track with no record reads melbourne's "
                                                     "track data (else the first track's) instead of faulting"));
         }
+        if (offered_set(TABS_MIXIN))
+            swofty::log("[tracks] track tabs %s",
+                        guards::install_state(runtime::core_mixins_active(TABS_MIXIN),
+                                              "armed: the Time Trial track select lists its Base and Addon tracks on "
+                                              "two tabs"));
         if (!offered_set(MIXIN))
             return;
         live = site && runtime::core_mixins_active(MIXIN);
@@ -204,6 +235,15 @@ std::string track_select_time_trial()
 {
     std::lock_guard<std::mutex> lk(confirmed_lock);
     return confirmed_time_trial;
+}
+
+std::string track_select_looked_up()
+{
+    uintptr_t rec = last_record.load(std::memory_order_relaxed), at = 0;
+    std::string name;
+    if (!rec || !mem::read(rec + RECORD_NAME, at) || !mem::c_string(at, name, 64))
+        name.clear();
+    return name;
 }
 
 }
