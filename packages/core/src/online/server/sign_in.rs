@@ -586,6 +586,13 @@ mod tests {
                 let mut request = [0u8; 4096];
                 let _ = stream.read(&mut request);
                 let _ = stream.write_all(reply.as_bytes());
+                let _ = stream.flush();
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                while let Ok(n) = stream.read(&mut request) {
+                    if n == 0 {
+                        break;
+                    }
+                }
             }
         });
         format!("http://{addr}")
@@ -708,6 +715,13 @@ mod tests {
                 let mut request = [0u8; 4096];
                 let _ = stream.read(&mut request);
                 let _ = stream.write_all(reply.as_bytes());
+                let _ = stream.flush();
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                while let Ok(n) = stream.read(&mut request) {
+                    if n == 0 {
+                        break;
+                    }
+                }
             }
         });
         format!("http://{addr}")
