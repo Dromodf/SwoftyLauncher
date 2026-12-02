@@ -278,6 +278,7 @@ impl Pipeline<'_, '_> {
                 return Err(Error::Resolve(missed));
             }
             applied.id_aliases = ids.id_aliases();
+            applied.id_aliases.drop_live_ids(&db.db);
             built.lines.extend(ids.summary());
             if run.checking {
                 applied.row_ids_unsaved = ids.unsaved();
