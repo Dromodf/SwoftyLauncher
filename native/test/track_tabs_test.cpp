@@ -1,6 +1,7 @@
-// Host-native unit test for the Time Trial track select's Base / Addon tabs (native/src/core/frontend/track_tabs_logic.hpp):
-// which commands are the tabs', which tab a track_list entry belongs in, the tab the screen opens on, the rows of a
-// tab and where the selection lands. Built and run by native/test/run_tests.sh track_tabs.
+// Host-native unit test for the track selects' Base / Addon tabs (native/src/core/frontend/track_tabs_logic.hpp): which
+// commands are the tabs', which tab a track_list entry belongs in, the tab the screen opens on, the rows of a tab,
+// where the selection lands, and the list each Grand Prix round steps through. Built and run by
+// native/test/run_tests.sh track_tabs.
 
 #include "core/frontend/track_tabs_logic.hpp"
 
@@ -78,6 +79,30 @@ int main()
     CHECK(tt::refuse_select(true, 0), "a select on an empty tab is refused");
     CHECK(!tt::refuse_select(true, 3), "a select on a tab with rows reaches the game");
     CHECK(!tt::refuse_select(false, 0), "a select before the tabs were built reaches the game");
+
+    CHECK(tt::changes_rounds(0x56f9ad5au) && tt::changes_rounds(0x376c04d8u) && tt::changes_rounds(0xcf84cb3eu),
+          "inserting or removing a Grand Prix round refills the rounds' lists");
+    CHECK(!tt::changes_rounds(0xdcd54bcbu) && !tt::changes_rounds(0xfc8f026cu),
+          "a track change or the confirm leaves the rounds' lists alone");
+
+    CHECK((tt::round_rows(addon, 1, entries.size()) == std::vector<size_t>{1, 4}),
+          "a round on an Addon track steps through the Addon tab");
+    CHECK((tt::round_rows(addon, 2, entries.size()) == std::vector<size_t>{1, 2, 4}),
+          "a round on a Base track keeps it in its place among the Addon tracks");
+    CHECK((tt::round_rows(addon, 0, entries.size()) == std::vector<size_t>{0, 1, 4}), "its track can come first");
+    CHECK((tt::round_rows(rows, 4, entries.size()) == std::vector<size_t>{0, 2, 3, 4}), "or last");
+    CHECK((tt::round_rows(addon, tt::NO_ROW, entries.size()) == std::vector<size_t>{1, 4}),
+          "a round with no track steps through the tab");
+    CHECK((tt::round_rows({}, 2, entries.size()) == std::vector<size_t>{2}), "on an empty tab a round keeps only its track");
+    CHECK((tt::round_rows({}, tt::NO_ROW, 3) == std::vector<size_t>{0, 1, 2}),
+          "a round with no track on an empty tab keeps every track, so no list is empty");
+    CHECK(tt::round_rows({}, tt::NO_ROW, 0).empty(), "with no tracks at all there is nothing to step through");
+
+    CHECK(tt::opening_tab(base, entries, {tt::NO_ROW, 1, 0}) == tt::Tab::addon,
+          "the Grand Prix screen opens on the first round with a track's tab");
+    CHECK(tt::opening_tab(base, entries, {2, 1}) == tt::Tab::base, "a first round on a Base track opens Base");
+    CHECK(tt::opening_tab(base, entries, {tt::NO_ROW}) == tt::Tab::base, "with no round on a track it opens on Base");
+    CHECK(tt::round_list_name(3) == "track_tab_round_3", "each round's list is named after its index");
 
     if (failures) {
         printf("%d failure(s)\n", failures);

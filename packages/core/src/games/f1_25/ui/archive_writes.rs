@@ -15,7 +15,7 @@ use super::{
     GAME_ROUTES, HUD_MESSAGES, LEADERBOARD_UI, MESSAGES, MenuBuild, MfdRow, OPTIONS_FLOW, OVERRIDES,
     PERSISTENT_UI, PageRow, Patch, REGIONS, ROUTES, TOOLTIPS, UI_DATA, WIZARD_ROUTES, Writer, car_category,
     career_row, career_select, check, era, home_rows, icons, mfd, mfd_page_rows, mfd_templates, patch,
-    pit_info, rows, stock_rows, tile_image, track_select, ui_file,
+    pit_info, rows, stock_rows, tile_image, track_select, track_select_gp, ui_file,
 };
 use crate::addons::settings::{SessionScreen, UI_DIR, screen_file};
 use crate::{Error, Result, io_err};
@@ -306,6 +306,7 @@ pub(super) struct Frontend {
     pub(super) rows_built: bool,
     pub(super) tile_images_built: bool,
     pub(super) track_select: bool,
+    pub(super) grand_prix: bool,
 }
 
 /// Writes flow_frontend.erp: the home screen with its offline panel, shown or hidden, the transition,
@@ -340,11 +341,26 @@ pub(super) fn write_frontend(
         &mut career_warnings,
     )?;
     let track_select = tracks.is_some();
-    let mut track_rows = Vec::new();
+    let mut added = Vec::new();
     if let Some(mut e) = tracks {
-        track_rows = std::mem::take(&mut e.rows);
+        added = std::mem::take(&mut e.rows);
         frontend.extend(e.patches());
     }
+    let grand_prix = track_select_gp::edit(
+        input,
+        writer,
+        track_select_gp::ARCHIVES[0],
+        &mut career_lines,
+        &mut career_warnings,
+    )?;
+    let grand_prix = match grand_prix {
+        Some(e) => {
+            added.extend(e.added);
+            frontend.push(track_select_gp::Edit::patch(e.ui));
+            true
+        }
+        None => false,
+    };
     let mut home_lines = Vec::new();
     let mut home_warnings = Vec::new();
     let rows = match std::env::var_os("SWOFTY_HOME_ROWS") {
@@ -404,7 +420,7 @@ pub(super) fn write_frontend(
             Box::new(move |_| Ok(templates)),
         ));
     }
-    write_archive_copying(src_h, dst_h, frontend, track_rows, copied, archives)?;
+    write_archive_copying(src_h, dst_h, frontend, added, copied, archives)?;
     if tile_images_built {
         let name = ui_file("flow_frontend.erp");
         let report = check::archive_files(&[(name.as_str(), src_h.as_path(), dst_h.as_path())])?;
@@ -424,6 +440,7 @@ pub(super) fn write_frontend(
         rows_built,
         tile_images_built,
         track_select,
+        grand_prix,
     })
 }
 

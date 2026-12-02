@@ -2422,6 +2422,9 @@ fn a_tile_with_an_image_gets_the_era_tile_templates_and_their_component() {
         track_select::TT_STACK,
         track_select::TT_PILL,
         track_select::TT_HEADER,
+        track_select_gp::SCENE,
+        track_select_gp::STACK,
+        track_select_gp::PILL,
     ];
     let added: Vec<&String> = after
         .iter()
@@ -2471,6 +2474,9 @@ fn no_image_leaves_the_frontend_archive_as_it_was() {
         track_select::TT_STACK,
         track_select::TT_PILL,
         track_select::TT_HEADER,
+        track_select_gp::SCENE,
+        track_select_gp::STACK,
+        track_select_gp::PILL,
     ];
     assert!(
         resource_names(&none)
@@ -2677,8 +2683,8 @@ fn the_time_trial_track_select_becomes_a_tabbed_list_within_the_loader_rules() {
         let pill = read_frag(&dst, track_select::TT_PILL, 0).unwrap();
         let pill = Pkg::parse(&pill).unwrap();
         let root = era::first_root(&pill).unwrap();
-        let x = |name: &str| idf::position(idf::expect(root, name).unwrap()).unwrap()[0];
-        let origin = x("reaction_anim_null") + x("transition_fade_content") + x("transition_content");
+        let x = |name: &str| idf::position(idf::expect(root, name).unwrap()).unwrap_or_default()[0];
+        let origin = track_select::row_origin(root).unwrap();
         let stock_round = 0.10;
         assert!(
             (origin + x("track_flag") - stock_round).abs() < 0.02,
@@ -2692,6 +2698,206 @@ fn the_time_trial_track_select_becomes_a_tabbed_list_within_the_loader_rules() {
     let mut again = Vec::new();
     for rel in track_select::ARCHIVES {
         let edit = track_select::edit(&|r: &str| out.join(r), &none, rel, &mut again, &mut warnings).unwrap();
+        assert!(edit.is_none(), "{rel}: the tabs are added once");
+    }
+    std::fs::remove_dir_all(&out).ok();
+}
+
+#[test]
+#[ignore = "needs SWOFTY_STOCK_GAME, a stock F1 25 folder"]
+fn the_grand_prix_track_select_takes_tabs_within_the_loader_rules() {
+    use node::NodeExt;
+    let off = node::canonical(&Node::Val(swofty_formats::pkg::Val::bool(false)));
+    let stock = std::path::PathBuf::from(std::env::var_os("SWOFTY_STOCK_GAME").expect("set"));
+    let out = std::env::temp_dir().join(format!("swofty-gp-track-select-{}", std::process::id()));
+    std::fs::remove_dir_all(&out).ok();
+    let input = |rel: &str| stock.join(rel);
+    let none = |_: &str, _: &str| None;
+    let packer = Packer::default();
+    let writer = ArchiveWriter::new(&packer);
+    let (mut lines, mut warnings) = (Vec::new(), Vec::new());
+    let front = track_select_gp::ARCHIVES[0];
+    let edit = track_select_gp::edit(&input, &none, front, &mut lines, &mut warnings)
+        .unwrap()
+        .expect("the stock screen takes the tabs");
+    write_archive(
+        &input(&ui_file(front)),
+        &out.join(ui_file(front)),
+        vec![track_select_gp::Edit::patch(edit.ui)],
+        edit.added,
+        &writer,
+    )
+    .unwrap();
+    let written =
+        track_select_gp::write_container(&input, &none, &out, true, &mut lines, &mut warnings, &writer)
+            .unwrap();
+    assert_eq!(written, [track_select_gp::ARCHIVES[1]], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(lines.last().unwrap().contains("in 2 archive(s)"), "{lines:?}");
+    for rel in track_select_gp::ARCHIVES {
+        let dst = out.join(ui_file(rel));
+        let ui = read_frag(&dst, track_select_gp::UI, track_select_gp::FRAGMENT).unwrap();
+        assert!(track_select_gp::has_tabs(&ui).unwrap(), "{rel}");
+        let mut doc = Pkg::parse(&ui).unwrap();
+        let tpl = era::template_mut(doc.root.o_mut().unwrap(), track_select_gp::TEMPLATE).unwrap();
+        let text = node::canonical(tpl);
+        for want in [
+            track_select::TABS,
+            track_select::TAB_SELECTION,
+            track_select::EMPTY,
+            track_select::READY,
+            track_select::BASE_PRESSED,
+            track_select::ADDON_PRESSED,
+            track_select_gp::EMPTY_TEXT,
+            track_select_gp::ROUND_LIST,
+            track_select_gp::SCENE.trim_end_matches(".idf"),
+            "Menu Trigger Left",
+            "Menu Trigger Right",
+            "left_page_secondary_big_icon",
+        ] {
+            assert!(text.contains(want), "{rel}: {want}");
+        }
+        let pages = tpl.find_mut("track_tab_bar.weather_selector.pages").unwrap();
+        assert_eq!(prop_of(pages, "handleInput"), off, "{rel}: LT/RT drive the tabs");
+        let rows = tpl.find_mut("content.track_list.rounds_list").unwrap().clone();
+        let mut rounds = 0;
+        for entry in rows.slot(node::CHILDREN).unwrap() {
+            if !entry.is_node() || entry.type_code() != "UILE" {
+                continue;
+            }
+            rounds += 1;
+            let content = entry.child("content").unwrap();
+            let row_text = node::canonical(content);
+            for want in [
+                format!("{}{}", track_select_gp::CONTEXTUAL, track_select::LENGTH),
+                format!("{}{}\"", track_select_gp::CONTEXTUAL, track_select::CIRCUIT),
+                "circuit_empty".to_owned(),
+                track_select::LENGTH_TEXT.to_owned(),
+            ] {
+                assert!(row_text.contains(&want), "{rel}: {} has {want}", entry.name());
+            }
+            for gone in [
+                "circuit_title",
+                "selected_track.circuit",
+                "selected_track.base_track",
+            ] {
+                assert!(
+                    !row_text.contains(gone),
+                    "{rel}: {} reads no {gone}",
+                    entry.name()
+                );
+            }
+            let toggle = content.child("track_toggle").unwrap();
+            assert!(
+                node::canonical(toggle).contains("\"track_list\""),
+                "{rel}: the toggle keeps track_list"
+            );
+            assert!(
+                content.child(track_select_gp::LENGTH).is_ok(),
+                "{rel}: {}",
+                entry.name()
+            );
+        }
+        assert!(rounds >= 16, "{rel}: {rounds} rows");
+        let flags = tpl.find_mut("content.flags_list.list").unwrap();
+        assert!(
+            node::canonical(flags).contains(track_select_gp::ROUND_LIST),
+            "{rel}: the flags follow the round's list"
+        );
+        let file = ErpFile::open(&dst).unwrap();
+        for name in [
+            track_select_gp::SCENE,
+            track_select_gp::STACK,
+            track_select_gp::PILL,
+        ] {
+            assert!(file.erp.find(name).is_ok(), "{rel} has {name}");
+        }
+        let names = track_select::names_with_shared(
+            &|r: &str| if r == ui_file(rel) { dst.clone() } else { input(r) },
+            rel,
+        )
+        .unwrap();
+        let src = input(&ui_file(rel));
+        let stock_names = track_select::names_with_shared(&input, rel).unwrap();
+        let mut absent_in_stock = BTreeSet::new();
+        for name in [
+            track_select_gp::STOCK_SCENE,
+            track_select::STACK,
+            track_select::PILL,
+            track_select::HEADER,
+        ] {
+            let refs = hub::references(&read_frag(&src, name, 0).unwrap());
+            absent_in_stock.extend(refs.into_iter().filter(|r| !hub::resolves(&stock_names, r)));
+        }
+        let tt_src = input(&ui_file(track_select::ARCHIVES[0]));
+        let tt_names = track_select::names_with_shared(&input, track_select::ARCHIVES[0]).unwrap();
+        let tt_refs = hub::references(&read_frag(&tt_src, track_select::SCENE, 0).unwrap());
+        absent_in_stock.extend(tt_refs.into_iter().filter(|r| !hub::resolves(&tt_names, r)));
+        for name in [
+            track_select_gp::SCENE,
+            track_select_gp::STACK,
+            track_select_gp::PILL,
+        ] {
+            for r in hub::references(&read_frag(&dst, name, 0).unwrap()) {
+                assert!(
+                    absent_in_stock.contains(&r) || hub::resolves(&names, &r),
+                    "{rel}: {name} uses {r}, which isn't there"
+                );
+            }
+        }
+        let scene = Pkg::parse(&read_frag(&dst, track_select_gp::SCENE, 0).unwrap()).unwrap();
+        let root = era::first_root(&scene).unwrap();
+        let panel = track_select::local(
+            root,
+            &[
+                "transition_holder",
+                "transition_holder_content_left_right",
+                "transition_holder_tab",
+                "button_bg_scaler",
+            ],
+        )
+        .unwrap();
+        let right = panel.0 + idf::position(idf::expect(root, "point_tr").unwrap()).unwrap()[0];
+        for name in [track_select::TAB_SCENE, "track_tab_empty_label"] {
+            let e = idf::expect(root, name).unwrap();
+            let (x, y) = (idf::position(e).unwrap()[0], idf::position(e).unwrap()[1]);
+            assert!(
+                x > panel.0 + 2.0 && x < right - 2.0,
+                "{rel}: {name} at x {x:.2} is right of ROUND and TRACK"
+            );
+            assert!(
+                y < panel.1 && y > panel.1 - 0.4,
+                "{rel}: {name} at y {y:.2} is in the panel's header row"
+            );
+        }
+        let stack = idf::expect(root, "custom_track_select_stack").unwrap();
+        assert_eq!(
+            idf::param_str(stack, "fileRef"),
+            Some(track_select_gp::STACK),
+            "{rel}"
+        );
+        let pill = Pkg::parse(&read_frag(&dst, track_select_gp::PILL, 0).unwrap()).unwrap();
+        let root = era::first_root(&pill).unwrap();
+        let x = |name: &str| idf::position(idf::expect(root, name).unwrap()).unwrap_or_default()[0];
+        let origin = track_select::row_origin(root).unwrap();
+        let length = origin + x(track_select::LENGTH_TEXT);
+        assert!(
+            (length - 6.3).abs() < 0.02,
+            "{rel}: the length sits at {length:.2}"
+        );
+        assert!(
+            length + 1.3 < origin + x("toggles"),
+            "{rel}: the length ends before the arrows"
+        );
+        assert!(
+            (origin + x("round_stacker") - 0.10).abs() < 0.02,
+            "{rel}: the round column stays"
+        );
+    }
+    let mut again = Vec::new();
+    for rel in track_select_gp::ARCHIVES {
+        let edit =
+            track_select_gp::edit(&|r: &str| out.join(r), &none, rel, &mut again, &mut warnings).unwrap();
         assert!(edit.is_none(), "{rel}: the tabs are added once");
     }
     std::fs::remove_dir_all(&out).ok();

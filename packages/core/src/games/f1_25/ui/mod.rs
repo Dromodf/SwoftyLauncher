@@ -20,6 +20,7 @@ pub mod rows;
 pub mod stock_rows;
 pub mod tile_image;
 pub mod track_select;
+pub mod track_select_gp;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -260,6 +261,15 @@ pub fn build(
         writer,
         out,
         frontend.track_select,
+        &mut build.lines,
+        &mut build.warnings,
+        archives,
+    )?);
+    hubs.extend(track_select_gp::write_container(
+        input,
+        writer,
+        out,
+        frontend.grand_prix,
         &mut build.lines,
         &mut build.warnings,
         archives,
