@@ -242,45 +242,86 @@ impl Shell {
                 }))
                 .into_any_element()
             }
-            None => ring(
-                h_flex()
-                    .id("mp-login")
+            None => {
+                let busy = self.account.busy || self.game_busy();
+                let game_busy = self.game_busy();
+                let discord = ring(
+                    h_flex()
+                        .id("mp-login")
+                        .occlude()
+                        .h_full()
+                        .flex_shrink_0()
+                        .items_center()
+                        .gap(fixed(10.))
+                        .px(fixed(20.))
+                        .cursor_pointer()
+                        .text_size(fixed(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(0xffffff))
+                        .bg(rgb(crate::ui::discord::BLURPLE))
+                        .hover(|s| s.bg(rgb(crate::ui::discord::BLURPLE_HOVER)))
+                        .when(busy, |d| d.opacity(0.5))
+                        .when(game_busy, |d| {
+                            d.tooltip(|window, cx| {
+                                Tooltip::new(tr("Close the game to sign in or out")).build(window, cx)
+                            })
+                        }),
+                )
+                .child(
+                    svg()
+                        .data(crate::ui::discord::LOGO)
+                        .size(fixed(18.))
+                        .text_color(rgb(0xffffff)),
+                )
+                .children((account != Account::IconOnly).then(|| {
+                    if self.account.busy {
+                        tr("Signing in…")
+                    } else if account == Account::Small {
+                        tr("Log in")
+                    } else {
+                        tr("Log in with Discord")
+                    }
+                }))
+                .on_click(cx.listener(|this, _, _, cx| crate::shell::account::Account::sign_in(this, cx)));
+
+                let email_tip = if game_busy {
+                    tr("Close the game to sign in or out")
+                } else {
+                    tr("Log in with Email")
+                };
+                let email = h_flex()
+                    .id("mp-email-login")
                     .occlude()
+                    .w(fixed(42.))
                     .h_full()
                     .flex_shrink_0()
                     .items_center()
-                    .gap(fixed(10.))
-                    .px(fixed(20.))
+                    .justify_center()
                     .cursor_pointer()
-                    .text_size(fixed(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(0xffffff))
-                    .bg(rgb(crate::ui::discord::BLURPLE))
-                    .hover(|s| s.bg(rgb(crate::ui::discord::BLURPLE_HOVER)))
-                    .when(self.account.busy || self.game_busy(), |d| d.opacity(0.5))
-                    .when(self.game_busy(), |d| {
-                        d.tooltip(|window, cx| {
-                            Tooltip::new(tr("Close the game to sign in or out")).build(window, cx)
-                        })
-                    }),
-            )
-            .child(
-                svg()
-                    .data(crate::ui::discord::LOGO)
-                    .size(fixed(18.))
-                    .text_color(rgb(0xffffff)),
-            )
-            .children((account != Account::IconOnly).then(|| {
-                if self.account.busy {
-                    tr("Signing in…")
-                } else if account == Account::Small {
-                    tr("Log in")
-                } else {
-                    tr("Log in with Discord")
-                }
-            }))
-            .on_click(cx.listener(|this, _, _, cx| crate::shell::account::Account::sign_in(this, cx)))
-            .into_any_element(),
+                    .bg(p.elevated)
+                    .text_color(p.text_muted)
+                    .hover(move |s| s.bg(p.hover).text_color(p.text))
+                    .when(busy, |d| d.opacity(0.5))
+                    .tooltip(move |window, cx| Tooltip::new(email_tip).build(window, cx))
+                    .child(svg().data(crate::dialogs::email_login::LOGO).size(fixed(17.)))
+                    .on_click(cx.listener(|this, _, window, cx| this.open_email_login(window, cx)));
+
+                h_flex()
+                    .id("mp-login-group")
+                    .h_full()
+                    .flex_shrink_0()
+                    .items_stretch()
+                    .child(discord)
+                    .child(
+                        div()
+                            .w(fixed(1.))
+                            .h_full()
+                            .flex_shrink_0()
+                            .bg(hsla(0., 0., 1., 0.16)),
+                    )
+                    .child(email)
+                    .into_any_element()
+            }
         }
     }
 
