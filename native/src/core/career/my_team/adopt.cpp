@@ -745,8 +745,7 @@ void open_waiver(uintptr_t e, uint32_t team)
         waive_from = ab;
         return;
     }
-    swofty::log("[myteam] adopt: %s has no bank accounts to read; it pays its drivers' signing bonuses",
-                team_tag(team).c_str());
+    swofty::log("[myteam] adopt: %s has no bank accounts to read; it pays its drivers' signing bonuses", team_tag(team).c_str());
 }
 
 void close_waiver(const char *when)
@@ -764,8 +763,7 @@ void apply_txn(void *account, void *txn)
     uintptr_t from = waive_from.load(), t = reinterpret_cast<uintptr_t>(txn);
     uint8_t type = 0;
     int32_t amount = 0;
-    if (!from || !mem::read(t, type) ||
-        !al::waived(type, reinterpret_cast<uintptr_t>(account), from, waive_to.load()) ||
+    if (!from || !mem::read(t, type) || !al::waived(type, reinterpret_cast<uintptr_t>(account), from, waive_to.load()) ||
         !mem::read(t + LEDGER_AMOUNT, amount))
         return orig_apply_txn(account, txn);
     waived_count++;
