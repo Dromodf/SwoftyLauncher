@@ -68,7 +68,12 @@ pub(crate) struct Background {
 }
 
 impl Shell {
-    pub fn new(prepared: Prepared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        prepared: Prepared,
+        discord_presence: crate::services::discord_presence::Presence,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let Prepared {
             store,
             library,
@@ -148,6 +153,7 @@ impl Shell {
                 picture_busy: false,
             },
             prefs,
+            discord_presence,
             addon_views: crate::features::sections::AddonViews::default(),
             scaling,
             crashes: crate::dialogs::crash::Crashes::default(),
@@ -181,6 +187,7 @@ impl Shell {
         };
         crate::features::sections::AddonViews::refresh(&mut shell, cx);
         shell.follow_online_access(cx);
+        shell.update_discord_presence();
         shell.rediscover_games(cx);
         match std::env::var("SWOFTY_LAUNCHER_OPEN_PAGE").as_deref() {
             Ok("saves") => shell.open_page(Page::Careers, cx),
