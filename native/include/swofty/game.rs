@@ -4543,6 +4543,7 @@ pub type Game_CareerOnlineDocumentComponent_Initialise_t =
 pub type Game_CareerSetup_ResetEntrants_t = unsafe extern "C" fn(setup: *mut c_void);
 pub type Game_CareerWizardAddonDrivers_HandleChoice_t = unsafe extern "C" fn(vm: *mut c_void, cmdHash: u32);
 pub type Game_CareerWizard_AddOption_t = unsafe extern "C" fn(wizard: *mut c_void, option: u8);
+pub type Game_CareerWizard_PushAfterSettings_t = unsafe extern "C" fn(wizard: *mut c_void);
 pub type Game_CareerWizard_PushNextStep_t = unsafe extern "C" fn(wizard: *mut c_void);
 pub type Game_CareerWizard_StartsInF1_t = unsafe extern "C" fn(
     entrants: *mut c_void,
@@ -9332,6 +9333,11 @@ pub mod bindings {
     };
     pub const Game_CareerWizard_AddOption: Binding = Binding {
         id: "Game_CareerWizard_AddOption",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CareerWizard_PushAfterSettings: Binding = Binding {
+        id: "Game_CareerWizard_PushAfterSettings",
         kind: "func",
         status: Status::Experimental,
     };
