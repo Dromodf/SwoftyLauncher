@@ -69,6 +69,7 @@ pub struct Shell {
     pub(crate) news_scroll: crate::features::news::NewsScroll,
     pub(crate) browser: crate::features::browser::Browser,
     pub(crate) levels: crate::features::levels::Levels,
+    pub(crate) modpacks: crate::features::modpacks::Modpacks,
     pub(crate) shaders: Entity<crate::features::shaders::ShadersView>,
     pub(crate) tools: crate::features::tools::Carousel,
     pub(crate) settings: crate::features::settings::Settings,

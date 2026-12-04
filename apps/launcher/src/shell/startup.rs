@@ -131,6 +131,7 @@ impl Shell {
             news_scroll: Default::default(),
             browser,
             levels: crate::features::levels::Levels::new(window, cx),
+            modpacks: crate::features::modpacks::Modpacks::started(&root),
             shaders,
             tools: Default::default(),
             settings: Default::default(),
@@ -192,6 +193,7 @@ impl Shell {
             Ok("multiplayer") => shell.open_page(Page::Multiplayer, cx),
             Ok("time-trial" | "timetrial") => shell.open_page(Page::Online, cx),
             Ok("browser") => shell.open_page(Page::Browser, cx),
+            Ok("modpacks") => shell.open_page(Page::Modpacks, cx),
             Ok("levels") => shell.open_page(Page::Levels, cx),
             Ok("settings") => shell.open_page(Page::Settings, cx),
             Ok("account") => {
