@@ -16,6 +16,7 @@ use gpui_kit::component::{TitleBar, v_flex};
 use gpui_kit::*;
 
 fn main() {
+    swofty_core::tls::install();
     if std::env::args().any(|a| a == "--selection-demo") {
         app::selection_demo::run();
         return;
