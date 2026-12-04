@@ -30,6 +30,7 @@ pub(crate) struct Modpacks {
     turn_on: BTreeSet<String>,
     asked_icons: BTreeSet<String>,
     debug_installed: BTreeSet<String>,
+    expanded: BTreeSet<String>,
 }
 
 impl Modpacks {

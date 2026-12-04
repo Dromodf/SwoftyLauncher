@@ -63,6 +63,15 @@ impl Modpack {
             .collect()
     }
 
+    /// The features its description lists, one a line; a bullet in front of a line is dropped.
+    pub fn features(&self) -> Vec<&str> {
+        self.description
+            .lines()
+            .map(|l| l.trim().trim_start_matches(['•', '-', '*']).trim())
+            .filter(|l| !l.is_empty())
+            .collect()
+    }
+
     /// Its addons that aren't installed yet.
     pub fn missing(&self, installed: &BTreeSet<String>) -> Vec<String> {
         self.addons
@@ -139,6 +148,18 @@ mod tests {
 
     fn set(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn features_are_the_description_lines_without_bullets() {
+        let m = Modpack {
+            description: "• Real liveries\n\n- Progressive Career\n  Fifty seasons ".into(),
+            ..Modpack::default()
+        };
+        assert_eq!(
+            m.features(),
+            ["Real liveries", "Progressive Career", "Fifty seasons"]
+        );
     }
 
     #[test]

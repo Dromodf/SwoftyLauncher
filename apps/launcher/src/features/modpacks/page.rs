@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -18,6 +19,12 @@ use crate::ui::scale::{Hit, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 
+const CARD_MIN: f32 = 340.;
+const GAP: f32 = 16.;
+const ART: f32 = 64.;
+const STRIP: f32 = 26.;
+const STRIP_GAP: f32 = 5.;
+
 impl Shell {
     pub(crate) fn modpacks_page(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         self.debug_install_modpack(cx);
@@ -33,14 +40,26 @@ impl Shell {
         let subtitle =
             tr("Addons that go together, installed in one go into their own Library folder").to_owned();
         let installed = self.installed_ids();
-        let cards: Vec<AnyElement> = self
-            .modpacks
-            .list
-            .clone()
-            .iter()
-            .map(|m| self.modpack_card(m, &installed, p, cx))
+        let width = self.layout.content_width;
+        let columns = (((width + GAP) / (CARD_MIN + GAP)).floor() as usize).max(1);
+        let card_w = ((width - GAP * (columns - 1) as f32) / columns as f32).floor() - 1.;
+        let list = self.modpacks.list.clone();
+        let rows: Vec<AnyElement> = list
+            .chunks(columns)
+            .map(|chunk| {
+                h_flex()
+                    .flex_shrink_0()
+                    .items_stretch()
+                    .gap(px(GAP))
+                    .children(
+                        chunk
+                            .iter()
+                            .map(|m| self.modpack_card(m, &installed, card_w, p, cx)),
+                    )
+                    .into_any_element()
+            })
             .collect();
-        let empty = cards.is_empty().then(|| {
+        let empty = rows.is_empty().then(|| {
             let text = match (&self.modpacks.error, fetching) {
                 (_, true) => tr("Loading mod packs…").to_owned(),
                 (Some(e), false) => trf!("Couldn't load the mod packs: {error}", error = e),
@@ -63,9 +82,9 @@ impl Shell {
                     .px(px(GUTTER))
                     .pt(px(4.))
                     .pb(px(24.))
-                    .gap(px(16.))
+                    .gap(px(GAP))
                     .children(empty)
-                    .children(cards),
+                    .children(rows),
             )
             .into_any_element()
     }
@@ -74,6 +93,7 @@ impl Shell {
         &self,
         m: &Modpack,
         installed: &BTreeSet<String>,
+        width: f32,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -82,37 +102,30 @@ impl Shell {
         let have = m.addons.iter().filter(|a| installed.contains(*a)).count();
         let total = m.addons.len();
         let launcher = current_version();
-        let download: u64 = m
-            .missing(installed)
-            .iter()
-            .filter_map(|id| self.browser.find(id))
-            .filter_map(|a| a.offered(&launcher))
-            .map(|v| v.size)
-            .sum();
-        let icon = match self.pack_icon(m.icon.as_deref()) {
-            Some(image) => div()
-                .size(px(76.))
-                .flex_shrink_0()
-                .rounded(px(16.))
-                .overflow_hidden()
-                .child(img(image).size_full()),
-            None => badge(IconName::Layers, 76., p),
+        let size_of = |id: &str| {
+            self.browser
+                .find(id)
+                .and_then(|a| a.offered(&launcher))
+                .map(|v| v.size)
         };
+        let all: u64 = m.addons.iter().filter_map(|id| size_of(id)).sum();
+        let download: u64 = m.missing(installed).iter().filter_map(|id| size_of(id)).sum();
         let mut facts = vec![trn(total, "{count} addon", "{count} addons")];
-        match have {
-            0 => {}
-            n if n == total => facts.push(tr("all installed").to_owned()),
-            n => facts.push(trf!("{count} installed", count = n)),
+        match (have, download) {
+            (0, _) if all > 0 => facts.push(format::size(all)),
+            (h, d) if h < total && d > 0 => facts.push(trf!("{size} to download", size = format::size(d))),
+            _ => {}
         }
-        if download > 0 {
-            facts.push(trf!("{size} to download", size = format::size(download)));
+        if let Some(when) = swofty_core::catalog::epoch(&m.updated_at) {
+            facts.push(trf!("Updated {when}", when = format::ago_since(when as f64)));
         }
-        let button = self.modpack_button(m, &standing, pending, cx);
+        let button = self.modpack_button(m, &standing, pending, cx).w_full();
         let progress = (pending > 0).then(|| ProgressBar::new(have as f32 / total.max(1) as f32).height(3.));
-        let chips = m.addons.iter().map(|id| self.modpack_chip(id, installed, p));
         v_flex()
             .id(SharedString::from(format!("modpack-{}", m.id)))
-            .p(px(18.))
+            .w(px(width))
+            .flex_none()
+            .p(px(16.))
             .gap(px(14.))
             .rounded(px(12.))
             .border_1()
@@ -121,53 +134,207 @@ impl Shell {
                 _ => p.border,
             })
             .bg(p.surface)
-            .child(
-                h_flex()
-                    .gap(px(16.))
-                    .items_start()
-                    .child(icon)
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(px(19.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate()
-                                    .child(m.name.clone()),
-                            )
-                            .when(!m.summary.is_empty(), |d| {
-                                d.child(
-                                    div()
-                                        .text_size(px(13.5))
-                                        .line_height(px(20.))
-                                        .text_color(p.text_muted)
-                                        .child(m.summary.clone()),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(p.text_placeholder)
-                                    .child(facts.join(" · ")),
-                            ),
-                    )
-                    .child(button),
-            )
-            .when(!m.description.is_empty(), |d| {
+            .hover(move |s| s.border_color(p.accent))
+            .child(self.modpack_head(m, have, total, facts, p))
+            .when(!m.summary.is_empty(), |d| {
                 d.child(
                     div()
                         .text_size(px(13.))
                         .line_height(px(19.))
                         .text_color(p.text_muted)
-                        .child(m.description.clone()),
+                        .line_clamp(2)
+                        .text_ellipsis()
+                        .child(m.summary.clone()),
                 )
             })
-            .children(progress)
-            .child(h_flex().flex_wrap().gap(px(6.)).children(chips))
+            .children(self.modpack_features(m, p))
+            .child(self.modpack_addons(m, installed, width - 32., p, cx))
+            .child(div().flex_1())
+            .child(v_flex().gap(px(8.)).children(progress).child(button))
             .into_any_element()
+    }
+
+    fn modpack_head(&self, m: &Modpack, have: usize, total: usize, facts: Vec<String>, p: Palette) -> Div {
+        let art = match self.pack_icon(m.icon.as_deref()) {
+            Some(image) => div()
+                .size(px(ART))
+                .flex_shrink_0()
+                .rounded(px(12.))
+                .overflow_hidden()
+                .child(img(image).size_full()),
+            None => badge(IconName::Layers, ART, p),
+        };
+        let status = match have {
+            0 => None,
+            n if n == total => Some((tr("Installed").to_owned(), p.success, IconName::CircleCheck)),
+            n => Some((
+                trf!("{have} of {total} installed", have = n, total = total),
+                p.accent,
+                IconName::Download,
+            )),
+        };
+        h_flex().gap(px(12.)).items_center().child(art).child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(3.))
+                .child(
+                    div()
+                        .text_size(px(16.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .truncate()
+                        .child(m.name.clone()),
+                )
+                .when_some(status, |d, (text, color, icon)| {
+                    d.child(
+                        h_flex()
+                            .gap(px(4.))
+                            .text_size(px(12.))
+                            .text_color(color)
+                            .child(Icon::new(icon).size(px(12.)))
+                            .child(text),
+                    )
+                })
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.text_placeholder)
+                        .truncate()
+                        .child(facts.join(" · ")),
+                ),
+        )
+    }
+
+    fn modpack_features(&self, m: &Modpack, p: Palette) -> Option<Div> {
+        let features = m.features();
+        if features.is_empty() {
+            return None;
+        }
+        Some(v_flex().gap(px(5.)).children(features.into_iter().map(|f| {
+            h_flex()
+                .items_start()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .pt(px(2.))
+                        .child(Icon::new(IconName::Check).size(px(13.)).text_color(p.accent)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.5))
+                        .line_height(px(18.))
+                        .child(f.to_owned()),
+                )
+        })))
+    }
+
+    fn modpack_addons(
+        &self,
+        m: &Modpack,
+        installed: &BTreeSet<String>,
+        width: f32,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let total = m.addons.len();
+        let open = self.modpacks.expanded.contains(&m.id);
+        let target = m.id.clone();
+        let toggle = Button::new(SharedString::from(format!("modpack-more-{}", m.id)))
+            .ghost()
+            .tap_sm()
+            .icon(if open {
+                IconName::ChevronUp
+            } else {
+                IconName::ChevronDown
+            })
+            .label(if open { tr("Hide list") } else { tr("Show list") })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.modpacks.expanded.remove(&target) {
+                    this.modpacks.expanded.insert(target.clone());
+                }
+                cx.notify();
+            }));
+        let head = h_flex()
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.text_placeholder)
+                    .child(trn(total, "Includes {count} addon", "Includes {count} addons")),
+            )
+            .child(toggle);
+        if open {
+            return v_flex()
+                .gap(px(2.))
+                .child(head)
+                .children(m.addons.iter().map(|id| self.modpack_addon_row(id, installed, p)));
+        }
+        let fit = (((width + STRIP_GAP) / (STRIP + STRIP_GAP)).floor() as usize).max(2);
+        let shown = if total > fit { fit - 1 } else { total };
+        let more = (total > shown).then(|| {
+            div()
+                .size(px(STRIP))
+                .flex_shrink_0()
+                .rounded(px(6.))
+                .bg(p.background)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(11.))
+                .text_color(p.text_muted)
+                .child(format!("+{}", total - shown))
+        });
+        v_flex().gap(px(6.)).child(head).child(
+            h_flex()
+                .gap(px(STRIP_GAP))
+                .children(
+                    m.addons
+                        .iter()
+                        .take(shown)
+                        .map(|id| self.modpack_strip_icon(&m.id, id, installed, p)),
+                )
+                .children(more),
+        )
+    }
+
+    fn modpack_strip_icon(
+        &self,
+        pack: &str,
+        id: &str,
+        installed: &BTreeSet<String>,
+        p: Palette,
+    ) -> Stateful<Div> {
+        let name = self.modpack_addon_name(id);
+        let tip = match installed.contains(id) {
+            true => trf!("{name} · installed", name = name),
+            false => name,
+        };
+        div()
+            .id(SharedString::from(format!("modpack-strip-{pack}-{id}")))
+            .flex_shrink_0()
+            .child(
+                self.catalog_icon_of(id, STRIP, p)
+                    .unwrap_or_else(|| badge(IconName::Puzzle, STRIP, p)),
+            )
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+    }
+
+    fn modpack_addon_name(&self, id: &str) -> String {
+        self.browser
+            .find(id)
+            .map(|a| a.name.clone())
+            .or_else(|| {
+                self.library
+                    .addons
+                    .iter()
+                    .find(|a| a.manifest.id == id)
+                    .map(|a| a.manifest.name.clone())
+            })
+            .unwrap_or_else(|| id.to_owned())
     }
 
     fn modpack_button(
@@ -223,49 +390,43 @@ impl Shell {
         }
     }
 
-    fn modpack_chip(&self, id: &str, installed: &BTreeSet<String>, p: Palette) -> Div {
-        let name = self
-            .browser
-            .find(id)
-            .map(|a| a.name.clone())
-            .or_else(|| {
-                self.library
-                    .addons
-                    .iter()
-                    .find(|a| a.manifest.id == id)
-                    .map(|a| a.manifest.name.clone())
-            })
-            .unwrap_or_else(|| id.to_owned());
+    fn modpack_addon_row(&self, id: &str, installed: &BTreeSet<String>, p: Palette) -> Div {
+        let catalog = self.browser.find(id);
+        let name = self.modpack_addon_name(id);
         let have = installed.contains(id);
         let busy = !have && self.browser.pending(id);
         let failed = !have && !busy && self.browser.failure(id).is_some();
-        let mark = match (have, busy, failed) {
-            (true, _, _) => Some(
-                Icon::new(IconName::CircleCheck)
-                    .size(px(13.))
-                    .text_color(p.success),
-            ),
-            (_, true, _) => Some(
-                Icon::new(IconName::LoaderCircle)
-                    .size(px(13.))
-                    .text_color(p.accent),
-            ),
-            (_, _, true) => Some(Icon::new(IconName::CircleAlert).size(px(13.)).text_color(p.error)),
-            _ => None,
+        let end = match (have, busy, failed) {
+            (true, _, _) => Icon::new(IconName::CircleCheck)
+                .size(px(14.))
+                .text_color(p.success)
+                .into_any_element(),
+            (_, true, _) => Icon::new(IconName::LoaderCircle)
+                .size(px(14.))
+                .text_color(p.accent)
+                .into_any_element(),
+            (_, _, true) => Icon::new(IconName::CircleAlert)
+                .size(px(14.))
+                .text_color(p.error)
+                .into_any_element(),
+            _ => div()
+                .text_size(px(11.5))
+                .text_color(p.text_placeholder)
+                .children(
+                    catalog
+                        .and_then(|a| a.offered(&current_version()))
+                        .map(|v| format::size(v.size)),
+                )
+                .into_any_element(),
         };
         h_flex()
             .h(px(28.))
-            .pl(px(4.))
-            .pr(px(9.))
-            .gap(px(6.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(p.border_variant)
-            .bg(p.background)
-            .text_size(px(12.))
+            .gap(px(9.))
+            .items_center()
+            .text_size(px(13.))
             .text_color(if have { p.text } else { p.text_muted })
             .children(self.catalog_icon_of(id, 20., p))
-            .child(name)
-            .children(mark)
+            .child(div().flex_1().min_w_0().truncate().child(name))
+            .child(end)
     }
 }
