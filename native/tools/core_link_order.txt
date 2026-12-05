@@ -257,3 +257,4 @@ src/core/frontend/tt_blocked.cpp
 src/core/guards/ai/ai_marker_cap_guard.cpp
 src/core/guards/tracks/collision_pool_guard.cpp
 src/core/audio/radio.cpp
+src/core/frontend/showroom_tiles.cpp

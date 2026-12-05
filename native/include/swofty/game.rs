@@ -4501,6 +4501,8 @@ pub type FeTile_Get_ListFirstEntrantId_t =
 pub type FeTile_Is_EraScenarioAvailable_Thunk_t =
     unsafe extern "C" fn(mode: *mut c_void, setup_mode: *const c_char, entrant_list: *const c_char) -> u8;
 pub type FeTile_ItemBase_Populate_t = unsafe extern "C" fn(item: *mut HomeItem, node: *mut c_void, a7: u32);
+pub type FeTile_ItemWithFiveStrings_Ctor_t =
+    unsafe extern "C" fn(self_: *mut c_void, alloc: *mut c_void, id: *const c_char) -> *mut c_void;
 pub type FeTile_Press_EraTile_t =
     unsafe extern "C" fn(view_model: *mut c_void, command: *mut c_void) -> *mut c_char;
 pub type FeTile_Route_CareerItem_t =
@@ -8923,6 +8925,11 @@ pub mod bindings {
     };
     pub const FeTile_ItemGeneric_Populate: Binding = Binding {
         id: "FeTile_ItemGeneric_Populate",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const FeTile_ItemWithFiveStrings_Ctor: Binding = Binding {
+        id: "FeTile_ItemWithFiveStrings_Ctor",
         kind: "func",
         status: Status::Experimental,
     };
