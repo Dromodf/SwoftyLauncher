@@ -882,6 +882,32 @@ fn the_not_built_mismatch_is_hidden_before_a_build_and_the_build_step_still_guid
 }
 
 #[test]
+fn the_not_built_mismatch_stays_hidden_while_f1_25_starts_after_the_build_step() {
+    use super::fix::hide_unbuilt_mismatch;
+
+    let mut starting = stepped(
+        Phase::WaitingForGame("game".into()),
+        false,
+        vec![
+            step("room", "done"),
+            unbuilt_addons_step(),
+            step("build", "done"),
+            step("game", "active"),
+            step("network", "pending"),
+        ],
+    );
+    starting.problem = Some(mismatch_problem("SwoftyMod and 1 more don't match the host's."));
+    hide_unbuilt_mismatch(&mut starting);
+
+    let addons = starting.steps.iter().find(|s| s.id == "addons").unwrap();
+    assert!(
+        !addons.warns(),
+        "the build step finishing only asks F1 25 to start; the game isn't built yet"
+    );
+    assert!(starting.problem.is_none());
+}
+
+#[test]
 fn a_version_mismatch_has_a_fix_so_it_shows_even_before_a_build() {
     use super::fix::hide_unbuilt_mismatch;
 

@@ -247,10 +247,15 @@ pub(crate) fn hide_unbuilt_mismatch(state: &mut SessionState) {
 }
 
 /// Whether the room's game has been built and started, so its profile now prints from that build: the session
-/// has reached the lobby or the race, or a step after the addons step has finished.
+/// has reached the lobby or the race, or the step that starts F1 25 has finished. The build step finishes when
+/// F1 25 is asked to start, before the game is built, so it doesn't count. A module without a game step counts
+/// any finished step after the addons step.
 fn built_for_room(state: &SessionState) -> bool {
     if matches!(state.phase, Phase::InLobby | Phase::Racing) {
         return true;
+    }
+    if let Some(game) = state.steps.iter().find(|s| s.id == "game") {
+        return game.state == StepState::Done;
     }
     match state.steps.iter().position(|s| s.id == "addons") {
         Some(i) => state.steps[i + 1..].iter().any(|s| s.state == StepState::Done),
