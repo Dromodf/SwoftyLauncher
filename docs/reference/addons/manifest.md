@@ -330,7 +330,7 @@ An op's `when` can also name addons: `"when": { "addon": "track.istanbul_park" }
 - **`options`**: ids from your `options`, in the order the rows show them. At least one, each once. `hidden` options may be listed.
 - **`next`**: the new-career wizard screen CONFIRM opens, `[a-z0-9_]`. Defaults to `career_wizard_season_length_select`.
 
-The page needs your addon on in the profile. An addon has at most one `career_setup`. A launcher before 1.5.13 rejects the field; set `"compat": { "launcher": ">=1.5.13" }` when you use it.
+The page needs your addon on in the profile. An addon has at most one `career_setup`, plus at most one `career_setup_my_team` (same fields, a different `route`) for its My Team content: [A second page for My Team](./in-game-ui#a-second-page-for-my-team). A launcher before 1.5.13 rejects the field; set `"compat": { "launcher": ">=1.5.13" }` when you use it.
 
 ### hub_tab
 

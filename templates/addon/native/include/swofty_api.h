@@ -1541,8 +1541,11 @@ typedef struct SwoftyStandings {
    grid_teams: the real teams of a career data group (f1_career_2025, f1_career_2026):
    [{"team": stat, "label": "...", "name": "...", "drivers": [{"driver": stat, "label": "...", "name": "..."}]}].
    adopt: makes a real team the team of the My Team career being created in this wizard run:
-   {"team": stat or label, "teammate": stat or label}; the teammate is the real driver who stays.
-   adoption: the pending adoption (wizard) or the loaded career's, as {"team", "teammate", "data_group", "state"}.
+   {"team": stat or label, "teammate": stat or label, "driver": stat or label}; the teammate is the real driver who
+   stays; driver (optional) is the driver the player races as, who may be off the team (a teamless driver the
+   adoption seats), and a teamless teammate is seated with him in place of the team's own drivers.
+   adoption: the pending adoption (wizard) or the loaded career's, as {"team", "teammate", "driver", "data_group",
+   "state"}.
    clear_adoption: drops a pending adoption.
    The economy calls (cash .. snapshot) act on the loaded career's player team (its one human entrant) and run on the
    game's flow thread (SWOFTY_ASSET_LATE from another thread or with no career loaded); a write the game did not apply
@@ -1575,9 +1578,22 @@ typedef struct SwoftyStandings {
    pick and hold while the running wizard holds that choice's option (SWOFTY_ASSET_LATE when it holds none);
    the core drops them once it no longer does. skip_setup_question: "facilities" or "car_development", the Background
    tile's middle questions (SWOFTY_ASSET_INVALID for another name); a skipped question takes its first card as the
-   answer. setup_text: a lng_* key the game shows with text while the hold lasts; NULL or "" text drops it. */
-#define SWOFTY_MY_TEAM_VERSION 1
+   answer. setup_text: a lng_* key the game shows with text while the hold lasts; NULL or "" text drops it.
+   Table version 2 adds the Team Principal move (flow thread, a loaded My Team career). switch_team moves the player
+   to an AI race seat of team to_team (stat id; to_kind 0 a database team, 1 a created team): the human entrant row,
+   the owner maps and the facilities' ai_auto flags change hands, and everything else (bank, resource points, R&D,
+   facilities, sponsors, renown, cost cap) stays with its team. flags SWOFTY_MY_TEAM_RELEASE_OLD also releases every
+   row left on the old team to free agency, for a team that is about to close. json (NULL or cap bytes; 512 is plenty,
+   *len is its size without the NUL and nothing is written when it does not fit; the move is never repeated) is {"ok", "code", "error", "from": {"team", "kind"}, "to": {"team", "kind"},
+   "driver", "released"}. A move fires my_team.team_switched; a refused one leaves the career as it was
+   (SWOFTY_REFUSED). offers opens the game's confirm popup with Team Principal offers: request_json {"title", "text",
+   "forced", "flags", "offers": [{"team" (stat id or label), "kind", "name", "line"}]}; *token (may be NULL) is the id
+   the my_team.offer_result event carries once the player has chosen. forced: there is no way out, the popup comes back
+   until an offer is accepted. Accepting calls switch_team with flags. */
+#define SWOFTY_MY_TEAM_VERSION 2
 enum { SWOFTY_MY_TEAM_EXISTING = 1 };
+/* switch_team flags. */
+enum { SWOFTY_MY_TEAM_RELEASE_OLD = 1 };
 
 typedef struct SwoftyMyTeamInfo {
     uint32_t size;
@@ -1613,7 +1629,23 @@ typedef struct SwoftyMyTeam {
     int (*snapshot)(char *json, size_t cap, size_t *len);
     int (*skip_setup_question)(const char *question, int on);
     int (*setup_text)(const char *key, const char *text);
+    int (*switch_team)(uint32_t to_team, uint32_t to_kind, uint32_t flags, char *json, size_t cap, size_t *len);
+    int (*offers)(SwoftyText request_json, uint32_t *token);
 } SwoftyMyTeam;
+
+/* My Team data groups (standard library 1.11, experimental), from the core export SwoftyCoreMyTeamGroups; not a
+   SwoftyApi field. groups answers a JSON array with one object per career data group a My Team career can run on:
+   {"group", "mode", "content", "owner", "stock"}. The stock My Team career comes first (stock true, content
+   "game"), then every My Team content an addon registered (careers = my_team or both), in registration order, with
+   its content id, the addon that registered it and its game mode label. SWOFTY_TOO_SMALL with *len set when cap
+   is too small or json is NULL. */
+#define SWOFTY_MY_TEAM_GROUPS_VERSION 1
+
+typedef struct SwoftyMyTeamGroups {
+    uint32_t size;
+    uint32_t version;
+    int (*groups)(char *json, size_t cap, size_t *len);
+} SwoftyMyTeamGroups;
 
 /* Career R&D (standard library 1.11, experimental), from the core export SwoftyCoreCareerRnd; not a SwoftyApi field.
    Every team's upgrades in both career modes (Driver Career too), and the game's own R&D transitions. Call them on
@@ -2722,6 +2754,7 @@ typedef const SwoftyVoice *(*SwoftyCoreVoiceFn)(void);
 typedef const SwoftyMyTeam *(*SwoftyCoreMyTeamFn)(void);
 typedef const SwoftyCareerWizardChoices *(*SwoftyCoreCareerWizardChoicesFn)(void);
 typedef const SwoftyCareerRnd *(*SwoftyCoreCareerRndFn)(void);
+typedef const SwoftyMyTeamGroups *(*SwoftyCoreMyTeamGroupsFn)(void);
 
 #define SWOFTY_STAGE_WINDOW 1
 
@@ -2758,6 +2791,7 @@ SWOFTY_EXPORT const SwoftyMfd *SwoftyCoreMfd(void);
 SWOFTY_EXPORT const SwoftyMyTeam *SwoftyCoreMyTeam(void);
 SWOFTY_EXPORT const SwoftyCareerWizardChoices *SwoftyCoreCareerWizardChoices(void);
 SWOFTY_EXPORT const SwoftyCareerRnd *SwoftyCoreCareerRnd(void);
+SWOFTY_EXPORT const SwoftyMyTeamGroups *SwoftyCoreMyTeamGroups(void);
 
 #ifdef __cplusplus
 }

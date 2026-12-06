@@ -175,7 +175,7 @@ STANDINGS_ROW
 #undef X
 static_assert(offsetof(SwoftyStandings, constructors) == 4 * sizeof(void *) && SWOFTY_STANDINGS_VERSION == 1);
 
-// SwoftyMyTeamInfo and SwoftyMyTeam (SwoftyCoreMyTeam, table version 1).
+// SwoftyMyTeamInfo and SwoftyMyTeam (SwoftyCoreMyTeam, table version 2).
 #define MY_TEAM_INFO                                                                                                             \
     X(size, 0)                                                                                                                   \
     X(team_stat, 4)                                                                                                              \
@@ -211,9 +211,11 @@ MY_TEAM_INFO
     X(add_sponsor_loyalty, 136)                                                                                                  \
     X(snapshot, 144)                                                                                                             \
     X(skip_setup_question, 152)                                                                                                  \
-    X(setup_text, 160)
-static_assert(sizeof(SwoftyMyTeam) == 168 && alignof(SwoftyMyTeam) == 8 && SWOFTY_MY_TEAM_VERSION == 1 &&
-              SWOFTY_MY_TEAM_EXISTING == 1);
+    X(setup_text, 160)                                                                                                           \
+    X(switch_team, 168)                                                                                                          \
+    X(offers, 176)
+static_assert(sizeof(SwoftyMyTeam) == 184 && alignof(SwoftyMyTeam) == 8 && SWOFTY_MY_TEAM_VERSION == 2 &&
+              SWOFTY_MY_TEAM_EXISTING == 1 && SWOFTY_MY_TEAM_RELEASE_OLD == 1);
 #define X(f, at) static_assert(offsetof(SwoftyMyTeam, f) == (at), #f);
 MY_TEAM_TABLE
 #undef X
@@ -247,6 +249,10 @@ static_assert(sizeof(SwoftyCareerWizardChoices) == 56 && alignof(SwoftyCareerWiz
               SWOFTY_CAREER_WIZARD_CHOICES_VERSION == 1);
 #define X(f, at) static_assert(offsetof(SwoftyCareerWizardChoices, f) == (at), #f);
 WIZARD_CHOICES_TABLE
+// SwoftyMyTeamGroups (SwoftyCoreMyTeamGroups, table version 1).
+static_assert(sizeof(SwoftyMyTeamGroups) == 16 && alignof(SwoftyMyTeamGroups) == 8 && SWOFTY_MY_TEAM_GROUPS_VERSION == 1 &&
+              offsetof(SwoftyMyTeamGroups, size) == 0 && offsetof(SwoftyMyTeamGroups, version) == 4 &&
+              offsetof(SwoftyMyTeamGroups, groups) == 8);
 // SwoftyCareerRnd (SwoftyCoreCareerRnd, table version 1).
 #define CAREER_RND_TABLE                                                                                                         \
     X(size, 0)                                                                                                                   \

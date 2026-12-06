@@ -246,6 +246,10 @@ std::string snapshots_career_now();
 int standings_drop_set(const std::string &data_group, uint32_t best);
 // The addon that registered the career content of data_group (and its save container name), or empty.
 std::string career_content_owner(const std::string &data_group, std::string *save_name = nullptr);
+struct MyTeamContent {
+    std::string id, data_group, mode, owner;
+};
+std::vector<MyTeamContent> career_content_my_team();
 // The save slot a career load selects (site_Game_SaveSlot_Selected), the career id committed when the
 // career tracker sees the career loaded (<mode>:<slot guid>, else the tracker's key), and that id for a
 // tracker key.
