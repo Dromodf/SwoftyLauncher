@@ -1,11 +1,11 @@
 ---
 title: Physics materials and props
-description: The game's physics material records by code, the loose barrier props' activation impulse, ropes and chain joints, and the car collision effects' thresholds.
+description: The game's physics material records by code, the loose barrier props' activation impulse, ropes and chain joints, the rigid-body and joint templates props are built from, and the car collision effects' thresholds.
 ---
 
 # Physics materials and props
 
-`swofty/systems/physics.hpp` tunes what the game's physics reads when cars meet the track's furniture: the physics material records, the loose barrier props and the collision effects. It is experimental. Each part stays unavailable until its knowledge-base rows have independent verify rows (see [Status](#status)). Every call is safe from any thread, and a value is a plain store the game reads on its next use. [When a setting takes effect](#when-a-setting-takes-effect) says when that is for each one.
+`swofty/systems/physics.hpp` tunes what the game's physics reads when cars meet the track's furniture: the physics material records, the loose barrier props, the templates those props are built from and the collision effects. It is experimental. Each part stays unavailable until its knowledge-base rows have independent verify rows (see [Status](#status)). Every call is safe from any thread, and a value is a plain store the game reads on its next use. [When a setting takes effect](#when-a-setting-takes-effect) says when that is for each one.
 
 ## Materials
 
@@ -67,7 +67,7 @@ A contact takes the geometric mean of its two materials, so softening one pair b
 - `Result::invalid` for the same code twice, an unknown code or a value out of range, and `Result::late` as for `set`.
 - An override with softness also turns on the core's softness fix for the pairs neither side gates, so no other pair inherits its spring.
 
-
+## Loose barrier props
 
 ```cpp
 ph::set(ph::Prop::tecpro, ph::BreakableField::activation_impulse, 1200.0f);
@@ -87,6 +87,39 @@ TecPro blocks and tyre walls are breakable props: each piece stands still until 
 
 0 puts the stock value back (for `activation_impulse`, the value each piece was built with).
 
+## Templates
+
+```cpp
+ph::set("_rbTyreWall", ph::BodyField::max_linear_speed, 25.0f);
+ph::set("_rbTyreWall", ph::BodyField::linear_damping, 0.2f);
+ph::set("cDeformableTyreWallLateral", ph::JointField::break_linear_impulse, 4000.0f);
+ph::reset_body("_rbTyreWall");
+ph::reset_all_templates();
+```
+
+The game builds each loose prop's bodies and joints from named templates it parses once as it starts: rigid-body templates (`_rbTyreWall`, `_rbDRUB`, ...) and constraint templates (`cDeformableTyreWallLateral`, ...). A template caps how a loose piece can move: stock tyre walls and TecPro blocks may not go faster than 3 m/s or turn faster than 1 to 2 rad/s, so even a piece that comes loose barely moves.
+
+| `BodyField` | Game name | Range |
+|---|---|---|
+| `max_linear_speed` | maxLinSpeed | 0.01 to 1.9e19 m/s (stock barriers 3; 1.8e19 is the game's "no limit") |
+| `max_angular_speed_x`, `_y`, `_z` | maxAngVelX..Z | 0.01 to 1.9e19 rad/s |
+| `linear_damping` | linDamping | 0 to 100 |
+| `angular_damping_x`, `_y`, `_z` | angDamping | 0 to 100 |
+
+| `JointField` | Game name | Range |
+|---|---|---|
+| `break_linear_impulse`, `break_angular_impulse` | breakLinearImpulse, breakAngularImpulse | 1 to 1.9e19 (stock 1.8e19: never breaks) |
+| `rotation_limit`, `twist_limit` | rotationLimitAngle, twistLimitAngle | 0 to 3.1416 rad |
+| `linear_limit_min_x` .. `_max_z` | linearLimitAABBMin, Max | -10 to 10 m |
+
+- `set` writes the template at once and again as every session load starts. The game copies a template into each prop as it builds a session's track, so the props of the next session load take it; the props already on track keep what they were built with.
+- `reset` (one field), `reset_body`, `reset_joint` and `reset_all_templates` put the stock values back the same way. The templates outlive sessions, so a set value stays until it is reset.
+- Up to 32 templates; a 33rd answers `Result::refused`.
+- `get` answers the set value, else the template's own.
+- Before the game has parsed its templates, `get` answers `Result::late` and `set` keeps the value for the next session load (also `Result::late`).
+- `Result::invalid` for a name the parsed templates do not have, a rigid-body name given a `JointField` or the other way round, or a value out of range.
+- As a session load starts, the core logs each template field it wrote with the stock value, and any name it could not find.
+
 ## Collision effects
 
 ```cpp
@@ -105,8 +138,18 @@ ph::set(ph::CollisionVfx::scrape_cooldown, 0.25f);
 | `rope_length`, chain scales | when a piece comes loose: the game builds its rope and chain joints at that moment, so a set reaches the next piece hit, mid-session included |
 | Collision effects | at once, and again whenever the game builds its effects manager |
 | Pair overrides | from the end of the running physics step, until `reset_pair`, `reset_all_pairs` or the session unloads |
+| Templates | at the next session load: the game copies them into the props as it builds the track. The core writes them when set and again as `StateLoadSession` enters; a set made later than that, in a `flow.state` handler for that state included, reaches the session after |
 
-Not offered: the global joint and rigid-body templates (break limits, prop masses) and the loose-piece pool sizes. The game parses the templates once as it starts and copies them into each track's props as the session loads (`flow.state` `StateLoadSession` entering is the last moment a template write reaches that session). The pool sizes (60 TecPro, 10 others) are code constants.
+Not offered: prop masses (they come from the shapes' density, not the templates) and the loose-piece pool sizes (60 TecPro, 10 others), which are code constants.
+
+## Barrier log
+
+The core logs what the loose barrier props do, so a test run shows whether a track has any and what woke them:
+
+- As a session starts (`StateSession` entering), a `[physics] breakable props parsed for this session` line: how many TecPro, tyre wall and other breakable props the track built and the activation impulse each kind holds now, then one line for each of the first 40 TecPro and tyre wall props with its name and world position, and one line per other prop name with its count.
+- Each piece that comes loose, for the first 20 of a session: its name, position and the activation impulse it needs, with the contact impulse that woke it and the two materials of that contact.
+- As the session ends (`StateSession` exiting), one line with the contacts on breakable props and the hardest of them against the impulse its prop needed, how many pieces came loose, and how many rope and chain joints the game made and the core rewrote.
+
 
 ## State
 
@@ -133,5 +176,6 @@ default: /* invalid: an unknown code or field */ break;
 | `Part::activation` | on: `Game_Breakable_ParseActivation` (`int (void *comp, void *props)`, comp+0xe8) |
 | `Part::pairs` | on with the materials: the overrides apply in the `Ne_PhysMaterial_CombinePair` hook and clear the same pair caches |
 | `Part::collision_vfx` | on: the manager is taken from `Game_RacingVehicles_Initialise`'s module after it returns, and its two fields have independent agrees |
+| `Part::templates` | off until the template library's vector and names (`PhysicsTemplateLibrary.templates`) have an independent verify row: the library is taken from `Game_Read_PhysicsWorldConfig`'s module after it returns, the field offsets have agrees from both template parsers and the prop builder, and a template's kind is checked against its class before any write |
 
 `physics::available()` is true once any part is on, and a part that is off answers `Result::unavailable`. At boot the core logs what each part still needs in a `[physics] ... off: needs ...` line, and a `[physics] physics operations armed: ...` line with every part's state.
