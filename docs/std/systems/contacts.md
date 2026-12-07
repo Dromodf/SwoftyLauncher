@@ -35,7 +35,7 @@ The game passes every contact that has a car's body (`CARB`) or wheel (`CARW`) o
 | `point`, `normal` | world space; the normal as the game passes it |
 | `velocity` | the car's velocity at the point minus the other side's; static track counts as still |
 
-A car-vs-car contact is not passed. At most eight handlers subscribe at once; `on_world_contact` returns an empty `Subscription` for a ninth, and destroying the `Subscription` unsubscribes.
+A car-vs-car contact is not passed, nor one the game drops before its solver (a dropped loose piece, for example). At most eight handlers subscribe at once; `on_world_contact` returns an empty `Subscription` for a ninth, and destroying the `Subscription` unsubscribes.
 
 A handler runs on the game's physics job threads, several at once, and a crash can bring thousands of contacts a second. Keep it leaf code: no locks, allocations, logging or settings reads. Keep per-car state in fixed arrays indexed by `car` and copy settings into atomics when they change.
 
@@ -56,7 +56,7 @@ ct::add_impulse(c->car, c->handle, j, {c->point[0], c->point[1], c->point[2]});
 
 | Part | Needs |
 |---|---|
-| Contacts | the contact record's colliders, material tags, point and normal, the collider's body and car, and the modifier's last-record slot (`g_Car_Contact_LastRecord`), at L2 with an independent agree (`site_Car_ContactModify_Exit` has one) |
-| Impulses | `Ne_PhysBody_ApplyImpulse` at L2 with an independent agree (`Ne_PhysUpdateStage_FinishStepNotifyBodies` has one) |
+| Contacts | the contact record's colliders, material tags and point, and the body's centre of mass, at L2 with an independent agree (the exit site, the modifier's last-record slot, the record's flags and normal, and the collider, body and car chains have one) |
+| Impulses | on: `Ne_PhysBody_ApplyImpulse`, `Ne_PhysUpdateStage_FinishStepNotifyBodies` and the body's centre-of-mass pointer and handle have independent agrees |
 
-Until then `contacts::available()` is false and every call answers `Result::unavailable`. The core's log names what each part still needs in a `[physics] ... off: needs ...` line at boot.
+A part that is off answers `Result::unavailable`; `contacts::available()` is true once either part is on. The core's log names what each part still needs in a `[physics] ... off: needs ...` line at boot.

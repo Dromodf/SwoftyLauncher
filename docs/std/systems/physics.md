@@ -31,12 +31,17 @@ The game parses one library of physics materials, each a four-character code (`A
 | `soft_k_min`, `soft_s_min` | 0 to 1e7 | contact stiffness and damping at low speed |
 | `soft_k_max`, `soft_s_max` | 0 to 1e7 | the same at `speed_for_max_softness` and above |
 | `speed_for_max_softness` | 0 to 500 | m/s |
+| `damage_scale` | 0 to 100 | multiplies the body damage a car takes from a hit on this material (stock 1) |
+
+Contacts point at the library's records, so a write reaches the next contact with that material, on every track. The core reaches the library through a car, so calls answer `Result::late` until a session has cars; a write lasts until the game quits or `reset`. After a write, the core clears the solver workers' cached material pairs at the end of the physics step, so a pair combined before the write does not keep its old values.
+
+The game counts a hit on a static wall five times as hard as the same hit on a moving body (a loose TecPro block, a tyre stack piece), whatever `damage_scale` says.
 
 A contact takes the geometric mean of its two materials' fields, so softness reaches a contact only when both sides have it: soft barriers also need soft car materials (`CARB`, `CARW`).
 
 The game's pair cache recomputes softness only when a side has `soft_k_min` or `soft_s_min` above zero; otherwise a contact keeps the softness of the pair before it. `set` refuses (`Result::invalid`) a write that would leave any softness field above zero on a record whose two minimums are zero, so set `soft_k_min` or `soft_s_min` first and clear them last. Once an addon has written softness, the core recomputes the softness of every pair neither side gates.
 
-`reset` puts back the values the record had before the first write. Before the game has parsed its materials, calls answer `Result::late`; an unknown code reads empty and writes `Result::invalid`.
+`reset` puts back the values the record had before the first write. An unknown code reads empty and writes `Result::invalid`.
 
 ## Loose barrier props
 
@@ -65,16 +70,17 @@ ph::set(ph::CollisionVfx::scrape_speed, 2.0f);
 ph::set(ph::CollisionVfx::impact_cooldown, 0.25f);
 ```
 
-`scrape_speed` (0 to 100 m/s) is the slide speed a contact needs to show the scrape effect, and `impact_cooldown` (0 to 10 s) the time between one car's impact effects. They are written to the game's collision effects manager when set, and answer `Result::late` with no car on track. The game may write them again when it builds the cars, so set them again on `car.built`.
+`scrape_speed` (0 to 100 m/s, stock 1.0) is the slide speed a contact needs to show the scrape effect, and `impact_cooldown` (0 to 10 s, stock 0.2) the time between one car's impact effects. They are written to the game's collision effects manager when set, and answer `Result::late` with no car on track. The game builds a new manager with the stock values as a session loads its cars, so set them on `car.built`.
 
 ## Status
 
 | Part | Needs |
 |---|---|
-| Materials | `Ne_PhysMaterial_CombinePair` and the material library's location at L2 with an independent agree |
-| Ropes | `site_Game_Breakable_RopeJointCreate_A` and `_B` at L2 with an independent agree |
-| Chains | `site_Game_Breakable_ChainJointCreate` and the joint descriptor's limits at L2 with an independent agree |
-| Activation impulse | `Game_Breakable_ParseActivation`'s prototype and an independent agree |
-| Collision effects | `Car_CollisionVfx_OnContact` and the manager's two thresholds at L2 with an independent agree |
+| Materials | the racing vehicles module's library pointer, the record array, that contacts use those records, and the solver workers' pair caches, each with an independent agree (`Ne_PhysMaterial_CombinePair` has one) |
+| `damage_scale` | the MECHANICS extension entry and its damage field, with an independent agree |
+| Ropes | on: `site_Game_Breakable_RopeJointCreate_A` and `_B` have independent agrees |
+| Chains | the joint descriptor's limit and stiffness fields with an independent agree (`site_Game_Breakable_ChainJointCreate` has one) |
+| Activation impulse | `Game_Breakable_ParseActivation`'s prototype |
+| Collision effects | the racing vehicles module's manager pointer and the car's collision listener slots, with an independent agree (`Car_CollisionVfx_OnContact` has one) |
 
-Until then `physics::available()` is false and every call answers `Result::unavailable`. The core's log names what each part still needs in a `[physics] ... off: needs ...` line at boot.
+`physics::available()` is true once any part is on; a part that is off answers `Result::unavailable`. The core's log names what each part still needs in a `[physics] ... off: needs ...` line at boot.
