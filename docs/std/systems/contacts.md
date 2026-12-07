@@ -79,10 +79,10 @@ Every car-vs-world hit goes to each of the car's damage systems through the game
 | `system` | `SWOFTY_DAMAGE_FRONT_WING`, `_SUSPENSION` or `_BODY` |
 | `material`, `part` | the other side's material code (0 when the game gives none) and the car's own |
 | `impulse` | the normal impulse the game computed for the hit |
-| `point`, `normal` | world space; the normal unit length, toward the car |
+| `point`, `normal` | world space; the normal is the game's, unit length, from the other side toward the car |
 | `velocity` | the car's velocity at the point (the other side counts as still; a loose prop moves at most a few m/s) |
 
-The front wing and body work their damage out from the impulse, so the core scales the impulse those two systems read and puts the game's value back after them. The effects, force feedback and camera listeners keep the game's impulse. The suspension works its damage out from the speed along the normal instead, so the core scales what one hit adds to its damage once it has run. Several handlers multiply. Each result, and the product, is held to 0 to 10, and a result that is not finite counts as 1. Handlers run on the same threads under the same rules as contact handlers, at most eight at once. Car-vs-car hits are not passed.
+Each system's damage is linear in the impulse (the speed along the normal only sets how much of it the suspension takes), so the core scales the impulse that system reads and puts the game's value back after it. The effects, force feedback and camera listeners keep the game's impulse. The front wing also adds its overflow to the front suspension, scaled with the wing's own hit. Several handlers multiply. Each result, and the product, is held to 0 to 10, and a result that is not finite counts as 1. Handlers run on the same threads under the same rules as contact handlers, at most eight at once. Car-vs-car hits are not passed.
 
 ## State
 
@@ -94,7 +94,7 @@ The front wing and body work their damage out from the impulse, so the core scal
 |---|---|
 | `Part::contacts` | on: the exit site, the last-record slot, the record's flags, sides, tags, point and normal, the collider chains, and the body's velocities, centre and inverse mass have independent agrees |
 | `Part::impulses` | on: `Ne_PhysBody_ApplyImpulse`, `Ne_PhysUpdateStage_FinishStepNotifyBodies` and the body's centre and handle have independent agrees |
-| `Part::damage` | on (front wing and body): `Car_Collision_Dispatch`, `Car_BodyDamage_OnCollision` and `Car_FrontWing_OnCollision` have independent agrees |
-| `Part::suspension_damage` | off: needs rows for the suspension damage accumulators (`+0x130..+0x13c` of the suspension damage system) |
+| `Part::damage` | on (front wing and body): `Car_Collision_Dispatch`, its info record's normal and impulse, `Car_BodyDamage_OnCollision` and `Car_FrontWing_OnCollision` have independent agrees |
+| `Part::suspension_damage` | on: `Car_SuspensionDamage_OnCollision`, its multiplier and its four wheel accumulators have independent agrees |
 
 A part that is off answers `Result::unavailable`. At boot the core logs what each part still needs in a `[physics] ... off: needs ...` line, and a `[physics] physics operations armed: ...` line with every part's state.
