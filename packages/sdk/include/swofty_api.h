@@ -2419,6 +2419,62 @@ typedef struct SwoftyContactOps {
     int (*add_impulse)(uint32_t car, const void *handle, const float *impulse, const float *point);
 } SwoftyContactOps;
 
+/* Physics tuning (standard library, experimental), from the core export SwoftyCorePhysicsOps; not a SwoftyApi field.
+   Table version 1. Every call is safe from any thread; values are plain stores the game reads on its next use.
+   material_get / material_set / material_reset: a physics material record of the game's one library, by its
+   four-character code (SWOFTY_MATERIAL), field SWOFTY_MATERIAL_*. A contact between two materials takes the
+   geometric mean of each field (Ne_PhysMaterial_CombinePair), so softness reaches a pair only when both records
+   have it. The game's pair cache keeps the previous pair's softness unless a side has SOFT_K_MIN or SOFT_S_MIN above
+   zero: set leaves no record in that state (SWOFTY_ASSET_INVALID for a write that gives softness to a record whose
+   minimums are both zero), and the core recomputes the softness of a pair neither side gates. reset puts the
+   record's stock values back. SWOFTY_ASSET_LATE before the game has parsed its materials, SWOFTY_ASSET_INVALID for an
+   unknown code, a field out of range or a value outside SWOFTY_MATERIAL_* ranges (docs/std/systems/physics.md).
+   breakable_get / breakable_set: the loose barrier props, per kind (SWOFTY_PROP_TECPRO, SWOFTY_PROP_TYRE_WALL):
+   ACTIVATION_IMPULSE (stock 200, applied as a prop loads), ROPE_LENGTH (the one-sided rope each loose piece hangs on
+   from where it stood, stock 0.3 m TecPro and 1.0 m tyre walls, applied as a piece comes loose), and for TecPro the
+   CHAIN_* scales of the joints between neighbouring blocks (stock 1). 0 puts the stock value back.
+   collision_vfx_get / collision_vfx_set: SWOFTY_COLLISION_VFX_SCRAPE_SPEED (the slide speed, m/s, a contact needs
+   for the scrape effect) and SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN (s between one car's impact effects), written to
+   the game's collision effects manager now; the game may write them again when it builds the cars, so set them after
+   car.built. SWOFTY_ASSET_LATE with no car on track.
+   Each part answers SWOFTY_ASSET_UNAVAILABLE while a KB row it needs has no independent verify row. */
+#define SWOFTY_PHYSICS_OPS_VERSION 1
+#define SWOFTY_MATERIAL_RESTITUTION 0u
+#define SWOFTY_MATERIAL_FRICTION 1u
+#define SWOFTY_MATERIAL_CFM 2u
+#define SWOFTY_MATERIAL_CORRECTION_VELOCITY 3u
+#define SWOFTY_MATERIAL_MIN_BOUNCE_VELOCITY 4u
+#define SWOFTY_MATERIAL_SOFT_K_MIN 5u
+#define SWOFTY_MATERIAL_SOFT_S_MIN 6u
+#define SWOFTY_MATERIAL_SOFT_K_MAX 7u
+#define SWOFTY_MATERIAL_SOFT_S_MAX 8u
+#define SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS 9u
+#define SWOFTY_MATERIAL_FIELD_COUNT 10u
+#define SWOFTY_PROP_TECPRO 0u
+#define SWOFTY_PROP_TYRE_WALL 1u
+#define SWOFTY_PROP_COUNT 2u
+#define SWOFTY_BREAKABLE_ACTIVATION_IMPULSE 0u
+#define SWOFTY_BREAKABLE_ROPE_LENGTH 1u
+#define SWOFTY_BREAKABLE_CHAIN_LINEAR_SCALE 2u
+#define SWOFTY_BREAKABLE_CHAIN_ANGULAR_SCALE 3u
+#define SWOFTY_BREAKABLE_CHAIN_STIFFNESS_SCALE 4u
+#define SWOFTY_BREAKABLE_FIELD_COUNT 5u
+#define SWOFTY_COLLISION_VFX_SCRAPE_SPEED 0u
+#define SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN 1u
+#define SWOFTY_COLLISION_VFX_FIELD_COUNT 2u
+
+typedef struct SwoftyPhysicsOps {
+    uint32_t version;
+    int (*available)(void);
+    int (*material_get)(uint32_t code, uint32_t field, float *value);
+    int (*material_set)(uint32_t code, uint32_t field, float value);
+    int (*material_reset)(uint32_t code);
+    int (*breakable_get)(uint32_t prop, uint32_t field, float *value);
+    int (*breakable_set)(uint32_t prop, uint32_t field, float value);
+    int (*collision_vfx_get)(uint32_t field, float *value);
+    int (*collision_vfx_set)(uint32_t field, float value);
+} SwoftyPhysicsOps;
+
 /* Memory checks (standard library, swofty/mem.hpp), from the core export SwoftyCoreMem; not a SwoftyApi field, so
    SWOFTY_API_VERSION is unchanged and the table carries its own version. The core keeps one page table shared by
    every thread of every module, filled from the process working set (K32QueryWorkingSetEx, constant time per page)
@@ -2780,6 +2836,7 @@ typedef const SwoftyStandings *(*SwoftyCoreStandingsFn)(void);
 typedef const SwoftySessionOps *(*SwoftyCoreSessionOpsFn)(void);
 typedef const SwoftyCarOps *(*SwoftyCoreCarOpsFn)(void);
 typedef const SwoftyContactOps *(*SwoftyCoreContactOpsFn)(void);
+typedef const SwoftyPhysicsOps *(*SwoftyCorePhysicsOpsFn)(void);
 typedef const SwoftyContentOps *(*SwoftyCoreContentOpsFn)(void);
 typedef const SwoftyLive *(*SwoftyCoreLiveFn)(void);
 typedef const SwoftyMem *(*SwoftyCoreMemFn)(void);
@@ -2818,6 +2875,8 @@ SWOFTY_EXPORT const SwoftyCareerSaves *SwoftyCoreCareerSaves(void);
 SWOFTY_EXPORT const SwoftyStandings *SwoftyCoreStandings(void);
 SWOFTY_EXPORT const SwoftySessionOps *SwoftyCoreSessionOps(void);
 SWOFTY_EXPORT const SwoftyCarOps *SwoftyCoreCarOps(void);
+SWOFTY_EXPORT const SwoftyContactOps *SwoftyCoreContactOps(void);
+SWOFTY_EXPORT const SwoftyPhysicsOps *SwoftyCorePhysicsOps(void);
 SWOFTY_EXPORT const SwoftyContentOps *SwoftyCoreContentOps(void);
 SWOFTY_EXPORT const SwoftyLive *SwoftyCoreLive(void);
 SWOFTY_EXPORT const SwoftyMem *SwoftyCoreMem(void);
