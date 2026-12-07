@@ -4,7 +4,7 @@ use crate::ui::theme::palette;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::{Page, PlayState, Shell};
 
@@ -128,6 +128,19 @@ impl Render for Shell {
         }
         let has_sub = self.sub_nav(layout_width).is_some();
         let page = self.page_name();
+        let content = if self.navigation.transition == 0 || cx.reduce_motion() {
+            content
+        } else {
+            div()
+                .size_full()
+                .child(content)
+                .with_animation(
+                    ("page-enter", self.navigation.transition),
+                    Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
+                    |el, t| el.opacity(0.72 + 0.28 * t),
+                )
+                .into_any_element()
+        };
         let tree = v_flex()
             .id("shell")
             .relative()
@@ -180,6 +193,7 @@ impl Render for Shell {
                                     .child(content),
                             ),
                     ),
+                    cx.reduce_motion(),
                 ),
             )
             .children(self.sub_row(p, layout_width, cx))

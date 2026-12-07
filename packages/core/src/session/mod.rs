@@ -79,6 +79,8 @@ pub struct Policy {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Config {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reduce_motion: bool,
     #[serde(default)]
     pub launch: LaunchConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]

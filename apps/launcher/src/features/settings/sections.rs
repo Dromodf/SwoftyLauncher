@@ -207,6 +207,13 @@ impl Shell {
             .child(reset);
         SettingsSection::new(tr("Interface"))
             .row(
+                SettingRow::new(tr("Reduce motion"))
+                    .description(tr("Reduce launcher animations. When off, the launcher follows your system setting."))
+                    .control(Switch::new("settings-reduce-motion")
+                        .checked(self.store.config().reduce_motion)
+                        .on_click(cx.listener(|this, on: &bool, window, cx| this.set_reduced_motion(*on, window, cx)))),
+            )
+            .row(
                 SettingRow::new(tr("Interface scale"))
                     .description(tr("Makes the whole launcher larger or smaller, on top of the display mode. Auto keeps the size the display mode gives"))
                     .control(scale),

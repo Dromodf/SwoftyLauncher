@@ -23,6 +23,18 @@ impl Shell {
             Popover::Notices => self.notices_panel(p, window, cx),
             Popover::Account => self.account_panel(p, cx),
         };
+        let panel = div().absolute().top(fixed(BAR_HEIGHT)).right(px(8.)).child(panel);
+        let panel = if cx.reduce_motion() {
+            panel.into_any_element()
+        } else {
+            panel
+                .with_animation(
+                    ("topbar-popover", usize::from(which == Popover::Notices)),
+                    Animation::new(std::time::Duration::from_millis(140)).with_easing(ease_out_quint()),
+                    |el, t| el.opacity(0.7 + 0.3 * t),
+                )
+                .into_any_element()
+        };
         Some(
             div()
                 .id("popover-layer")
@@ -33,7 +45,7 @@ impl Shell {
                     this.navigation.popover = None;
                     cx.notify();
                 }))
-                .child(div().absolute().top(fixed(BAR_HEIGHT)).right(px(8.)).child(panel))
+                .child(panel)
                 .into_any_element(),
         )
     }

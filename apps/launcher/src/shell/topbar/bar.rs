@@ -112,6 +112,7 @@ impl Shell {
                                 .flex_shrink_0()
                                 .items_center()
                                 .child(tabs),
+                            cx.reduce_motion(),
                         ),
                     )
                     .child(right),
