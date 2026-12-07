@@ -203,27 +203,25 @@ inline bool sane(const float *j, const float *p)
 }
 
 // Bounded multi-producer queue (contact handlers on any physics thread, the flow thread) with one consumer at a time
-// (the safe point). A full queue drops the impulse and counts it.
+// (the safe point). A full queue drops the impulse and counts it. A slot's sequence is stored less its index, so a
+// zeroed queue is a ready one and the core's queue needs no constructor.
 template <uint32_t N> class ImpulseQueue {
     static_assert(N && (N & (N - 1)) == 0, "a power of two");
 
 public:
-    ImpulseQueue()
-    {
-        for (uint32_t i = 0; i < N; i++)
-            slots_[i].seq.store(i, std::memory_order_relaxed);
-    }
+    constexpr ImpulseQueue() = default;
 
     bool push(const Impulse &v)
     {
         uint32_t pos = tail_.load(std::memory_order_relaxed);
         for (;;) {
-            Slot &s = slots_[pos & (N - 1)];
-            int32_t d = int32_t(s.seq.load(std::memory_order_acquire) - pos);
+            uint32_t i = pos & (N - 1);
+            Slot &s = slots_[i];
+            int32_t d = int32_t(s.seq.load(std::memory_order_acquire) + i - pos);
             if (d == 0) {
                 if (tail_.compare_exchange_weak(pos, pos + 1, std::memory_order_relaxed)) {
                     s.value = v;
-                    s.seq.store(pos + 1, std::memory_order_release);
+                    s.seq.store(pos + 1 - i, std::memory_order_release);
                     return true;
                 }
             } else if (d < 0) {
@@ -240,11 +238,12 @@ public:
             return 0;
         uint32_t n = 0;
         for (;;) {
-            Slot &s = slots_[head_ & (N - 1)];
-            if (int32_t(s.seq.load(std::memory_order_acquire) - (head_ + 1)) < 0)
+            uint32_t i = head_ & (N - 1);
+            Slot &s = slots_[i];
+            if (int32_t(s.seq.load(std::memory_order_acquire) + i - (head_ + 1)) < 0)
                 break;
             Impulse v = s.value;
-            s.seq.store(head_ + N, std::memory_order_release);
+            s.seq.store(head_ + N - i, std::memory_order_release);
             head_++;
             apply(v);
             n++;
