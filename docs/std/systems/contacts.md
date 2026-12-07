@@ -56,7 +56,7 @@ ct::add_impulse(c->car, c->handle, j, {c->point[0], c->point[1], c->point[2]});
 
 | Part | Needs |
 |---|---|
-| Contacts | `site_Car_ContactModify_Exit` and the contact record's colliders, material tags, point and normal, and the collider's body and car, at L2 with an independent agree |
+| Contacts | the contact record's colliders, material tags, point and normal, the collider's body and car, and the modifier's last-record slot (`g_Car_Contact_LastRecord`), at L2 with an independent agree (`site_Car_ContactModify_Exit` has one) |
 | Impulses | `Ne_PhysBody_ApplyImpulse` at L2 with an independent agree (`Ne_PhysUpdateStage_FinishStepNotifyBodies` has one) |
 
-Until then `contacts::available()` is false and every call answers `Result::unavailable`.
+Until then `contacts::available()` is false and every call answers `Result::unavailable`. The core's log names what each part still needs in a `[physics] ... off: needs ...` line at boot.

@@ -67,6 +67,7 @@ Added in 1.10.0:
 Experimental, not yet available:
 
 - **[Contacts and impulses](./contacts)** `swofty/systems/contacts.hpp`: car-vs-world contacts, `contacts::on_world_contact` and `contacts::add_impulse`.
+- **[Physics materials and props](./physics)** `swofty/systems/physics.hpp`: physics material records by code, the loose barrier props' activation impulse, ropes and chain joints, and the collision effects' thresholds.
 
 Added in 1.10.25 (experimental, `SWOFTY_BOX_UI=1`):
 
