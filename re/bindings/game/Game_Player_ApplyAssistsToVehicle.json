@@ -93,7 +93,7 @@
    "item": "0x142424060",
    "claimed": "L2",
    "verdict": "partial",
-   "evidence": "decomp:own capstone disasm 0x142424060-0x14242469c;xref:0x142422c89 (call from 0x142422120), 0x14ca05349",
+   "evidence": "decomp:own capstone disasm 0x142424060-0x14242469c;xref:0x142422c89, 0x14ca05349",
    "notes": "V11800 Mode = byte [rdx+0x18] clamped to 2 (cmovb); rec/veh offsets, veh<=0x19 guard and stores at 0x1424243e2 (1.0), 0x142424403 (0.0), 0x14242444b (clamp01 of +0x90, consts 1.0 at 0x145381184/0x145382510) confirmed. Correction: for mode 1 the value stored to +0x8c at 0x142424459 is the RAW f32 [+0x90] reloaded at 0x142424455, not the clamped one; +0x8c store also runs when veh>0x19. No call between 0x142424386 and 0x142424467 (calls 0x1434db8c0/0x1434dbaa0 follow after the block)."
   }
  ],

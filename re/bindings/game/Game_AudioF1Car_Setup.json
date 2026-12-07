@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "int Game_AudioF1Car_Setup(void *car_audio, void *init)",
-  "evidence": "decomp:re/decomp/1409f4fa0.c;imm:0x145666e88;imm:0x145666e93;xref:0x145666d38",
-  "notes": "AudioF1Car init (vtable 0x145666d20 slot 3, cell 0x145666d38): switchName from init+0xf0/+0xe8/+0xe0 -> Wwise id at +0x1058; reads audio.audio_car_data.<label>.<field> (FNV-1a64, exists 0x1445a2090; string values XOR-decoded with key table 0x145890978) for ~45 fields; bundle_name lowered and matched in registry vt+0x38 list +0xd0 (0xa8 entries, flags +0xa4 1/2/4) -> 0x144528f40; safety_car selects the \"safety car - exhaust/engine/cabin\" emitters. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1409f4fa0.c;imm:0x145666e88;imm:0x145666e93;xref:0x145666d38,0x1409f907b,0x1409f9a32",
+  "notes": "AudioF1Car component init. switchName (property of the car ERP AudioF1Car) -> FNV-1 32 lowered Wwise ID stored at car+0x1058 (global u32 slot 0x146050908 = switch group, set per emitter in Snd_CarAudio_UpdateVehicle). Same label (case-SENSITIVE FNV-1a 64) keys gdb audio.audio_car_data.<label>.<42 fields>; field bundle_name (incl. '.bdl') is lowered+hashed and matched against the bundle registry (+0xd0..+0xd8, 0xa8 each, flags +0xa4); hit sets engine/exhaust/cabin bundle bits and calls 0x144528f40. ERP bundleName is never read. Row missing -> empty bundle name, nothing attached."
  },
  "signature": {
   "id": "game.audio_f1_car_setup",
