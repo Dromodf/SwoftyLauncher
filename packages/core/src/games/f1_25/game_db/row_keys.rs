@@ -102,6 +102,27 @@ mod tests {
         assert!(has(championship, "+ComInfluence"));
         assert!(has(championship, "_ComCareer_instancecount_"));
         assert!(has("championships.Championship_N.ComCareer_N", "save_data.group"));
+        for shape in [
+            "championships.Championship_N.ComPQRepairTimes_N",
+            "championships.shared_components.SharedComponents_N.ComPQRepairTimes_N",
+            "game_modes.ModeChampionship_N.ComPQRepairTimes_N",
+        ] {
+            for session in [
+                "practice_1",
+                "practice_2",
+                "practice_3",
+                "practice_short",
+                "qualifying_1",
+                "qualifying_2",
+                "sprint_shootout_1",
+                "sprint_shootout_2",
+            ] {
+                assert!(
+                    has(shape, &format!("time_between_sessions.{session}")),
+                    "{shape} {session}"
+                );
+            }
+        }
         let presets = "car_setup.presets.vehicle_package_setups_N";
         let setups = keys.get(presets).unwrap();
         assert_eq!(

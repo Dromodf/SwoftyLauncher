@@ -25,3 +25,10 @@ tyre_regulations.{allow_strategy_mandatory_stop_check,allow_strategy_valid_laps_
 # eyewear.Eyewear. Game_Build_CustomisationCatalogue (0x1414059c0) reads all four per row with Gdb_Get_FieldInt and
 # no null check, so a copy without them crashes boot.
 colour_{1,2,3,4}_default
+
+# 'time_between_sessions.%s' on the practice and qualifying repair times component: championships.Championship_N.ComPQRepairTimes_N,
+# its shared_components.SharedComponents_N and game_modes.ModeChampionship_N copies. The boot's walk over the game modes
+# (F1_25.exe+0xb88090) looks up the eight gaps of each championship's component with no check for a missing key: a failed
+# lookup returns the address after the value map's slots, so a championship copied from F1_myteam_career_26 without them faults
+# at F1_25.exe+0xb881b7 when the bytes there read as an unmapped pointer.
+time_between_sessions.{practice_1,practice_2,practice_3,practice_short,qualifying_1,qualifying_2,sprint_shootout_1,sprint_shootout_2}
