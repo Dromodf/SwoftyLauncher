@@ -62,10 +62,13 @@ constexpr Row ROWS[] = {
     {"Car_BodyDamage_OnCollision", true},
     {"Car_FrontWing_OnCollision", true},
     {"Car_SuspensionDamage_OnCollision", true},
-    {"CarDamageSuspension.rear_left_damage", false},
-    {"CarDamageSuspension.rear_right_damage", false},
-    {"CarDamageSuspension.front_left_damage", false},
-    {"CarDamageSuspension.front_right_damage", false},
+    {"CarCollisionInfo.normal", true},
+    {"CarCollisionInfo.impulse", true},
+    {"CarDamageSuspension.rear_left_damage", true},
+    {"CarDamageSuspension.rear_right_damage", true},
+    {"CarDamageSuspension.front_left_damage", true},
+    {"CarDamageSuspension.front_right_damage", true},
+    {"CarDamageSuspension.damage_multiplier", true},
     {"Ne_PhysMaterial_CombinePair", true},
     {"GameRacingVehicles.material_library", true},
     {"GameRacingVehicles.mechanics_ext", true},
@@ -75,7 +78,7 @@ constexpr Row ROWS[] = {
     {"NePhysMaterialArray.base", true},
     {"NePhysMaterialArray.count", true},
     {"NePhysMaterialArray.stride", true},
-    {"NePhysInnerWorld.materials", false},
+    {"NePhysInnerWorld.materials", true},
     {"NePhysInnerWorld.workers", true},
     {"NePhysInnerWorld.worker_count", true},
     {"NePhysSolverWorkerCtx.cache_mat", true},
@@ -108,16 +111,14 @@ constexpr const char *CONTACT_ROWS[] = {
 constexpr const char *IMPULSE_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse",
                                         "NePhysBody.com_ptr", "NePhysBody.centre", "NePhysBody.handle"};
 constexpr const char *DAMAGE_HIT_ROWS[] = {
-    "Car_Collision_Dispatch",      "Car_BodyDamage_OnCollision", "Car_FrontWing_OnCollision",
-    "NePhysBody.com_ptr",          "NePhysBody.centre",          "NePhysBody.linear_velocity",
-    "NePhysBody.angular_velocity", "NePhysBody.inverse_mass",    "Ne_PhysBody_ApplyImpulse"};
-// The suspension's damage comes from the normal speed, so its scale applies to the four accumulators it adds to;
-// +0x138/+0x13c have rows without a verify row yet and +0x130/+0x134 none.
+    "CarCollisionInfo.normal",     "CarCollisionInfo.impulse", "Car_Collision_Dispatch",  "Car_BodyDamage_OnCollision",
+    "Car_FrontWing_OnCollision",   "NePhysBody.com_ptr",       "NePhysBody.centre",       "NePhysBody.linear_velocity",
+    "NePhysBody.angular_velocity", "NePhysBody.inverse_mass",  "Ne_PhysBody_ApplyImpulse"};
+// The suspension adds FrontDamageScale or RearDamageScale x the impulse x its multiplier x a speed ramp to one wheel's
+// accumulator, so its damage scales with the impulse like the body's.
 constexpr const char *SUSPENSION_DAMAGE_ROWS[] = {
-    "Car_SuspensionDamage_OnCollision", "CarDamageSuspension.rear_left_damage", "CarDamageSuspension.rear_right_damage",
-    "CarDamageSuspension.front_left_damage", "CarDamageSuspension.front_right_damage"};
-// The last hop of the record chain, [inner +0x28], is partial only for want of a writer: ParseMaterials, the shape
-// init and the body filters all read the records through it, so a write there is what contacts read.
+    "Car_SuspensionDamage_OnCollision",      "CarDamageSuspension.rear_left_damage",   "CarDamageSuspension.rear_right_damage",
+    "CarDamageSuspension.front_left_damage", "CarDamageSuspension.front_right_damage", "CarDamageSuspension.damage_multiplier"};
 constexpr const char *MATERIAL_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies",
                                          "Ne_PhysMaterial_CombinePair",
                                          "GameRacingVehicles.material_library",
@@ -128,7 +129,8 @@ constexpr const char *MATERIAL_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBod
                                          "NePhysInnerWorld.workers",
                                          "NePhysInnerWorld.worker_count",
                                          "NePhysSolverWorkerCtx.cache_mat",
-                                         "CarContactRecord.tags"};
+                                         "CarContactRecord.tags",
+                                         "NePhysInnerWorld.materials"};
 constexpr const char *DAMAGE_SCALE_ROWS[] = {"GameRacingVehicles.mechanics_ext", "NePhysMaterialLibrary.ext_entries",
                                              "Car_Parse_SurfaceMaterial", "Car_BodyDamage_OnCollision"};
 constexpr const char *ROPE_ROWS[] = {"site_Game_Breakable_RopeJointCreate_A", "site_Game_Breakable_RopeJointCreate_B",
@@ -245,8 +247,8 @@ void body_damage(void *ctx, void *info)
 
 void suspension_damage(void *ctx, void *info)
 {
-    cc::scaled_suspension(g_damage, reinterpret_cast<uintptr_t>(ctx), reinterpret_cast<uintptr_t>(info), reader(), write_float,
-                          [&] { g_suspension_damage(ctx, info); });
+    cc::scaled_damage(g_damage, reinterpret_cast<uintptr_t>(info), SWOFTY_DAMAGE_SUSPENSION, reader(), write_float,
+                      [&] { g_suspension_damage(ctx, info); });
 }
 
 void wing_damage(void *wing, void *info, void (*game)(void *, void *))

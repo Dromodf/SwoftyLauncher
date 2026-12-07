@@ -2400,17 +2400,18 @@ typedef struct SwoftyCarOps {
    10 m from the car's centre of mass is dropped at the step's end.
    on_damage (version 2): fn(ctx, hit) runs for each car-vs-world hit as each of the car's damage systems takes it
    (SWOFTY_DAMAGE_FRONT_WING, _SUSPENSION, _BODY: the game's per-system collision callbacks) and returns a scale for
-   the damage that system takes from it. The front wing and body work their damage out from the normal impulse, so
-   theirs is scaled where they read it; the suspension works its out from the normal speed, so the damage it adds is
-   scaled after it runs. The effects, force feedback and camera listeners keep the game's impulse. hit carries the
+   the damage that system takes from it. Each system's damage is linear in the hit's normal impulse, so the core
+   scales the impulse that system reads and puts the game's value back after it: the effects, force feedback and
+   camera listeners keep the game's impulse. hit carries the
    car, the system, the other side's material code (0 when the game gives none) and the car's own (part), the
-   normal impulse the game computed, the point, the normal (toward the car, as above) and the car's velocity at the
+   normal impulse the game computed, the point, the normal (the game's, unit length, from the other side toward the
+   car) and the car's velocity at the
    point (the other side counts as still; a loose prop moves at most a few m/s). Several handlers multiply; each
    result is clamped to 0..10 and a value that is not finite counts as 1. Same threads and rules as subscribe. At
    most 8 (SWOFTY_REFUSED for a ninth); off_damage takes the token.
    state (version 2): SWOFTY_ASSET_OK when the part (SWOFTY_CONTACT_PART_*) works, SWOFTY_ASSET_UNAVAILABLE when it
    is off in this core (a KB row it needs has no independent verify row, or a binding does not resolve). _DAMAGE
-   covers the front wing and body hits; _SUSPENSION_DAMAGE the suspension's, which can be off while they are on.
+   covers the front wing and body hits and _SUSPENSION_DAMAGE the suspension's; each has its own rows.
    Every call answers SWOFTY_ASSET_UNAVAILABLE while its part is off. */
 #define SWOFTY_CONTACT_OPS_VERSION 2
 #define SWOFTY_CONTACT_PART_CONTACTS 0u

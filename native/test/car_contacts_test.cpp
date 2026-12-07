@@ -365,11 +365,17 @@ static void test_decode_hit()
     expect(cc::decode_hit(s.info, SWOFTY_DAMAGE_BODY, s.m.reader(), h) && h.car == 5 && h.system == SWOFTY_DAMAGE_BODY &&
                h.material == cc::material("SCON") && h.part == cc::material("CARB") && h.impulse == 4000,
            "hit: car, system, both materials and the game's impulse");
-    expect(near(h.point[0], 0.9f) && near(h.normal[0], -1) && near(h.velocity[2], 60),
-           "hit: the normal is turned toward the car and the velocity is the car's at the point");
+    expect(near(h.point[0], 0.9f) && near(h.normal[0], 1) && near(h.velocity[2], 60),
+           "hit: the game's normal (from the other side toward the car) and the car's velocity at the point");
     s.m.put(s.info + cc::INFO_OTHER_CAR, uint8_t(3));
     expect(!cc::decode_hit(s.info, SWOFTY_DAMAGE_BODY, s.m.reader(), h), "hit: car against car is not a world hit");
     s.m.put(s.info + cc::INFO_OTHER_CAR, cc::NO_CAR);
+    s.m.put3(s.normal, 0, 0, 2);
+    expect(cc::decode_hit(s.info, SWOFTY_DAMAGE_BODY, s.m.reader(), h) && near(h.normal[2], 1) && near(h.normal[0], 0),
+           "hit: the normal is made unit length, never turned");
+    s.m.put3(s.normal, 0, 0, 0);
+    expect(!cc::decode_hit(s.info, SWOFTY_DAMAGE_BODY, s.m.reader(), h), "hit: a zero normal is refused");
+    s.m.put3(s.normal, 1, 0, 0);
     s.m.put(s.info + cc::INFO_IMPULSE, NAN);
     expect(!cc::decode_hit(s.info, SWOFTY_DAMAGE_BODY, s.m.reader(), h), "hit: an impulse that is not finite is refused");
     s.m.put(s.info + cc::INFO_IMPULSE, 4000.0f);
@@ -422,30 +428,31 @@ static void test_damage()
            "damage: a token removes once");
 }
 
+// Car_SuspensionDamage_OnCollision adds Front/RearDamageScale x info+0x38 x multiplier x ramp to one wheel's
+// accumulator; this stand-in does the same, so the scaled impulse shows in what it adds.
 static void test_suspension()
 {
     HitScene s;
     uintptr_t susp = s.m.alloc(0x140);
-    s.m.put(susp + cc::SUSPENSION_DAMAGE + 8, 0.25f);
+    constexpr uintptr_t FRONT_LEFT = 0x138;
+    s.m.put(susp + FRONT_LEFT, 0.25f);
+    auto game = [&] {
+        float added = 0.5f * s.m.get<float>(s.info + cc::INFO_IMPULSE) * 1e-4f;
+        s.m.put(susp + FRONT_LEFT, s.m.get<float>(susp + FRONT_LEFT) + added);
+    };
     cc::DamageHandlers h;
     uint32_t t = 0;
-    auto game = [&] {
-        s.m.put(susp + cc::SUSPENSION_DAMAGE + 8, s.m.get<float>(susp + cc::SUSPENSION_DAMAGE + 8) + 0.1f);
-        s.m.put(susp + cc::SUSPENSION_DAMAGE + 12, 0.2f);
-    };
     float two = 2;
     h.add(times, &two, &t);
-    cc::scaled_suspension(h, susp, s.info, s.m.reader(), s.writer(), game);
-    expect(near(s.m.get<float>(susp + cc::SUSPENSION_DAMAGE + 8), 0.45f) &&
-               near(s.m.get<float>(susp + cc::SUSPENSION_DAMAGE + 12), 0.4f) &&
-               s.m.get<float>(susp + cc::SUSPENSION_DAMAGE) == 0 && s.m.get<float>(s.info + cc::INFO_IMPULSE) == 4000,
-           "suspension: what the hit added is scaled, the rest and the impulse are left");
+    cc::scaled_damage(h, s.info, SWOFTY_DAMAGE_SUSPENSION, s.m.reader(), s.writer(), game);
+    expect(near(s.m.get<float>(susp + FRONT_LEFT), 0.25f + 0.4f) && s.m.get<float>(s.info + cc::INFO_IMPULSE) == 4000,
+           "suspension: the system adds damage for twice the impulse, and the listeners after it see the game's");
     two = 0;
-    cc::scaled_suspension(h, susp, s.info, s.m.reader(), s.writer(), game);
-    expect(near(s.m.get<float>(susp + cc::SUSPENSION_DAMAGE + 8), 0.45f), "suspension: a scale of 0 adds nothing");
+    cc::scaled_damage(h, s.info, SWOFTY_DAMAGE_SUSPENSION, s.m.reader(), s.writer(), game);
+    expect(near(s.m.get<float>(susp + FRONT_LEFT), 0.65f), "suspension: a scale of 0 adds nothing");
     s.m.put(s.info + cc::INFO_OTHER_CAR, uint8_t(1));
-    cc::scaled_suspension(h, susp, s.info, s.m.reader(), s.writer(), game);
-    expect(near(s.m.get<float>(susp + cc::SUSPENSION_DAMAGE + 8), 0.55f), "suspension: a car-vs-car hit is left");
+    cc::scaled_damage(h, s.info, SWOFTY_DAMAGE_SUSPENSION, s.m.reader(), s.writer(), game);
+    expect(near(s.m.get<float>(susp + FRONT_LEFT), 0.85f), "suspension: a car-vs-car hit is left as the game has it");
 }
 
 static int fake_available() { return 1; }

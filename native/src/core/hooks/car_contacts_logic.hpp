@@ -132,9 +132,6 @@ inline float effective_mass(const Body &b, Vec r, Vec n)
 // (Ne_Phys_BuildContactRows, research round 4). Toward the car, it is n with the car on side A and -n on side B.
 inline Vec toward_side(Vec n, int car_side) { return car_side == 0 ? n : Vec{-n.x, -n.y, -n.z}; }
 
-// The damage listeners' normal has no side order: it is turned so the car's centre of mass is on its positive side.
-inline Vec toward(Vec n, Vec p, Vec centre) { return dot(n, sub(centre, p)) < 0 ? Vec{-n.x, -n.y, -n.z} : n; }
-
 // The velocity of a body's material point at p: v + w x (p - centre of mass). A body that does not read moves not.
 template <class Read> Vec velocity_at(uintptr_t body, Vec p, Read &&read)
 {
@@ -368,8 +365,10 @@ template <class Read, class Slot, class Apply> bool apply(const Impulse &v, Read
 }
 
 // The record Car_Collision_Dispatch hands each of a car's 15 collision listeners, the damage systems among them
-// (V210006): +0 CarLive, +8/+0x10 own/other proxy, +0x18 point*, +0x20 normal*, +0x28/+0x30 own/other material,
-// +0x38 the normal impulse, +0x3c p4, +0x40 the other car's id (0xff when the other side is not a car).
+// (CarCollisionInfo, V210006): +0 CarLive, +8/+0x10 own/other proxy, +0x18 point*, +0x20 normal* (unit, from the
+// other collider toward this car, V210080), +0x28/+0x30 own/other material, +0x38 the normal impulse, +0x3c p4,
+// +0x40 the other car's id (0xff when the other side is not a car). The front wing, suspension and body damage
+// systems each add damage linear in +0x38.
 constexpr uintptr_t INFO_CAR = 0x0, INFO_POINT = 0x18, INFO_NORMAL = 0x20, INFO_OWN_MATERIAL = 0x28, INFO_OTHER_MATERIAL = 0x30,
                     INFO_IMPULSE = 0x38, INFO_OTHER_CAR = 0x40;
 constexpr uint8_t NO_CAR = 0xff;
@@ -395,7 +394,7 @@ template <class Read> bool decode_hit(uintptr_t info, uint32_t system, Read &&re
     float nl = length(n);
     if (!(nl > 1e-6f))
         return false;
-    n = toward({n.x / nl, n.y / nl, n.z / nl}, p, body.centre);
+    n = {n.x / nl, n.y / nl, n.z / nl};
     Vec v = point_velocity(body, p);
     out = {};
     out.size = sizeof out;
@@ -474,31 +473,6 @@ private:
     Slot slots_[MAX_SINKS];
     std::atomic<uint32_t> live_{0};
 };
-
-// The suspension's damage comes from the normal speed, not the impulse: it adds to four accumulators (rear left and
-// right +0x130/+0x134, front +0x138/+0x13c of F1SuspensionDamage, its callback's first argument), so what one hit
-// adds is scaled once it has run. The car's collision lock (Car_Collision_Dispatch) keeps other writers out.
-constexpr uintptr_t SUSPENSION_DAMAGE = 0x130;
-constexpr uint32_t SUSPENSION_ACCUMULATORS = 4;
-
-template <class Read, class Write, class Call>
-void scaled_suspension(const DamageHandlers &h, uintptr_t susp, uintptr_t info, Read &&read, Write &&write, Call &&call)
-{
-    SwoftyDamageHit hit;
-    float before[SUSPENSION_ACCUMULATORS], after[SUSPENSION_ACCUMULATORS];
-    if (!h.any() || !susp || !decode_hit(info, SWOFTY_DAMAGE_SUSPENSION, read, hit) ||
-        !read(susp + SUSPENSION_DAMAGE, before, sizeof before)) {
-        call();
-        return;
-    }
-    float k = h.scale(hit);
-    call();
-    if (k == 1 || !read(susp + SUSPENSION_DAMAGE, after, sizeof after))
-        return;
-    for (uint32_t i = 0; i < SUSPENSION_ACCUMULATORS; i++)
-        if (after[i] != before[i] && std::isfinite(after[i]))
-            write(susp + SUSPENSION_DAMAGE + 4 * i, before[i] + k * (after[i] - before[i]));
-}
 
 // Runs one damage system's callback with the impulse scaled for it, then puts the game's value back for the
 // listeners after it (the effects, force feedback and camera keep the game's impulse).
