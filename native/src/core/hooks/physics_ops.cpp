@@ -99,6 +99,11 @@ constexpr Row ROWS[] = {
     {"Game_Breakable_ParseActivation", true},
     {"Game_Breakable_OnContact", true},
     {"Game_Breakable_ActivateCore", true},
+    {"Game_Read_PhysicsWorldConfig", true},
+    {"PhysicsTemplateLibrary.templates", false},
+    {"Ne_RigidBodyPT_ReadProperties", true},
+    {"Game_ConstraintPT_Parse", true},
+    {"Ne_PhysDeform_BuildTyreWallSoftBody", true},
     {"Game_RacingVehicles_Initialise", true},
     {"Car_CollisionVfx_OnContact", true},
     {"CarCollisionVfx.scrape_threshold", true},
@@ -145,6 +150,11 @@ constexpr const char *CHAIN_ROWS[] = {"site_Game_Breakable_ChainJointCreate", "P
                                       "PhysJointDesc.twist_spring_k"};
 constexpr const char *ACTIVATION_ROWS[] = {"Game_Breakable_ParseActivation"};
 constexpr const char *WOKEN_ROWS[] = {"Game_Breakable_OnContact", "Game_Breakable_ActivateCore"};
+// The library's Template * vector at [module+0x38]+0x38 and the name at +8 (R1 round 2, the lookup in
+// Game_PhysicsObjects_LoadResource at 0x1444559f0..0x144455a8c) have no verify row yet.
+constexpr const char *TEMPLATE_ROWS[] = {"Game_Read_PhysicsWorldConfig", "PhysicsTemplateLibrary.templates",
+                                         "Ne_RigidBodyPT_ReadProperties", "Game_ConstraintPT_Parse",
+                                         "Ne_PhysDeform_BuildTyreWallSoftBody"};
 // The manager is Initialise's own store at param_1+0xe0 (V210040), not a read of [CarLive+0xd8]+0xe0, which is the
 // partial GameRacingVehicles.collision_vfx.
 constexpr const char *VFX_ROWS[] = {"Game_RacingVehicles_Initialise", "Car_CollisionVfx_OnContact",
@@ -184,7 +194,7 @@ auto reader()
 }
 
 std::atomic<bool> g_contacts{false}, g_impulses{false}, g_damage_hits{false}, g_suspension_hits{false}, g_materials{false},
-    g_damage_scale{false}, g_ropes{false}, g_chain{false}, g_activation{false}, g_vfx{false}, g_woken_on{false};
+    g_damage_scale{false}, g_ropes{false}, g_chain{false}, g_activation{false}, g_vfx{false}, g_woken_on{false}, g_templates_on{false};
 uintptr_t g_last_slot = 0, g_vehicle_table = 0, g_vehicle_count = 0;
 std::atomic<uintptr_t> g_module{0};
 
@@ -502,6 +512,113 @@ void log_session_end()
         swofty::log("[physics] breakables this session: %s", line.c_str());
 }
 
+using ReadWorldConfig = uintptr_t(void *);
+ReadWorldConfig *g_read_world_config = nullptr;
+std::atomic<uintptr_t> g_physics_module{0};
+
+// Addon threads and the flow hook; the track builder reads the templates, never a physics thread.
+std::mutex g_template_lock;
+constinit pt::TemplateSets g_templates;
+
+uintptr_t read_world_config(void *module)
+{
+    uintptr_t r = g_read_world_config(module);
+    g_physics_module.store(reinterpret_cast<uintptr_t>(module), std::memory_order_release);
+    return r;
+}
+
+auto writer()
+{
+    return [](uintptr_t at, float v) {
+        if (mem::readable(at, sizeof v))
+            *reinterpret_cast<float *>(at) = v;
+    };
+}
+
+constexpr auto quiet = [](const pt::TemplateSets::Entry &, int) {};
+
+int template_get(uint32_t kind, const char *name, uint32_t field, float *value)
+{
+    if (!g_templates_on.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    const pt::TemplateField *f = pt::template_field(kind, field);
+    if (!f || !value || !pt::template_name_ok(name))
+        return SWOFTY_ASSET_INVALID;
+    std::lock_guard<std::mutex> g(g_template_lock);
+    if (g_templates.get(kind, name, field, *value))
+        return SWOFTY_ASSET_OK;
+    uintptr_t at = 0;
+    int r = pt::find_template(g_physics_module.load(std::memory_order_acquire), kind, name, reader(), at);
+    if (r != SWOFTY_ASSET_OK)
+        return r;
+    return mem::read(at + f->at, *value) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_LATE;
+}
+
+int template_set(uint32_t kind, const char *name, uint32_t field, float value)
+{
+    if (!g_templates_on.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    if (!pt::template_name_ok(name) || !pt::template_value_ok(kind, field, value))
+        return SWOFTY_ASSET_INVALID;
+    std::lock_guard<std::mutex> g(g_template_lock);
+    uintptr_t module = g_physics_module.load(std::memory_order_acquire), at = 0;
+    int found = pt::find_template(module, kind, name, reader(), at);
+    if (found == SWOFTY_ASSET_INVALID)
+        return found;
+    if (int r = g_templates.set(kind, name, field, value); r != SWOFTY_ASSET_OK)
+        return r;
+    if (found == SWOFTY_ASSET_OK)
+        g_templates.apply(module, reader(), writer(), quiet);
+    return found;
+}
+
+int template_reset(uint32_t kind, const char *name, uint32_t field)
+{
+    if (!g_templates_on.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    std::lock_guard<std::mutex> g(g_template_lock);
+    return g_templates.reset(g_physics_module.load(std::memory_order_acquire), kind, name, field, reader(), writer());
+}
+
+int template_reset_all()
+{
+    if (!g_templates_on.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    std::lock_guard<std::mutex> g(g_template_lock);
+    g_templates.reset_all(g_physics_module.load(std::memory_order_acquire), reader(), writer());
+    return SWOFTY_ASSET_OK;
+}
+
+// As a session load starts, before its track's props are built: every set template field again, with one line on
+// what the props of this load get.
+void apply_templates()
+{
+    if (!g_templates_on.load(std::memory_order_relaxed))
+        return;
+    std::lock_guard<std::mutex> g(g_template_lock);
+    if (!g_templates.count())
+        return;
+    std::string missing;
+    g_templates.apply(g_physics_module.load(std::memory_order_acquire), reader(), writer(),
+                      [&](const pt::TemplateSets::Entry &e, int why) {
+                          missing += std::string(missing.empty() ? "" : ", ") + e.name +
+                                     (why == SWOFTY_ASSET_LATE ? " (templates not parsed yet)" : " (no such template)");
+                      });
+    std::string line;
+    char b[128];
+    for (uint32_t i = 0; i < g_templates.count(); i++) {
+        const pt::TemplateSets::Entry &e = g_templates.entry(i);
+        for (uint32_t f = 0; f < pt::TEMPLATE_FIELD_COUNT[e.kind]; f++)
+            if (e.mask & e.saved & 1u << f) {
+                snprintf(b, sizeof b, "%s%s %s %g (stock %g)", line.empty() ? "" : ", ", e.name, pt::template_field(e.kind, f)->name,
+                         e.value[f], e.stock[f]);
+                line += b;
+            }
+    }
+    swofty::log("[physics] templates for this session load: %s%s%s", line.empty() ? "none written" : line.c_str(),
+                missing.empty() ? "" : "; not written: ", missing.c_str());
+}
+
 using Initialise = uintptr_t(void *);
 Initialise *g_initialise = nullptr;
 
@@ -761,6 +878,14 @@ int physics_state(uint32_t part)
         if (!g_vfx.load(std::memory_order_relaxed))
             return SWOFTY_ASSET_UNAVAILABLE;
         return vfx_manager() ? SWOFTY_ASSET_OK : SWOFTY_ASSET_LATE;
+    case SWOFTY_PHYSICS_PART_TEMPLATES: {
+        if (!g_templates_on.load(std::memory_order_relaxed))
+            return SWOFTY_ASSET_UNAVAILABLE;
+        uintptr_t at = 0;
+        return pt::find_template(g_physics_module.load(std::memory_order_acquire), 0, "", reader(), at) == SWOFTY_ASSET_LATE
+                   ? SWOFTY_ASSET_LATE
+                   : SWOFTY_ASSET_OK;
+    }
     }
     return SWOFTY_ASSET_INVALID;
 }
@@ -828,14 +953,15 @@ int physics_available()
 {
     return g_materials.load(std::memory_order_relaxed) || g_ropes.load(std::memory_order_relaxed) ||
            g_chain.load(std::memory_order_relaxed) || g_activation.load(std::memory_order_relaxed) ||
-           g_vfx.load(std::memory_order_relaxed);
+           g_vfx.load(std::memory_order_relaxed) || g_templates_on.load(std::memory_order_relaxed);
 }
 
 const SwoftyContactOps g_contact_ops{
     SWOFTY_CONTACT_OPS_VERSION, contacts_available, subscribe, unsubscribe, add_impulse, contact_state, on_damage, off_damage};
 const SwoftyPhysicsOps g_physics_ops{
     SWOFTY_PHYSICS_OPS_VERSION, physics_available, material_get,  material_set, material_reset, breakable_get, breakable_set,
-    collision_vfx_get,          collision_vfx_set, physics_state, pair_set,     pair_reset,     pair_reset_all};
+    collision_vfx_get,          collision_vfx_set, physics_state, pair_set,     pair_reset,     pair_reset_all,
+    template_get,               template_set,      template_reset, template_reset_all};
 
 bool g_offered = false;
 std::vector<std::atomic<bool> *> g_pending;
@@ -913,6 +1039,11 @@ static std::vector<CoreMixins> physics_mixins()
             {"Game_Breakable_ActivateCore", SWOFTY_MIXIN_WRAP, 100, (void *)&activate_core, (void **)&g_activate_core});
         g_pending.push_back(&g_woken_on);
     }
+    if (part("physics templates", TEMPLATE_ROWS, {"Game_Read_PhysicsWorldConfig"})) {
+        mixins.push_back(
+            {"Game_Read_PhysicsWorldConfig", SWOFTY_MIXIN_WRAP, 100, (void *)&read_world_config, (void **)&g_read_world_config});
+        g_pending.push_back(&g_templates_on);
+    }
     if (part("collision effect thresholds", VFX_ROWS, {"Game_RacingVehicles_Initialise", "Car_CollisionVfx_OnContact"})) {
         mixins.push_back({"Game_RacingVehicles_Initialise", SWOFTY_MIXIN_WRAP, 100, (void *)&initialise, (void **)&g_initialise});
         g_pending.push_back(&g_vfx);
@@ -931,11 +1062,11 @@ static void physics_commit()
         on->store(live, std::memory_order_relaxed);
     g_pending.clear();
     swofty::log("[physics] physics operations %s: contacts %d, impulses %d, damage hits %d, materials and pairs %d, damage scale "
-                "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d, activation log %d",
+                "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d, activation log %d, templates %d",
                 live ? "armed" : "did not install (see the [core] lines)", int(g_contacts.load()), int(g_impulses.load()),
                 int(g_damage_hits.load()), int(g_materials.load()), int(g_damage_scale.load()), int(g_ropes.load()),
                 int(g_chain.load()), int(g_activation.load()), int(g_vfx.load()), int(g_suspension_hits.load()),
-                int(g_woken_on.load()));
+                int(g_woken_on.load()), int(g_templates_on.load()));
 }
 
 static loader::FunctionSet physics_core_set{loader::CoreSetId::physics_ops, physics_mixins, physics_commit};
@@ -954,6 +1085,8 @@ void physics_ops_flow(uint32_t to, const char *name)
         return;
     if (!std::strcmp(name, "StateUnloadSession"))
         forget_pair_overrides();
+    else
+        apply_templates();
     std::lock_guard<std::mutex> g(g_parsed_lock);
     g_parsed.clear();
 }

@@ -13,6 +13,7 @@
 #include <cstring>
 #include <mutex>
 #include <shared_mutex>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -35,7 +36,9 @@ static_assert(offsetof(SwoftyPhysicsOps, available) == 8 && offsetof(SwoftyPhysi
               offsetof(SwoftyPhysicsOps, material_reset) == 32 && offsetof(SwoftyPhysicsOps, breakable_set) == 48 &&
               offsetof(SwoftyPhysicsOps, collision_vfx_set) == 64 && offsetof(SwoftyPhysicsOps, state) == 72 &&
               offsetof(SwoftyPhysicsOps, pair_set) == 80 && offsetof(SwoftyPhysicsOps, pair_reset) == 88 &&
-              offsetof(SwoftyPhysicsOps, pair_reset_all) == 96 && sizeof(SwoftyPhysicsOps) == 104);
+              offsetof(SwoftyPhysicsOps, pair_reset_all) == 96 && offsetof(SwoftyPhysicsOps, template_get) == 104 &&
+              offsetof(SwoftyPhysicsOps, template_set) == 112 && offsetof(SwoftyPhysicsOps, template_reset) == 120 &&
+              offsetof(SwoftyPhysicsOps, template_reset_all) == 128 && sizeof(SwoftyPhysicsOps) == 136);
 static_assert(offsetof(SwoftyMaterialPair, values) == 8 && sizeof(SwoftyMaterialPair) == 48);
 static_assert(pt::PAIR_SOFTNESS == 0x3e0 && pt::PAIR_FIELDS == 0x3ff);
 static_assert(pt::field_offset(SWOFTY_MATERIAL_RESTITUTION) == 0x4 && pt::field_offset(SWOFTY_MATERIAL_SOFT_K_MIN) == 0x18 &&
@@ -485,6 +488,136 @@ static void test_woken()
     expect(made == 3 && rewrote == 2 && !made2 && !rewrote2, "joint tally: made and rewritten, per session");
 }
 
+// A fake template library: [module+0x38] = library, its vector of templates at +0x38..+0x40, each template's vtable
+// right after its class name string, the name at +8.
+struct FakeTemplates {
+    alignas(16) uint8_t module[0x40] = {}, library[0x50] = {};
+    alignas(16) uint8_t classes[2][0x40] = {};
+    alignas(16) uint8_t t[4][0x120] = {};
+    uintptr_t vec[4] = {};
+
+    FakeTemplates()
+    {
+        const char *names[] = {"RigidBodyPT", "ConstraintPT"};
+        for (int k = 0; k < 2; k++) {
+            char *c = reinterpret_cast<char *>(classes[k]);
+            std::memcpy(c + 4, "rAngularMax", 11);
+            std::memcpy(c + 0x30 - 6 - std::strlen(names[k]) - 1, names[k], std::strlen(names[k]));
+        }
+        make(0, "_rbTyreWall", 0);
+        make(1, "_rbDRUB", 0);
+        make(2, "cDeformableTyreWallLateral", 1);
+        make(3, "sDeformableRubber", -1);
+        uintptr_t lib = uintptr_t(library), begin = uintptr_t(vec), end = begin + sizeof vec;
+        std::memcpy(module + pt::MODULE_TEMPLATES, &lib, 8);
+        std::memcpy(library + pt::LIBRARY_TEMPLATES, &begin, 8);
+        std::memcpy(library + pt::LIBRARY_TEMPLATES + 8, &end, 8);
+    }
+
+    void make(int i, const char *name, int kind)
+    {
+        uintptr_t vt = kind < 0 ? uintptr_t(classes[0]) + 8 : uintptr_t(classes[kind]) + 0x30;
+        std::memcpy(t[i], &vt, 8);
+        std::memcpy(t[i] + pt::TEMPLATE_NAME, name, std::strlen(name) + 1);
+        float three = 3, one = 1, damping = 1, never = 1.8446743e19f;
+        std::memcpy(t[i] + 0x90, &three, 4);
+        std::memcpy(t[i] + 0x30, &one, 4);
+        std::memcpy(t[i] + 0x94, &damping, 4);
+        std::memcpy(t[i] + 0xb4, &never, 4);
+        vec[i] = uintptr_t(t[i]);
+    }
+
+    uintptr_t at() const { return uintptr_t(module); }
+    float f(int i, uintptr_t off) const { return *reinterpret_cast<const float *>(t[i] + off); }
+};
+
+static void test_templates()
+{
+    static FakeTemplates lib;
+    auto write = [](uintptr_t at, float v) { *reinterpret_cast<float *>(at) = v; };
+    expect(pt::template_kind(uintptr_t(lib.t[0]), reader()) == int(SWOFTY_TEMPLATE_RIGID_BODY) &&
+               pt::template_kind(uintptr_t(lib.t[2]), reader()) == int(SWOFTY_TEMPLATE_CONSTRAINT) &&
+               pt::template_kind(uintptr_t(lib.t[3]), reader()) == -1,
+           "templates: the class string before the vtable gives the kind; anything else is neither");
+    uintptr_t at = 0;
+    expect(pt::find_template(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "_rbDRUB", reader(), at) == SWOFTY_ASSET_OK &&
+               at == uintptr_t(lib.t[1]),
+           "templates: a rigid-body template is found by name");
+    expect(pt::find_template(lib.at(), SWOFTY_TEMPLATE_CONSTRAINT, "_rbDRUB", reader(), at) == SWOFTY_ASSET_INVALID &&
+               pt::find_template(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "_rbNone", reader(), at) == SWOFTY_ASSET_INVALID &&
+               pt::find_template(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "sDeformableRubber", reader(), at) ==
+                   SWOFTY_ASSET_INVALID,
+           "templates: another kind or an unknown name is invalid");
+    alignas(16) static uint8_t bare[0x40] = {}, empty_lib[0x50] = {};
+    uintptr_t e = uintptr_t(empty_lib);
+    std::memcpy(bare + pt::MODULE_TEMPLATES, &e, 8);
+    expect(pt::find_template(0, 0, "_rbDRUB", reader(), at) == SWOFTY_ASSET_LATE &&
+               pt::find_template(uintptr_t(bare), 0, "_rbDRUB", reader(), at) == SWOFTY_ASSET_LATE,
+           "templates: no module or no parsed templates is late");
+
+    pt::TemplateSets sets;
+    expect(sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_MAX_LINEAR_SPEED, 0) == SWOFTY_ASSET_INVALID &&
+               sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_FIELD_COUNT, 1) == SWOFTY_ASSET_INVALID &&
+               sets.set(SWOFTY_TEMPLATE_CONSTRAINT, "c", SWOFTY_JOINT_ROTATION_LIMIT, 4) == SWOFTY_ASSET_INVALID &&
+               sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "", 0, 1) == SWOFTY_ASSET_INVALID &&
+               sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "an_overly_long_template_name_xyz", 0, 1) == SWOFTY_ASSET_INVALID &&
+               sets.set(SWOFTY_TEMPLATE_KIND_COUNT, "_rbTyreWall", 0, 1) == SWOFTY_ASSET_INVALID && !sets.count(),
+           "templates: a value out of range, an unknown field or kind and a bad name are refused");
+    expect(sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_MAX_LINEAR_SPEED, 30) == SWOFTY_ASSET_OK &&
+               sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_LINEAR_DAMPING, 0.2f) == SWOFTY_ASSET_OK &&
+               sets.set(SWOFTY_TEMPLATE_CONSTRAINT, "cDeformableTyreWallLateral", SWOFTY_JOINT_BREAK_LINEAR_IMPULSE, 4000) ==
+                   SWOFTY_ASSET_OK &&
+               sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "_rbMissing", SWOFTY_BODY_MAX_LINEAR_SPEED, 5) == SWOFTY_ASSET_OK &&
+               sets.count() == 3,
+           "templates: sets are kept per template");
+    float v = 0;
+    expect(sets.get(SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_LINEAR_DAMPING, v) && near(v, 0.2f) &&
+               !sets.get(SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_MAX_ANGULAR_SPEED_X, v) &&
+               !sets.get(SWOFTY_TEMPLATE_CONSTRAINT, "_rbTyreWall", SWOFTY_BODY_LINEAR_DAMPING, v),
+           "templates: get answers only what was set, for that kind");
+    std::vector<std::string> missing;
+    uint32_t wrote = sets.apply(lib.at(), reader(), write,
+                                [&](const pt::TemplateSets::Entry &x, int why) { missing.push_back(std::string(x.name) + ":" + std::to_string(why)); });
+    expect(wrote == 2 && near(lib.f(0, 0x90), 30) && near(lib.f(0, 0x94), 0.2f) && near(lib.f(2, 0xb4), 4000) &&
+               near(lib.f(1, 0x90), 3) && missing.size() == 1 && missing[0] == "_rbMissing:" + std::to_string(SWOFTY_ASSET_INVALID),
+           "templates: apply writes each set field into its template and names the missing ones");
+    sets.apply(lib.at(), reader(), write, [](const pt::TemplateSets::Entry &, int) {});
+    const pt::TemplateSets::Entry *tyre = nullptr;
+    for (uint32_t i = 0; i < sets.count(); i++)
+        if (!std::strcmp(sets.entry(i).name, "_rbTyreWall"))
+            tyre = &sets.entry(i);
+    expect(tyre && near(tyre->stock[SWOFTY_BODY_MAX_LINEAR_SPEED], 3) && near(tyre->stock[SWOFTY_BODY_LINEAR_DAMPING], 1),
+           "templates: a second apply keeps the stock value from before the first write");
+    expect(sets.reset(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_MAX_LINEAR_SPEED, reader(), write) ==
+                   SWOFTY_ASSET_OK &&
+               near(lib.f(0, 0x90), 3) && near(lib.f(0, 0x94), 0.2f) &&
+               !sets.get(SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_BODY_MAX_LINEAR_SPEED, v),
+           "templates: a field reset writes its stock value back and leaves the others");
+    expect(sets.reset(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", SWOFTY_TEMPLATE_ALL_FIELDS, reader(), write) ==
+                   SWOFTY_ASSET_OK &&
+               near(lib.f(0, 0x94), 1) && sets.count() == 2,
+           "templates: resetting every field drops the template");
+    expect(sets.reset(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "_rbNever", 0, reader(), write) == SWOFTY_ASSET_OK &&
+               sets.reset(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "_rbTyreWall", 99, reader(), write) == SWOFTY_ASSET_INVALID,
+           "templates: resetting what was never set is fine, a bad field is not");
+    lib.make(3, "cDeformableTyreWallLateral", 1);
+    *reinterpret_cast<float *>(lib.t[3] + 0xb4) = 7;
+    lib.vec[2] = uintptr_t(lib.t[3]);
+    sets.apply(lib.at(), reader(), write, [](const pt::TemplateSets::Entry &, int) {});
+    expect(near(lib.f(3, 0xb4), 4000), "templates: a template found at a new address gets the value too");
+    sets.reset_all(lib.at(), reader(), write);
+    expect(!sets.count() && near(lib.f(3, 0xb4), 7) && near(lib.f(2, 0xb4), 4000),
+           "templates: reset_all writes back the stock read at the new address and leaves the old object");
+    char name[16];
+    for (uint32_t i = 0; i < pt::MAX_TEMPLATE_SETS; i++) {
+        std::snprintf(name, sizeof name, "_rb%u", i);
+        sets.set(SWOFTY_TEMPLATE_RIGID_BODY, name, 0, 1);
+    }
+    expect(sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "_rbOneMore", 0, 1) == SWOFTY_REFUSED &&
+               sets.set(SWOFTY_TEMPLATE_RIGID_BODY, "_rb3", 1, 2) == SWOFTY_ASSET_OK,
+           "templates: a 33rd template is refused, a known one still takes fields");
+}
+
 static void test_vfx()
 {
     alignas(16) static uint8_t mgr[0x600] = {}, module[0x140] = {};
@@ -685,6 +818,26 @@ static int fake_pair_reset(uint32_t a, uint32_t)
 }
 static int fake_pair_reset_all() { return SWOFTY_ASSET_LATE; }
 
+static uint32_t g_tmpl_kind = 9, g_tmpl_field = 0;
+static std::string g_tmpl_name;
+static int fake_template_get(uint32_t kind, const char *name, uint32_t, float *v)
+{
+    *v = 3;
+    return kind == SWOFTY_TEMPLATE_RIGID_BODY && name && !std::strcmp(name, "_rbTyreWall") ? SWOFTY_ASSET_OK
+                                                                                             : SWOFTY_ASSET_INVALID;
+}
+static int fake_template_set(uint32_t kind, const char *name, uint32_t field, float v)
+{
+    g_tmpl_kind = kind, g_tmpl_name = name, g_tmpl_field = field, g_value = v;
+    return SWOFTY_ASSET_LATE;
+}
+static int fake_template_reset(uint32_t kind, const char *name, uint32_t field)
+{
+    g_tmpl_kind = kind, g_tmpl_name = name, g_tmpl_field = field;
+    return SWOFTY_ASSET_OK;
+}
+static int fake_template_reset_all() { return SWOFTY_ASSET_OK; }
+
 static void test_sdk()
 {
     expect(!ph::available() && !ph::get(ph::material("BARR"), ph::MaterialField::friction) &&
@@ -693,7 +846,7 @@ static void test_sdk()
     SwoftyPhysicsOps ops{
         SWOFTY_PHYSICS_OPS_VERSION, fake_available, fake_material_get, fake_material_set, fake_material_reset, fake_breakable_get,
         fake_breakable_set,         fake_vfx_get,   fake_vfx_set,      fake_state,        fake_pair_set,       fake_pair_reset,
-        fake_pair_reset_all};
+        fake_pair_reset_all,        fake_template_get, fake_template_set, fake_template_reset, fake_template_reset_all};
     expect(ph::state(ph::Part::materials) == ph::Result::unavailable, "no core table: every part unavailable");
     ph::set_table(&ops);
     expect(ph::state(ph::Part::materials) == ph::Result::ok && ph::state(ph::Part::collision_vfx) == ph::Result::late &&
@@ -733,6 +886,25 @@ static void test_sdk()
            "damage_scale is not a pair field");
     expect(ph::reset_pair(5, 6) == ph::Result::ok && g_pair_a == 5 && ph::reset_all_pairs() == ph::Result::late,
            "reset_pair and reset_all_pairs pass the core's answers");
+    expect(ph::get("_rbTyreWall", ph::BodyField::max_linear_speed) == 3.0f &&
+               ph::get("_rbTyreWall", ph::JointField::twist_limit, out) == ph::Result::invalid,
+           "a template field reads through the table with its kind");
+    expect(ph::set("cDeformableTyreWallLateral", ph::JointField::break_linear_impulse, 4000) == ph::Result::late &&
+               g_tmpl_kind == SWOFTY_TEMPLATE_CONSTRAINT && g_tmpl_name == "cDeformableTyreWallLateral" &&
+               g_tmpl_field == SWOFTY_JOINT_BREAK_LINEAR_IMPULSE && g_value == 4000,
+           "a template write passes kind, name, field and value");
+    expect(ph::reset_body("_rbDRUB") == ph::Result::ok && g_tmpl_kind == SWOFTY_TEMPLATE_RIGID_BODY &&
+               g_tmpl_field == SWOFTY_TEMPLATE_ALL_FIELDS &&
+               ph::reset("_rbDRUB", ph::BodyField::linear_damping) == ph::Result::ok &&
+               g_tmpl_field == SWOFTY_BODY_LINEAR_DAMPING && ph::reset_all_templates() == ph::Result::ok,
+           "template resets pass every field or one");
+    SwoftyPhysicsOps v3 = ops;
+    v3.version = 3;
+    ph::set_table(&v3);
+    expect(ph::set("_rbTyreWall", ph::BodyField::max_linear_speed, 30) == ph::Result::unavailable &&
+               !ph::get("_rbTyreWall", ph::BodyField::max_linear_speed) && ph::reset_all_templates() == ph::Result::unavailable,
+           "a version 3 core has no templates");
+    ph::set_table(&ops);
     SwoftyPhysicsOps v2 = ops;
     v2.version = 2;
     ph::set_table(&v2);
@@ -761,6 +933,7 @@ int main()
     test_pairs_threads();
     test_census();
     test_woken();
+    test_templates();
     test_sdk();
     std::printf("%s\n", failed ? "physics_tuning: FAILED" : "physics_tuning: all passed");
     return failed ? 1 : 0;

@@ -2467,7 +2467,7 @@ typedef struct SwoftyContactOps {
 } SwoftyContactOps;
 
 /* Physics tuning (standard library, experimental), from the core export SwoftyCorePhysicsOps; not a SwoftyApi field.
-   Table version 3 (version 1 ends at collision_vfx_set, version 2 at state). Every call is safe from any thread;
+   Table version 4 (version 1 ends at collision_vfx_set, version 2 at state, version 3 at pair_reset_all). Every call is safe from any thread;
    values are plain stores
    the game reads on its next use (docs/std/systems/physics.md says when each takes effect).
    material_get / material_set / material_reset: a physics material record of the game's one library, by its
@@ -2503,8 +2503,19 @@ typedef struct SwoftyContactOps {
    (SWOFTY_REFUSED for a 33rd). The solver gets a change from the end of the running physics step, when the core also
    clears the workers' cached pairs; pair_reset_all takes effect at once. The overrides go when a session unloads.
    SWOFTY_ASSET_INVALID for the same code twice, an unknown code, an empty or unknown mask, or a value out of range;
-   SWOFTY_ASSET_LATE as for material_set. pair_reset answers SWOFTY_ASSET_OK when no override was set. */
-#define SWOFTY_PHYSICS_OPS_VERSION 3
+   SWOFTY_ASSET_LATE as for material_set. pair_reset answers SWOFTY_ASSET_OK when no override was set.
+   template_get / template_set / template_reset / template_reset_all (version 4): the game's global rigid-body
+   (SWOFTY_TEMPLATE_RIGID_BODY, fields SWOFTY_BODY_*) and constraint (SWOFTY_TEMPLATE_CONSTRAINT, fields
+   SWOFTY_JOINT_*) templates by name, the ones the loose prop bodies and their joints are built from (for example
+   _rbTyreWall, _rbDRUB, cDeformableTyreWallLateral). The game copies a template into each prop's bodies and joints
+   when it builds a session's track, so a write reaches the props built after it, which is the next session load.
+   set writes the template at once, keeps the value and writes it again as every session load starts; reset puts the
+   stock value back the same way (field SWOFTY_TEMPLATE_ALL_FIELDS for every field), and reset_all every template
+   set. Up to 32 templates (SWOFTY_REFUSED for a 33rd). get answers the set value, else the template's own. Before
+   the game has parsed its templates, get answers SWOFTY_ASSET_LATE and set keeps the value for the next session load
+   (also SWOFTY_ASSET_LATE). SWOFTY_ASSET_INVALID for a name the parsed templates do not have, a template of the other
+   kind, a field out of range or a value outside the ranges in docs/std/systems/physics.md. */
+#define SWOFTY_PHYSICS_OPS_VERSION 4
 #define SWOFTY_PHYSICS_PART_MATERIALS 0u
 #define SWOFTY_PHYSICS_PART_DAMAGE_SCALE 1u
 #define SWOFTY_PHYSICS_PART_ROPES 2u
@@ -2512,7 +2523,8 @@ typedef struct SwoftyContactOps {
 #define SWOFTY_PHYSICS_PART_ACTIVATION 4u
 #define SWOFTY_PHYSICS_PART_COLLISION_VFX 5u
 #define SWOFTY_PHYSICS_PART_PAIRS 6u
-#define SWOFTY_PHYSICS_PART_COUNT 7u
+#define SWOFTY_PHYSICS_PART_TEMPLATES 7u
+#define SWOFTY_PHYSICS_PART_COUNT 8u
 #define SWOFTY_MATERIAL_RESTITUTION 0u
 #define SWOFTY_MATERIAL_FRICTION 1u
 #define SWOFTY_MATERIAL_CFM 2u
@@ -2538,6 +2550,30 @@ typedef struct SwoftyContactOps {
 #define SWOFTY_COLLISION_VFX_SCRAPE_SPEED 0u
 #define SWOFTY_COLLISION_VFX_SCRAPE_COOLDOWN 1u
 #define SWOFTY_COLLISION_VFX_FIELD_COUNT 2u
+#define SWOFTY_TEMPLATE_RIGID_BODY 0u
+#define SWOFTY_TEMPLATE_CONSTRAINT 1u
+#define SWOFTY_TEMPLATE_KIND_COUNT 2u
+#define SWOFTY_TEMPLATE_ALL_FIELDS 0xffffffffu
+#define SWOFTY_BODY_MAX_LINEAR_SPEED 0u
+#define SWOFTY_BODY_MAX_ANGULAR_SPEED_X 1u
+#define SWOFTY_BODY_MAX_ANGULAR_SPEED_Y 2u
+#define SWOFTY_BODY_MAX_ANGULAR_SPEED_Z 3u
+#define SWOFTY_BODY_LINEAR_DAMPING 4u
+#define SWOFTY_BODY_ANGULAR_DAMPING_X 5u
+#define SWOFTY_BODY_ANGULAR_DAMPING_Y 6u
+#define SWOFTY_BODY_ANGULAR_DAMPING_Z 7u
+#define SWOFTY_BODY_FIELD_COUNT 8u
+#define SWOFTY_JOINT_BREAK_LINEAR_IMPULSE 0u
+#define SWOFTY_JOINT_BREAK_ANGULAR_IMPULSE 1u
+#define SWOFTY_JOINT_ROTATION_LIMIT 2u
+#define SWOFTY_JOINT_TWIST_LIMIT 3u
+#define SWOFTY_JOINT_LINEAR_LIMIT_MIN_X 4u
+#define SWOFTY_JOINT_LINEAR_LIMIT_MIN_Y 5u
+#define SWOFTY_JOINT_LINEAR_LIMIT_MIN_Z 6u
+#define SWOFTY_JOINT_LINEAR_LIMIT_MAX_X 7u
+#define SWOFTY_JOINT_LINEAR_LIMIT_MAX_Y 8u
+#define SWOFTY_JOINT_LINEAR_LIMIT_MAX_Z 9u
+#define SWOFTY_JOINT_FIELD_COUNT 10u
 
 typedef struct SwoftyMaterialPair {
     uint32_t size;
@@ -2559,6 +2595,10 @@ typedef struct SwoftyPhysicsOps {
     int (*pair_set)(uint32_t code_a, uint32_t code_b, const SwoftyMaterialPair *pair);
     int (*pair_reset)(uint32_t code_a, uint32_t code_b);
     int (*pair_reset_all)(void);
+    int (*template_get)(uint32_t kind, const char *name, uint32_t field, float *value);
+    int (*template_set)(uint32_t kind, const char *name, uint32_t field, float value);
+    int (*template_reset)(uint32_t kind, const char *name, uint32_t field);
+    int (*template_reset_all)(void);
 } SwoftyPhysicsOps;
 
 /* Memory checks (standard library, swofty/mem.hpp), from the core export SwoftyCoreMem; not a SwoftyApi field, so

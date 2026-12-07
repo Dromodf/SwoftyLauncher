@@ -812,4 +812,224 @@ inline bool vfx_valid(uint32_t field, float value)
            value <= VFX_RANGES[field].hi;
 }
 
+
+// Rigid-body (RigidBodyPT) and constraint (ConstraintPT) templates. Game_Read_PhysicsWorldConfig(module) creates the
+// template library at module+0x38; its Template * vector is at +0x38..+0x40 and each template's name (31 chars at
+// most) at +8, which Game_PhysicsObjects_LoadResource matches with strcmp. Ne_PhysDeform_BuildTyreWallSoftBody copies
+// the fields below into each prop body and joint descriptor as the track's props are built.
+constexpr uintptr_t MODULE_TEMPLATES = 0x38, LIBRARY_TEMPLATES = 0x38, TEMPLATE_NAME = 0x8;
+constexpr uint32_t TEMPLATE_NAME_BYTES = 32, MAX_TEMPLATES = 4096, MAX_TEMPLATE_SETS = 32, TEMPLATE_FIELDS_MAX = 10;
+constexpr float NO_LIMIT = 1.9e19f;
+
+struct TemplateField {
+    uintptr_t at;
+    Range range;
+    const char *name;
+};
+
+constexpr TemplateField BODY_FIELDS[SWOFTY_BODY_FIELD_COUNT] = {
+    {0x90, {0.01f, NO_LIMIT}, "maxLinSpeed"}, {0x30, {0.01f, NO_LIMIT}, "maxAngVelX"}, {0x34, {0.01f, NO_LIMIT}, "maxAngVelY"},
+    {0x38, {0.01f, NO_LIMIT}, "maxAngVelZ"},  {0x94, {0, 100}, "linDamping"},           {0x40, {0, 100}, "angDamping.x"},
+    {0x44, {0, 100}, "angDamping.y"},         {0x48, {0, 100}, "angDamping.z"},
+};
+constexpr TemplateField JOINT_FIELDS[SWOFTY_JOINT_FIELD_COUNT] = {
+    {0xb4, {1, NO_LIMIT}, "breakLinearImpulse"},  {0xb8, {1, NO_LIMIT}, "breakAngularImpulse"},
+    {0x8c, {0, 3.1416f}, "rotationLimitAngle"},   {0xa4, {0, 3.1416f}, "twistLimitAngle"},
+    {0x30, {-10, 10}, "linearLimitAABBMin.x"},    {0x34, {-10, 10}, "linearLimitAABBMin.y"},
+    {0x38, {-10, 10}, "linearLimitAABBMin.z"},    {0x40, {-10, 10}, "linearLimitAABBMax.x"},
+    {0x44, {-10, 10}, "linearLimitAABBMax.y"},    {0x48, {-10, 10}, "linearLimitAABBMax.z"},
+};
+constexpr uint32_t TEMPLATE_FIELD_COUNT[SWOFTY_TEMPLATE_KIND_COUNT] = {SWOFTY_BODY_FIELD_COUNT, SWOFTY_JOINT_FIELD_COUNT};
+constexpr const char *TEMPLATE_CLASS[SWOFTY_TEMPLATE_KIND_COUNT] = {"RigidBodyPT", "ConstraintPT"};
+
+inline const TemplateField *template_field(uint32_t kind, uint32_t field)
+{
+    if (kind >= SWOFTY_TEMPLATE_KIND_COUNT || field >= TEMPLATE_FIELD_COUNT[kind])
+        return nullptr;
+    return kind == SWOFTY_TEMPLATE_RIGID_BODY ? &BODY_FIELDS[field] : &JOINT_FIELDS[field];
+}
+
+inline bool template_value_ok(uint32_t kind, uint32_t field, float value)
+{
+    const TemplateField *f = template_field(kind, field);
+    return f && std::isfinite(value) && value >= f->range.lo && value <= f->range.hi;
+}
+
+inline bool template_name_ok(const char *name)
+{
+    return name && name[0] && std::strlen(name) < TEMPLATE_NAME_BYTES;
+}
+
+// A template's class: the game names it in the string the compiler places right before its vtable ("RigidBodyPT",
+// then up to 16 zero bytes to the aligned vtable, on both builds read). -1 when neither.
+template <class Read> int template_kind(uintptr_t tmpl, Read &&read)
+{
+    uintptr_t vt = 0;
+    char before[32] = {};
+    if (!read_ptr(tmpl, read, vt) || vt < sizeof before || !read(vt - sizeof before, before, sizeof before))
+        return -1;
+    int end = int(sizeof before) - 1;
+    while (end >= 0 && !before[end])
+        end--;
+    if (end < 0 || int(sizeof before) - 1 - end > 16)
+        return -1;
+    for (uint32_t k = 0; k < SWOFTY_TEMPLATE_KIND_COUNT; k++) {
+        int n = int(std::strlen(TEMPLATE_CLASS[k])), from = end + 1 - n;
+        if (from >= 1 && !before[from - 1] && !std::memcmp(before + from, TEMPLATE_CLASS[k], size_t(n)))
+            return int(k);
+    }
+    return -1;
+}
+
+// Finds a template of a kind by name: SWOFTY_ASSET_OK, SWOFTY_ASSET_LATE while the library is missing or has no
+// templates yet, SWOFTY_ASSET_INVALID when the parsed library has no such name of that kind.
+template <class Read> int find_template(uintptr_t module, uint32_t kind, const char *name, Read &&read, uintptr_t &out)
+{
+    uintptr_t lib = 0, begin = 0, end = 0;
+    if (!module || !read_ptr(module + MODULE_TEMPLATES, read, lib) || !read(lib + LIBRARY_TEMPLATES, &begin, sizeof begin) ||
+        !read(lib + LIBRARY_TEMPLATES + 8, &end, sizeof end) || !begin || end <= begin || (end - begin) % 8 ||
+        (end - begin) / 8 > MAX_TEMPLATES)
+        return SWOFTY_ASSET_LATE;
+    for (uintptr_t at = begin; at < end; at += 8) {
+        uintptr_t t = 0;
+        char have[TEMPLATE_NAME_BYTES];
+        if (!read_ptr(at, read, t) || !read(t + TEMPLATE_NAME, have, sizeof have) || std::memchr(have, 0, sizeof have) == nullptr ||
+            std::strcmp(have, name))
+            continue;
+        if (template_kind(t, read) != int(kind))
+            return SWOFTY_ASSET_INVALID;
+        out = t;
+        return SWOFTY_ASSET_OK;
+    }
+    return SWOFTY_ASSET_INVALID;
+}
+
+// The templates addons set: the value of each set field and the stock value the core found before its first write.
+class TemplateSets {
+public:
+    struct Entry {
+        char name[TEMPLATE_NAME_BYTES] = {};
+        uint32_t kind = 0, mask = 0, saved = 0;
+        uintptr_t at = 0;
+        float value[TEMPLATE_FIELDS_MAX] = {}, stock[TEMPLATE_FIELDS_MAX] = {};
+    };
+
+    int set(uint32_t kind, const char *name, uint32_t field, float value)
+    {
+        if (!template_name_ok(name) || !template_value_ok(kind, field, value))
+            return SWOFTY_ASSET_INVALID;
+        Entry *e = find(kind, name);
+        if (!e) {
+            if (n_ == MAX_TEMPLATE_SETS)
+                return SWOFTY_REFUSED;
+            e = &e_[n_++];
+            *e = {};
+            std::memcpy(e->name, name, std::strlen(name) + 1);
+            e->kind = kind;
+        }
+        e->mask |= 1u << field;
+        e->value[field] = value;
+        return SWOFTY_ASSET_OK;
+    }
+
+    bool get(uint32_t kind, const char *name, uint32_t field, float &value) const
+    {
+        int i = index(kind, name);
+        if (i < 0 || field >= TEMPLATE_FIELDS_MAX || !(e_[i].mask & 1u << field))
+            return false;
+        value = e_[i].value[field];
+        return true;
+    }
+
+    // Writes every set field into its template (found by name under module), saving the stock value first. A template
+    // found at a new address has its stock read again. missing(entry, why) hears of each one not written.
+    template <class Read, class Write, class Missing>
+    uint32_t apply(uintptr_t module, Read &&read, Write &&write, Missing &&missing)
+    {
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < n_; i++) {
+            Entry &e = e_[i];
+            uintptr_t at = 0;
+            int found = find_template(module, e.kind, e.name, read, at);
+            if (found != SWOFTY_ASSET_OK) {
+                missing(e, found);
+                continue;
+            }
+            if (at != e.at)
+                e.at = at, e.saved = 0;
+            for (uint32_t f = 0; f < TEMPLATE_FIELD_COUNT[e.kind]; f++) {
+                if (!(e.mask & 1u << f))
+                    continue;
+                uintptr_t to = at + template_field(e.kind, f)->at;
+                if (!(e.saved & 1u << f)) {
+                    if (!read(to, &e.stock[f], sizeof(float)))
+                        continue;
+                    e.saved |= 1u << f;
+                }
+                write(to, e.value[f]);
+            }
+            n++;
+        }
+        return n;
+    }
+
+    // Drops the set fields (every one with SWOFTY_TEMPLATE_ALL_FIELDS) and writes their saved stock values back while
+    // the template is still where the core wrote it.
+    template <class Read, class Write>
+    int reset(uintptr_t module, uint32_t kind, const char *name, uint32_t field, Read &&read, Write &&write)
+    {
+        if (!template_name_ok(name) || kind >= SWOFTY_TEMPLATE_KIND_COUNT ||
+            (field != SWOFTY_TEMPLATE_ALL_FIELDS && field >= TEMPLATE_FIELD_COUNT[kind]))
+            return SWOFTY_ASSET_INVALID;
+        Entry *e = find(kind, name);
+        if (!e)
+            return SWOFTY_ASSET_OK;
+        restore(*e, module, field == SWOFTY_TEMPLATE_ALL_FIELDS ? ~0u : 1u << field, read, write);
+        if (!e->mask)
+            *e = e_[--n_];
+        return SWOFTY_ASSET_OK;
+    }
+
+    template <class Read, class Write> void reset_all(uintptr_t module, Read &&read, Write &&write)
+    {
+        for (uint32_t i = 0; i < n_; i++)
+            restore(e_[i], module, ~0u, read, write);
+        n_ = 0;
+    }
+
+    uint32_t count() const { return n_; }
+    const Entry &entry(uint32_t i) const { return e_[i]; }
+
+private:
+    int index(uint32_t kind, const char *name) const
+    {
+        for (uint32_t i = 0; i < n_; i++)
+            if (e_[i].kind == kind && name && !std::strcmp(e_[i].name, name))
+                return int(i);
+        return -1;
+    }
+    Entry *find(uint32_t kind, const char *name)
+    {
+        int i = index(kind, name);
+        return i < 0 ? nullptr : &e_[i];
+    }
+
+    template <class Read, class Write> void restore(Entry &e, uintptr_t module, uint32_t fields, Read &&read, Write &&write)
+    {
+        uintptr_t at = 0;
+        bool here = e.at && find_template(module, e.kind, e.name, read, at) == SWOFTY_ASSET_OK && at == e.at;
+        for (uint32_t f = 0; f < TEMPLATE_FIELD_COUNT[e.kind]; f++) {
+            if (!(fields & e.mask & 1u << f))
+                continue;
+            if (here && e.saved & 1u << f)
+                write(at + template_field(e.kind, f)->at, e.stock[f]);
+            e.mask &= ~(1u << f);
+            e.saved &= ~(1u << f);
+        }
+    }
+
+    Entry e_[MAX_TEMPLATE_SETS];
+    uint32_t n_ = 0;
+};
+
 }

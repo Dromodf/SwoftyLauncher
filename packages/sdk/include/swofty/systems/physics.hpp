@@ -11,8 +11,9 @@
 #endif
 
 // Physics tuning: the game's physics material records by code, the loose barrier props (activation impulse, the rope
-// each loose piece hangs on, the TecPro chain joints) and the car collision effects' thresholds (swofty_api.h,
-// SwoftyPhysicsOps). Every call is safe from any thread. Experimental.
+// each loose piece hangs on, the TecPro chain joints), the car collision effects' thresholds and the rigid-body and
+// constraint templates loose props are built from (swofty_api.h, SwoftyPhysicsOps). Every call is safe from any thread.
+// Experimental.
 
 namespace swofty::physics {
 
@@ -51,6 +52,34 @@ enum class Part : uint32_t {
     activation = SWOFTY_PHYSICS_PART_ACTIVATION,
     collision_vfx = SWOFTY_PHYSICS_PART_COLLISION_VFX,
     pairs = SWOFTY_PHYSICS_PART_PAIRS,
+    templates = SWOFTY_PHYSICS_PART_TEMPLATES,
+};
+
+// A rigid-body template's fields (the game's maxLinSpeed, maxAngVelX..Z, linDamping, angDamping x y z).
+enum class BodyField : uint32_t {
+    max_linear_speed = SWOFTY_BODY_MAX_LINEAR_SPEED,
+    max_angular_speed_x = SWOFTY_BODY_MAX_ANGULAR_SPEED_X,
+    max_angular_speed_y = SWOFTY_BODY_MAX_ANGULAR_SPEED_Y,
+    max_angular_speed_z = SWOFTY_BODY_MAX_ANGULAR_SPEED_Z,
+    linear_damping = SWOFTY_BODY_LINEAR_DAMPING,
+    angular_damping_x = SWOFTY_BODY_ANGULAR_DAMPING_X,
+    angular_damping_y = SWOFTY_BODY_ANGULAR_DAMPING_Y,
+    angular_damping_z = SWOFTY_BODY_ANGULAR_DAMPING_Z,
+};
+
+// A constraint template's fields (breakLinearImpulse, breakAngularImpulse, rotationLimitAngle, twistLimitAngle,
+// linearLimitAABBMin and Max).
+enum class JointField : uint32_t {
+    break_linear_impulse = SWOFTY_JOINT_BREAK_LINEAR_IMPULSE,
+    break_angular_impulse = SWOFTY_JOINT_BREAK_ANGULAR_IMPULSE,
+    rotation_limit = SWOFTY_JOINT_ROTATION_LIMIT,
+    twist_limit = SWOFTY_JOINT_TWIST_LIMIT,
+    linear_limit_min_x = SWOFTY_JOINT_LINEAR_LIMIT_MIN_X,
+    linear_limit_min_y = SWOFTY_JOINT_LINEAR_LIMIT_MIN_Y,
+    linear_limit_min_z = SWOFTY_JOINT_LINEAR_LIMIT_MIN_Z,
+    linear_limit_max_x = SWOFTY_JOINT_LINEAR_LIMIT_MAX_X,
+    linear_limit_max_y = SWOFTY_JOINT_LINEAR_LIMIT_MAX_Y,
+    linear_limit_max_z = SWOFTY_JOINT_LINEAR_LIMIT_MAX_Z,
 };
 
 enum class CollisionVfx : uint32_t {
@@ -215,6 +244,97 @@ inline Result set(CollisionVfx f, float value)
 {
     auto t = detail::live();
     return t ? contacts::detail::result(t->collision_vfx_set(uint32_t(f), value)) : Result::unavailable;
+}
+
+namespace detail {
+
+inline const SwoftyPhysicsOps *templates()
+{
+    auto t = live();
+    return t && t->version >= 4 && t->template_set ? t : nullptr;
+}
+
+inline Result template_get(uint32_t kind, const char *name, uint32_t field, float &out)
+{
+    auto t = templates();
+    return t ? contacts::detail::result(t->template_get(kind, name, field, &out)) : Result::unavailable;
+}
+
+inline Result template_set(uint32_t kind, const char *name, uint32_t field, float value)
+{
+    auto t = templates();
+    return t ? contacts::detail::result(t->template_set(kind, name, field, value)) : Result::unavailable;
+}
+
+inline Result template_reset(uint32_t kind, const char *name, uint32_t field)
+{
+    auto t = templates();
+    return t ? contacts::detail::result(t->template_reset(kind, name, field)) : Result::unavailable;
+}
+
+}
+
+// A rigid-body or constraint template's field, by the template's name ("_rbTyreWall", "cDeformableTyreWallLateral"):
+// the set value, else the template's own. Result::late before the game has parsed its templates.
+inline Result get(const char *body, BodyField f, float &out)
+{
+    return detail::template_get(SWOFTY_TEMPLATE_RIGID_BODY, body, uint32_t(f), out);
+}
+
+inline Result get(const char *joint, JointField f, float &out)
+{
+    return detail::template_get(SWOFTY_TEMPLATE_CONSTRAINT, joint, uint32_t(f), out);
+}
+
+inline std::optional<float> get(const char *body, BodyField f)
+{
+    float v = 0;
+    return get(body, f, v) == Result::ok ? std::optional<float>(v) : std::nullopt;
+}
+
+inline std::optional<float> get(const char *joint, JointField f)
+{
+    float v = 0;
+    return get(joint, f, v) == Result::ok ? std::optional<float>(v) : std::nullopt;
+}
+
+// Written into the template now and again as every session load starts. The game copies a template into each loose
+// prop as it builds a session's track, so the props of the next session load take it.
+inline Result set(const char *body, BodyField f, float value)
+{
+    return detail::template_set(SWOFTY_TEMPLATE_RIGID_BODY, body, uint32_t(f), value);
+}
+
+inline Result set(const char *joint, JointField f, float value)
+{
+    return detail::template_set(SWOFTY_TEMPLATE_CONSTRAINT, joint, uint32_t(f), value);
+}
+
+// The stock value goes back into the template; the next session load builds with it.
+inline Result reset(const char *body, BodyField f)
+{
+    return detail::template_reset(SWOFTY_TEMPLATE_RIGID_BODY, body, uint32_t(f));
+}
+
+inline Result reset(const char *joint, JointField f)
+{
+    return detail::template_reset(SWOFTY_TEMPLATE_CONSTRAINT, joint, uint32_t(f));
+}
+
+inline Result reset_body(const char *body)
+{
+    return detail::template_reset(SWOFTY_TEMPLATE_RIGID_BODY, body, SWOFTY_TEMPLATE_ALL_FIELDS);
+}
+
+inline Result reset_joint(const char *joint)
+{
+    return detail::template_reset(SWOFTY_TEMPLATE_CONSTRAINT, joint, SWOFTY_TEMPLATE_ALL_FIELDS);
+}
+
+inline Result reset_all_templates()
+{
+    auto t = detail::templates();
+    return t ? contacts::detail::result(t->template_reset_all()) : Result::unavailable;
 }
 
 }
