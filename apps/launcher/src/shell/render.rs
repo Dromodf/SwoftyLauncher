@@ -95,19 +95,19 @@ impl Render for Shell {
             Page::Addons if own_store => self.game_addons_page(p, cx),
             Page::News => self.news_page(p, short, cx),
             Page::Importer => self.importer_page(p, cx),
-            Page::Tools => match self.developer_section(p, cx) {
-                Some(dev) => v_flex()
-                    .size_full()
-                    .child(div().flex_1().min_h_0().child(self.tools_page(p, window, cx)))
-                    .child(
-                        div()
-                            .px(px(crate::ui::tokens::space::GUTTER))
-                            .pb(px(16.))
-                            .child(dev),
-                    )
-                    .into_any_element(),
-                None => self.tools_page(p, window, cx),
-            },
+            Page::Tools => v_flex()
+                .id("tools-page-scroll")
+                .size_full()
+                .overflow_y_scroll()
+                .child(div().flex_shrink_0().child(self.tools_page(p, window, cx)))
+                .children(self.developer_section(p, cx).map(|dev| {
+                    div()
+                        .flex_shrink_0()
+                        .px(px(crate::ui::tokens::space::GUTTER))
+                        .pb(px(16.))
+                        .child(dev)
+                }))
+                .into_any_element(),
             Page::Addons => self.addons_page(p, cx),
             Page::Browser => self.browser_page(p, cx),
             Page::Modpacks => self.modpacks_page(p, cx),
@@ -184,7 +184,7 @@ impl Render for Shell {
             )
             .children(self.sub_row(p, layout_width, cx))
             .children(self.download_notch(p, layout_width, has_sub, window, cx))
-            .children(self.popover_layer(p, cx))
+            .children(self.popover_layer(p, window, cx))
             .children(self.popup_layer(p, cx))
             .children(self.update_bar(p))
             .child(self.play_bar(p, wide, cx))
