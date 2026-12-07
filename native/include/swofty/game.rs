@@ -23696,6 +23696,26 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_TrackInfoBin_HeightTileCopy: Binding = Binding {
+        id: "site_Game_TrackInfoBin_HeightTileCopy",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInfoHeightBlockAlloc: Binding = Binding {
+        id: "site_Game_TrackInfoHeightBlockAlloc",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInfoHeightBlockClear: Binding = Binding {
+        id: "site_Game_TrackInfoHeightBlockClear",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInfoHeightTileGrowLimit: Binding = Binding {
+        id: "site_Game_TrackInfoHeightTileGrowLimit",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Gdb_DeptCountStore: Binding = Binding {
         id: "site_Gdb_DeptCountStore",
         kind: "site",

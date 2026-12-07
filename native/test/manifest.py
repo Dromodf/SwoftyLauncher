@@ -72,6 +72,7 @@ UNITS = [
     Unit('ai_line_set', 'AI line set guard unit test'),
     Unit('ai_marker_cap', 'AI marker cap guard unit test'),
     Unit('collision_pool', 'Collision tile pool unit test'),
+    Unit('trackinfo_tiles', 'TrackInfo height tiles unit test'),
     Unit('audio_queue', 'Audio job queue fix unit test'),
     Unit('badge_keys', 'Badge key map unit test'),
     Unit('direct_start', 'Direct start unit test'),
