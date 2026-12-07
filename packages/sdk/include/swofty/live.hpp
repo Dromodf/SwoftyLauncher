@@ -399,6 +399,16 @@ inline std::optional<uint8_t> mfd_panel(const Session &s)
 // Whether the player's MFD is open now; false when it is closed or the core cannot tell.
 inline bool mfd_open(const Session &s) { return has(s, SWOFTY_LIVE_SHAVE_MFD) && s.mfd_panel != SWOFTY_LIVE_MFD_CLOSED; }
 
+// The gear the game suggests to the player now, 1 to 8. Empty while it suggests none (between its suggestion zones,
+// or with a gearbox assist other than Manual and Suggested Gear) and when the core cannot tell (the game's UDP
+// telemetry output is off, or a core without the read).
+inline std::optional<uint8_t> suggested_gear(const Session &s)
+{
+    return has(s, SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && s.suggested_gear >= 1 && s.suggested_gear <= 8
+               ? std::optional<uint8_t>(s.suggested_gear)
+               : std::nullopt;
+}
+
 struct PitWindow {
     uint8_t ideal_lap, latest_lap, rejoin_position;
 };

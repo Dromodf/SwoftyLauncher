@@ -202,6 +202,56 @@ static void test_mfd()
     expect(!feed(u, packet(2025, 6, 1349)), "a Car Telemetry packet of another size is not read");
 }
 
+static void test_suggested_gear()
+{
+    udp::Source u;
+    lv::Snapshot none = snapshot();
+    merge(u, none);
+    expect(!swofty::live::suggested_gear(none.ses) && !(none.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR),
+           "no Car Telemetry packet: the suggested gear is unknown");
+    Bytes t = packet(2025, 6, 1352);
+    t[29 + 22 * 60] = SWOFTY_LIVE_MFD_CLOSED;
+    t[29 + 22 * 60 + 2] = 4;
+    expect(feed(u, t), "a 2025 Car Telemetry packet is read");
+    lv::Snapshot s = snapshot();
+    merge(u, s);
+    expect((s.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && s.ses.suggested_gear == 4 &&
+               swofty::live::suggested_gear(s.ses) == uint8_t(4),
+           "the game suggests fourth gear");
+    t[29 + 22 * 60 + 2] = 0;
+    feed(u, t, 1100);
+    s = snapshot();
+    merge(u, s, 1100);
+    expect((s.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && s.ses.suggested_gear == 0 && !swofty::live::suggested_gear(s.ses),
+           "0 is no suggestion: the bit stays set and the helper is empty");
+    t[29 + 22 * 60 + 2] = uint8_t(-1);
+    feed(u, t, 1200);
+    s = snapshot();
+    merge(u, s, 1200);
+    expect(s.ses.suggested_gear == 0 && !swofty::live::suggested_gear(s.ses), "a value outside 1 to 8 reads as none");
+    t[29 + 22 * 60 + 2] = 9;
+    feed(u, t, 1300);
+    s = snapshot();
+    merge(u, s, 1300);
+    expect(s.ses.suggested_gear == 0, "a gear above 8 reads as none");
+    s = snapshot();
+    merge(u, s, 1300 + udp::STALE_MS + 1);
+    expect(!(s.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && !swofty::live::suggested_gear(s.ses),
+           "a Car Telemetry packet older than five seconds leaves the bit clear");
+    Bytes t26 = packet(2026, 6, 1448);
+    t26[29 + 24 * 59] = 2;
+    t26[29 + 24 * 59 + 2] = 7;
+    expect(feed(u, t26, 2000), "a 2026 Car Telemetry packet is read");
+    s = snapshot();
+    merge(u, s, 2000);
+    expect(swofty::live::suggested_gear(s.ses) == uint8_t(7) && swofty::live::mfd_panel(s.ses) == uint8_t(2),
+           "2026: the suggested gear is the third byte after the 24 cars");
+    u.reset();
+    s = snapshot();
+    merge(u, s, 2000);
+    expect(!(s.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR), "a reset clears the suggested gear");
+}
+
 static void test_cars()
 {
     udp::Source u;
@@ -701,6 +751,7 @@ int main()
 {
     test_session();
     test_mfd();
+    test_suggested_gear();
     test_cars();
     test_sector_bests();
     test_classification();

@@ -97,7 +97,7 @@ static_assert(offsetof(SwoftyLiveSession, duration_s) == 416 && offsetof(SwoftyL
               offsetof(SwoftyLiveSession, pit_rejoin_position) == 430 && offsetof(SwoftyLiveSession, start_lights) == 431 &&
               offsetof(SwoftyLiveSession, hud_visible) == 432 && offsetof(SwoftyLiveSession, hud_hidden_by) == 433 &&
               offsetof(SwoftyLiveSession, mfd_panel) == 434 && offsetof(SwoftyLiveSession, camera) == 435 &&
-              offsetof(SwoftyLiveSession, reserved) == 436);
+              offsetof(SwoftyLiveSession, suggested_gear) == 436 && offsetof(SwoftyLiveSession, pad3) == 437);
 
 // SwoftyLiveCarDetail (table version 6).
 #define DETAIL                                                                                                                   \

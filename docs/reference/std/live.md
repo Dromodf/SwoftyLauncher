@@ -287,11 +287,12 @@ typedef struct SwoftyLiveSession {
     uint8_t hud_hidden_by;         // SWOFTY_LIVE_HUD_* bits: what hides it
     uint8_t mfd_panel;             // the panel open on the player's MFD, 0xff closed (SWOFTY_LIVE_SHAVE_MFD)
     uint8_t camera;                // SWOFTY_LIVE_CAMERA_*: the camera the game shows (SWOFTY_LIVE_SHAVE_CAMERA)
-    uint32_t reserved[1];
+    uint8_t suggested_gear;        // the gear the game suggests, 1 to 8, 0 none (SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR)
+    uint8_t pad3[3];
 } SwoftyLiveSession;
 ```
 
-The fields from `time_left_s` on take what was `reserved[8]`; `SwoftyLiveSession` keeps its 440 bytes. `safety_car` reads 3 (formation) while the formation lap runs, from the UDP Session packet, where memory reads none.
+The fields from `time_left_s` on take what was `reserved[8]`, and `suggested_gear` with `pad3` the last word; `SwoftyLiveSession` keeps its 440 bytes. `safety_car` reads 3 (formation) while the formation lap runs, from the UDP Session packet, where memory reads none.
 
 ```cpp
 if (auto laps = live::total_laps(*s))
@@ -312,6 +313,7 @@ if (auto f = live::fastest_lap(*s))
 | `live::hud_hidden_by(s)` | the `SWOFTY_LIVE_HUD_*` bits that hide it, 0 while it shows |
 | `live::camera(s)`, `live::camera_in_cockpit(s)` | the camera the game shows (`SWOFTY_LIVE_CAMERA_*`), empty when the bit is clear; whether it is the cockpit camera, false when the bit is clear |
 | `live::mfd_panel(s)`, `live::mfd_open(s)` | the panel open on the player's MFD (`SWOFTY_LIVE_MFD_CLOSED` closed), empty when the bit is clear; whether it is open, false when the bit is clear |
+| `live::suggested_gear(s)` | the gear the game suggests to the player, 1 to 8; empty while it suggests none or the bit is clear |
 
 ### The race HUD
 
@@ -340,6 +342,8 @@ void on_frame(double)
 `camera` is the camera the game sets on its first viewport, the same value as the `[view] kind=…` log lines: while driving, the on-board camera the player picked (`SWOFTY_LIVE_CAMERA_COCKPIT`, `_TCAM` the TV pod, `_TCAM_OFFSET` the offset TV pod, `_CHASE_NEAR`, `_CHASE_FAR`, `_NOSE`, `_NOSE_ALT`, `_WING`), and `_TRACKSIDE`, `_REVERSE_POD` or `_OTHER` for the trackside, rear-view and cinematic cameras. It changes on the frame the game switches cameras, from the pause menu, the camera button or the game itself (the camera it starts a session on). An engine sound or an overlay that differs between the cockpit and the outside cameras reads `live::camera_in_cockpit(*s)`. `SWOFTY_LIVE_SHAVE_CAMERA` is clear in menus and before the core has seen a camera.
 
 The game's MFD sits in the bottom right of the screen, and its tallest pages (an addon page with many rows) reach up to the middle of the screen. An overlay drawn in that corner moves or hides while `live::mfd_open(*s)` is true, so the MFD stays readable. `mfd_panel` is the game's `m_mfdPanelIndex` from its UDP telemetry, so the bit is clear while the game's UDP output is off; in a race 0 is the car setup page, 1 pits, 2 damage, 3 engine, 4 temperatures, and the pages after those (addon pages among them) count on from 5.
+
+`suggested_gear` is the game's `m_suggestedGear` from the same packet: the gear its suggested gear HUD shows the player, 1 to 8, and 0 between the track's suggestion zones. The game suggests a gear only with the gearbox assist on Manual and Suggested Gear, so with any other gearbox assist the value stays 0 while the bit is set. Draw a suggested gear only while `live::suggested_gear(*s)` has a value.
 
 The watched car follows the spectator director only while the spectator HUD is up. The safety car cinematic and the winner sequence also switch the director on, and those do not count. A red flag is reported when the game's red flag system says so, or when every marshal zone reads red; the game's own byte stayed 0 through a red flag in a race, so the zones are the second witness. The safety car value is 0 while a red flag is out, because the game's byte also reads 1 then.
 
@@ -607,6 +611,7 @@ The values below have no verified memory source. The core decodes them from the 
 | `drs_enabled`, `drs_reason` | `SHAVE_DRS` | Event `DRSE`, `DRSD` (`reason` in 2025) | yes | yes |
 | `start_lights` | `SHAVE_START_LIGHTS` | Event `STLG` `numLights`, `LGOT` | yes | yes |
 | `mfd_panel` | `SHAVE_MFD` | Car Telemetry (6) `m_mfdPanelIndex` | yes | yes |
+| `suggested_gear` | `SHAVE_SUGGESTED_GEAR` | Car Telemetry (6) `m_suggestedGear` | yes | yes |
 | `fastest_lap_*` | `SHAVE_FASTEST_LAP` | memory: the lowest `best_lap_ms` of every car while lap times read (Steam); else Event `FTLP` | yes | yes |
 | `driver_status` | `HAVE_DRIVER_STATUS` | Lap Data (2) `m_driverStatus` | yes | yes |
 | `pit_lane_*`, `pit_stop_ms` | `HAVE_PIT_TIMING` | Lap Data (2) `m_pitLaneTimerActive`, `m_pitLaneTimeInLaneInMS`, `m_pitStopTimerInMS` | yes | yes |
@@ -623,7 +628,7 @@ The values below have no verified memory source. The core decodes them from the 
 The car index of a UDP packet is taken as the vehicle id, as for the telemetry feed (see [Telemetry](./telemetry#availability)). The race control messages (penalties, served penalties, DRS, start lights, the safety car phase and the fastest lap) fire as events; see [Race control](./race-control#race-control-messages). The 2026 rows read the 2025 entry offsets of the packets whose 2026 size the telemetry decoder knows; the 2026 Session and Participants layouts past the team id are not catalogued.
 
 ```text
-[live] reading the session clock, lap count, race control messages, DRS, pit timing and identity from the game's UDP packets (format 2025)
+[live] reading the session clock, lap count, race control messages, DRS, pit timing, identity, the MFD panel and the suggested gear from the game's UDP packets (format 2025)
 ```
 
 ## Not read yet

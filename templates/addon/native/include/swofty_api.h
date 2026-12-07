@@ -1960,6 +1960,7 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_SHAVE_HUD (1ull << 20)
 #define SWOFTY_LIVE_SHAVE_MFD (1ull << 21)
 #define SWOFTY_LIVE_SHAVE_CAMERA (1ull << 22)
+#define SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR (1ull << 23)
 
 #define SWOFTY_LIVE_NO_CAR 0xff
 #define SWOFTY_LIVE_SC_DEPLOYED 0
@@ -2058,7 +2059,12 @@ typedef struct SwoftyLiveSession {
        camera). From the camera the game sets on its first viewport (the [view] kind=... log lines). It takes what
        was pad2. */
     uint8_t camera;
-    uint32_t reserved[1];
+    /* The gear the game suggests to the player (SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR): 1 to 8, or 0 while it suggests
+       none. The game suggests a gear only with its gearbox assist on Manual and Suggested Gear; with any other
+       gearbox assist the value stays 0. From the game's UDP Car Telemetry packet (m_suggestedGear), so it needs the
+       game's UDP telemetry output on. It and pad3 take what was reserved[1]. */
+    uint8_t suggested_gear;
+    uint8_t pad3[3];
 } SwoftyLiveSession;
 
 #define SWOFTY_LIVE_TURN_OFFICIAL 1
