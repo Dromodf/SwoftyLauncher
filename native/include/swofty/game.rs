@@ -5205,6 +5205,8 @@ pub type Ui_F1World_SetLoadoutItemIconOverride_t =
 pub type Ui_F1World_SetLoadoutPillBackgrounds_t = unsafe extern "C" fn(self_: *mut c_void, card: *mut c_void);
 pub type Ui_F1World_UpdateUpgradeCardEntry_t =
     unsafe extern "C" fn(self_: *mut c_void, a2: *mut c_void, entry: *mut *mut c_void) -> u64;
+pub type Ui_Fill_SpawnDesc_CustomisationFromEntrant_t =
+    unsafe extern "C" fn(self_: *mut c_void, entrant_key: *mut u32, spawn_desc: *mut c_void);
 pub type Ui_Format_NumberText_KMSuffix_t = unsafe extern "C" fn(
     fmt: *mut c_void,
     out: *mut c_void,
@@ -13644,6 +13646,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_ThumbnailCarRequest_Construct: Binding = Binding {
+        id: "Game_ThumbnailCarRequest_Construct",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_TileList_PushChildSelection_Thunk: Binding = Binding {
         id: "Game_TileList_PushChildSelection_Thunk",
         kind: "func",
@@ -20826,6 +20833,11 @@ pub mod bindings {
     };
     pub const Ui_F1World_UpdateUpgradeCardEntry: Binding = Binding {
         id: "Ui_F1World_UpdateUpgradeCardEntry",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Ui_Fill_SpawnDesc_CustomisationFromEntrant: Binding = Binding {
+        id: "Ui_Fill_SpawnDesc_CustomisationFromEntrant",
         kind: "func",
         status: Status::Experimental,
     };

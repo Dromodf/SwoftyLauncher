@@ -1369,6 +1369,7 @@ inline constexpr fn<"Game_Teleport_VehicleImmediate_Thunk", Game_Teleport_Vehicl
 inline constexpr address<"Game_TerminalDamage_Initialise"> Game_TerminalDamage_Initialise{}; // L2 experimental
 inline constexpr address<"Game_ThrustmasterLcd_UpdateSectors"> Game_ThrustmasterLcd_UpdateSectors{}; // L2 experimental
 inline constexpr address<"Game_Thrustmaster_SetWheelRange"> Game_Thrustmaster_SetWheelRange{}; // L2 experimental
+inline constexpr address<"Game_ThumbnailCarRequest_Construct"> Game_ThumbnailCarRequest_Construct{}; // L2 experimental
 using Game_TileList_PushChildSelection_Thunk_t = void(void *widget, void *child);
 inline constexpr fn<"Game_TileList_PushChildSelection_Thunk", Game_TileList_PushChildSelection_Thunk_t> Game_TileList_PushChildSelection_Thunk{}; // L2 experimental
 inline constexpr address<"Game_TimeAttackGates_CreateGateModel"> Game_TimeAttackGates_CreateGateModel{}; // L2 experimental
