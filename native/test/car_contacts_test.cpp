@@ -45,6 +45,12 @@ struct Memory {
     }
     template <class T> void put(uintptr_t at, T v) { std::memcpy(&bytes[at - BASE], &v, sizeof v); }
     void put3(uintptr_t at, float x, float y, float z) { put(at, x), put(at + 4, y), put(at + 8, z); }
+    // A rigid body as Ne_PhysWorld_CreateRigidBody leaves it: the centre at +0x180 and +0x378 pointing at it.
+    void centre(uintptr_t body, float x, float y, float z)
+    {
+        put3(body + cc::BODY_CENTRE, x, y, z);
+        put(body + cc::BODY_CENTRE_PTR, body + cc::BODY_CENTRE);
+    }
     bool read(uintptr_t at, void *out, size_t n) const
     {
         if (at < BASE || at + n > BASE + bytes.size())
@@ -88,9 +94,9 @@ struct Scene {
         m.put3(record + cc::CONTACT_NORMAL, -1, 0, 0);
         m.put3(car_body + cc::BODY_LINEAR, 40, 0, 2);
         m.put3(car_body + cc::BODY_ANGULAR, 0, 1, 0);
-        m.put3(car_body + cc::BODY_CENTRE, 10, 0.5f, 2);
+        m.centre(car_body, 10, 0.5f, 2);
         m.put3(prop_body + cc::BODY_LINEAR, 5, 0, 0);
-        m.put3(prop_body + cc::BODY_CENTRE, 11, 0.5f, 3);
+        m.centre(prop_body, 11, 0.5f, 3);
     }
 };
 
@@ -112,6 +118,12 @@ static void test_decode()
     ok = cc::decode(s.record, s.layout, s.m.reader(), c);
     expect(ok && near(c.velocity[0], 36), "decode: a moving prop's velocity is taken off");
 
+    s.m.put(s.record + cc::CONTACT_FLAGS, uint8_t(1));
+    expect(!cc::decode(s.record, s.layout, s.m.reader(), c), "decode: a contact the game drops is not passed");
+    s.m.put(s.record + cc::CONTACT_FLAGS, uint8_t(2));
+    expect(cc::decode(s.record, s.layout, s.m.reader(), c), "decode: other flag bits do not drop it");
+    s.m.put(s.record + cc::CONTACT_FLAGS, uint8_t(0));
+
     s.m.put(s.record + cc::CONTACT_TAG_A, s.tag_carw);
     expect(!cc::decode(s.record, s.layout, s.m.reader(), c), "decode: car against car is not a world contact");
     s.m.put(s.record + cc::CONTACT_TAG_A, s.tag_scon);
@@ -125,6 +137,36 @@ static void test_decode()
     expect(!cc::decode(s.record, s.layout, s.m.reader(), c), "decode: a car chain that does not read is refused");
     cc::Layout none;
     expect(!cc::decode(s.record, none, s.m.reader(), c), "decode: no car chain, no contact");
+}
+
+// body+0x378 is a pointer to the centre (V1), not the vector: the centre is read through it, wherever it points.
+static void test_centre()
+{
+    Memory m;
+    uintptr_t body = m.alloc(0x480), elsewhere = m.alloc(0x10);
+    m.centre(body, 100, 1, 50);
+    cc::Vec c;
+    expect(cc::centre_of(body, m.reader(), c) && near(c.x, 100) && near(c.y, 1) && near(c.z, 50),
+           "centre: read through the pointer at +0x378");
+    m.put3(elsewhere, -3, 4, 5);
+    m.put(body + cc::BODY_CENTRE_PTR, elsewhere);
+    expect(cc::centre_of(body, m.reader(), c) && near(c.x, -3) && near(c.z, 5), "centre: the pointer is followed, not assumed");
+    m.put(body + cc::BODY_CENTRE_PTR, uintptr_t(0));
+    expect(!cc::centre_of(body, m.reader(), c), "centre: a null pointer gives no centre");
+
+    m.put(body + cc::BODY_CENTRE_PTR, body + cc::BODY_CENTRE);
+    m.put3(body + cc::BODY_ANGULAR, 0, 1, 0);
+    cc::Vec v = cc::velocity_at(body, {100, 1, 51}, m.reader());
+    expect(near(v.x, 1) && near(v.y, 0) && near(v.z, 0), "centre: w x (p - c) uses the centre the pointer gives");
+}
+
+static void test_exit_record()
+{
+    const uintptr_t rec = 0x2000a0, world = 0x500000, other = 0x200140;
+    expect(cc::exit_record(rec, 0x1234, rec) == rec, "exit: a record the modifier ran on comes from rsi");
+    expect(cc::exit_record(world, rec, rec) == rec, "exit: the early out on a stale slot takes rcx");
+    expect(!cc::exit_record(world, other, rec), "exit: neither register holds the slot's record, nothing");
+    expect(!cc::exit_record(rec, rec, 0), "exit: an empty slot gives nothing");
 }
 
 static int seen = 0;
@@ -206,7 +248,7 @@ static void test_apply()
     m.put(live + cc::CAR_CHASSIS, chassis);
     m.put(chassis + cc::CHASSIS_BODY_HANDLE, handle);
     m.put(handle + cc::HANDLE_BODY, body);
-    m.put3(body + cc::BODY_CENTRE, 100, 1, 50);
+    m.centre(body, 100, 1, 50);
     auto slot = [&](uint32_t car) { return car == 3 ? live : uintptr_t(0); };
     void *applied_body = nullptr;
     bool aligned = false;
@@ -280,6 +322,8 @@ int main()
 {
     setvbuf(stdout, nullptr, _IONBF, 0);
     test_decode();
+    test_centre();
+    test_exit_record();
     test_sinks();
     test_queue();
     test_apply();

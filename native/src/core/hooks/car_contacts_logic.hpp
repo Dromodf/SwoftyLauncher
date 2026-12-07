@@ -19,18 +19,13 @@ namespace swofty_core::hooks::car_contacts {
 
 constexpr uintptr_t CONTACT_FLAGS = 0x32, CONTACT_OBJECT_A = 0x38, CONTACT_OBJECT_B = 0x40, CONTACT_TAG_A = 0x48,
                     CONTACT_TAG_B = 0x50, CONTACT_POINT = 0x70, CONTACT_NORMAL = 0x80;
-constexpr uintptr_t BODY_ANGULAR = 0x210, BODY_LINEAR = 0x220, BODY_CENTRE = 0x378;
+// body+0x378 is a pointer to the world centre of mass (body+0x180 on every body Ne_PhysWorld_CreateRigidBody makes),
+// not the vector itself.
+constexpr uintptr_t BODY_CENTRE = 0x180, BODY_ANGULAR = 0x210, BODY_LINEAR = 0x220, BODY_CENTRE_PTR = 0x378;
 constexpr uintptr_t CAR_VEHICLE_ID = 0xe8, CAR_CHASSIS = 0x558, CHASSIS_BODY_HANDLE = 0x340, HANDLE_BODY = 0x18;
 
 constexpr uint32_t MAX_SINKS = 8, MAX_HOPS = 6, QUEUE_SLOTS = 512;
 constexpr float MAX_IMPULSE = 2.0e5f, MAX_ARM = 10.0f;
-
-// The rows each half needs before the core turns it on (re/PROTOCOL.md section 5). The record's colliders, tags,
-// point and normal come from Contact Physics' notes and the static study; R1 brings them to L2.
-inline constexpr const char *CONTACT_ROWS[] = {
-    "site_Car_ContactModify_Exit", "CarContactRecord.objects", "CarContactRecord.tags", "CarContactRecord.point",
-    "CarContactRecord.normal",     "CarCollisionObject.body",  "CarCollisionObject.car"};
-inline constexpr const char *IMPULSE_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse"};
 
 constexpr uint32_t material(const char (&code)[5])
 {
@@ -84,25 +79,47 @@ template <class Read> bool read_vec(uintptr_t at, Read &&read, Vec &out)
     return finite(out);
 }
 
+template <class Read> bool centre_of(uintptr_t body, Read &&read, Vec &out)
+{
+    uintptr_t at = 0;
+    return body && read(body + BODY_CENTRE_PTR, &at, sizeof at) && at && read_vec(at, read, out);
+}
+
 // The velocity of a body's material point at p: v + w x (p - centre of mass). A body that does not read moves not.
 template <class Read> Vec velocity_at(uintptr_t body, Vec p, Read &&read)
 {
     Vec v, w, c;
-    if (!body || !read_vec(body + BODY_LINEAR, read, v) || !read_vec(body + BODY_ANGULAR, read, w) ||
-        !read_vec(body + BODY_CENTRE, read, c))
+    if (!body || !read_vec(body + BODY_LINEAR, read, v) || !read_vec(body + BODY_ANGULAR, read, w) || !centre_of(body, read, c))
         return {};
     Vec r = cross(w, sub(p, c));
     return {v.x + r.x, v.y + r.y, v.z + r.z};
 }
 
+// The record at site_Car_ContactModify_Exit. rsi holds it on every path that ran the modifier, which also stores it
+// in the one-slot cache. The early out (record == slot) jumps straight to the exit with rsi still the caller's world
+// object and rcx the record. Nothing clears the slot and records are reused every step, so for a car-vs-world record
+// the early out only means a stale slot (only car materials carry this callback, so a world contact is seen once):
+// that record is taken from rcx. A car-vs-car record seen twice is refused by decode either way.
+inline uintptr_t exit_record(uintptr_t rsi, uintptr_t rcx, uintptr_t slot)
+{
+    if (!slot)
+        return 0;
+    if (rsi == slot)
+        return rsi;
+    return rcx == slot ? rcx : 0;
+}
+
 // Reads one contact record into a world contact: one side a car body or wheel, the other anything else. A car-vs-car
-// record or one whose fields do not read gives false.
+// record, one the game drops (flags bit 0, not solved) or one whose fields do not read gives false.
 template <class Read> bool decode(uintptr_t record, const Layout &layout, Read &&read, SwoftyWorldContact &out)
 {
     uintptr_t tag_ptr[2] = {}, object[2] = {};
     uint32_t tag[2] = {};
-    if (!record || !read(record + CONTACT_TAG_A, &tag_ptr[0], 8) || !read(record + CONTACT_TAG_B, &tag_ptr[1], 8) ||
-        !tag_ptr[0] || !tag_ptr[1] || !read(tag_ptr[0], &tag[0], 4) || !read(tag_ptr[1], &tag[1], 4))
+    uint8_t flags = 0;
+    if (!record || !read(record + CONTACT_FLAGS, &flags, 1) || (flags & 1))
+        return false;
+    if (!read(record + CONTACT_TAG_A, &tag_ptr[0], 8) || !read(record + CONTACT_TAG_B, &tag_ptr[1], 8) || !tag_ptr[0] ||
+        !tag_ptr[1] || !read(tag_ptr[0], &tag[0], 4) || !read(tag_ptr[1], &tag[1], 4))
         return false;
     if (is_car(tag[0]) == is_car(tag[1]))
         return false;
@@ -284,7 +301,7 @@ template <class Read, class Slot, class Apply> bool apply(const Impulse &v, Read
         return false;
     uintptr_t body = car_body(live, read);
     Vec c;
-    if (!body || !read_vec(body + BODY_CENTRE, read, c) || length(sub({v.p[0], v.p[1], v.p[2]}, c)) > MAX_ARM)
+    if (!body || !centre_of(body, read, c) || length(sub({v.p[0], v.p[1], v.p[2]}, c)) > MAX_ARM)
         return false;
     apply_impulse(reinterpret_cast<void *>(body), v.j, v.p);
     return true;
