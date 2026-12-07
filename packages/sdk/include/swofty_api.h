@@ -1486,10 +1486,22 @@ typedef struct SwoftyCareerSaves {
    SWOFTY_STANDINGS_NONE, race number 0, and the wins and podiums of the drivers it fielded in each round. The player's
    row has SWOFTY_STANDINGS_PLAYER in flags. Before the first scored session the drivers list is empty and the
    constructors list holds the game's season-start order on 0 points.
-   Every call reports SWOFTY_ASSET_LATE while no career is loaded (also in Grand Prix and the other modes) and before the
-   first read, and SWOFTY_ASSET_UNAVAILABLE on a build the read is not proven on. */
-#define SWOFTY_STANDINGS_VERSION 1
+   Every call but points_system reports SWOFTY_ASSET_LATE while no career is loaded (also in Grand Prix and the other
+   modes) and before the first read, and SWOFTY_ASSET_UNAVAILABLE on a build the read is not proven on.
+   Table version 2 adds points_system (a table of version 1 ends at constructors): the championship points system the
+   running session scores by, read from the session's own setup when it starts. It answers in every mode that scores a
+   race, a Grand Prix and a career included, and SWOFTY_ASSET_LATE when no such session runs. race and sprint hold the
+   points per finishing position, first place first, with the trailing zeros cut: race_count and sprint_count are the
+   positions that score, and sprint_count is 0 when the weekend has no sprint. fastest_lap_bonus is the point the fastest
+   lap adds and fastest_lap_limit the lowest finishing position that earns it (10), both 0 when the system has no
+   fastest lap point. source is SWOFTY_POINTS_FROM_GAME for one of the game's own presets (preset is its index in the
+   game's list, -1 when it is not known) and SWOFTY_POINTS_FROM_BOX for the preset a box's rules.points (session.points)
+   added (box holds the points rule's id). The table is that of the race; the sprint's is the sprint weekend's. */
+#define SWOFTY_STANDINGS_VERSION 2
 #define SWOFTY_STANDINGS_MAX_ROUNDS 32
+#define SWOFTY_POINTS_MAX_PLACES 32
+#define SWOFTY_POINTS_BOX_MAX 64
+enum { SWOFTY_POINTS_FROM_GAME = 1, SWOFTY_POINTS_FROM_BOX = 2 };
 #define SWOFTY_STANDINGS_NONE 0xffffffffu
 enum { SWOFTY_STANDINGS_PLAYER = 1 };
 enum { SWOFTY_STANDINGS_COMPLETE = 1 };
@@ -1523,12 +1535,26 @@ typedef struct SwoftyStandingsRow {
     uint32_t reserved[1];
 } SwoftyStandingsRow;
 
+typedef struct SwoftyPointsSystem {
+    uint32_t source;
+    int32_t preset;
+    uint32_t race_count;
+    uint32_t sprint_count;
+    int32_t fastest_lap_bonus;
+    int32_t fastest_lap_limit;
+    uint32_t reserved[2];
+    int32_t race[SWOFTY_POINTS_MAX_PLACES];
+    int32_t sprint[SWOFTY_POINTS_MAX_PLACES];
+    char box[SWOFTY_POINTS_BOX_MAX];
+} SwoftyPointsSystem;
+
 typedef struct SwoftyStandings {
     uint32_t version;
     int (*available)(void);
     int (*season)(SwoftyStandingsSeason *out);
     int (*drivers)(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count);
     int (*constructors)(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count);
+    int (*points_system)(SwoftyPointsSystem *out); /* version 2 */
 } SwoftyStandings;
 
 /* My Team (standard library 1.11, experimental), from the core export SwoftyCoreMyTeam; not a SwoftyApi field.

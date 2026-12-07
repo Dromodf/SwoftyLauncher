@@ -257,8 +257,10 @@ void on_flow(SwoftyContext *c)
         runtime::era_session_load();
         swofty_core::apply::moments::session_load("StateLoadSession");
     }
-    if (known && to == 2 && !std::strcmp(known, "StateSession"))
+    if (known && to == 2 && !std::strcmp(known, "StateSession")) {
         swofty_core::apply::moments::session_running();
+        runtime::era_points_capture();
+    }
     runtime::session_flow(known, int(to));
     if (known && to == 1 && !std::strcmp(known, "StateUnloadSession")) {
         swofty_core::apply::moments::session_end("StateUnloadSession");

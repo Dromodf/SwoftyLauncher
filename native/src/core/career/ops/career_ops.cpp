@@ -809,7 +809,10 @@ int st_drivers(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count) { return 
 
 int st_constructors(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count) { return st_rows(false, out, cap, count); }
 
-const SwoftyStandings g_standings = {SWOFTY_STANDINGS_VERSION, st_available, st_season, st_drivers, st_constructors};
+int st_points_system(SwoftyPointsSystem *out) { return runtime::era_points_system(out); }
+
+const SwoftyStandings g_standings = {SWOFTY_STANDINGS_VERSION, st_available,    st_season, st_drivers,
+                                     st_constructors,          st_points_system};
 
 const SwoftyCareerOps g_table = {
     SWOFTY_CAREER_OPS_VERSION,
