@@ -45,7 +45,29 @@ The game's pair cache recomputes softness only when a side has `soft_k_min` or `
 
 `reset` puts back the values the record had before the first write. An unknown code reads empty and writes `Result::invalid`.
 
-## Loose barrier props
+## Pair overrides
+
+```cpp
+ph::set_pair(ph::material("TYRW"), ph::material("CARB"),
+             ph::MaterialPair()
+                 .set(ph::MaterialField::soft_k_min, 1.0e7f)
+                 .set(ph::MaterialField::soft_s_min, 2.28e5f)
+                 .set(ph::MaterialField::soft_k_max, 7.0e6f)
+                 .set(ph::MaterialField::soft_s_max, 2.0e5f)
+                 .set(ph::MaterialField::speed_for_max_softness, 25.0f));
+ph::reset_pair(ph::material("TYRW"), ph::material("CARB"));
+ph::reset_all_pairs();
+```
+
+A contact takes the geometric mean of its two materials, so softening one pair by its records softens every other pair those records meet: a soft car body record makes car-vs-car contacts soft too. A pair override sets the combined values for one pair of different materials, in either order, and leaves both records and every other pair alone. The fields set in the `MaterialPair` replace the combined ones; any field left out stays the game's mean. Any field but `damage_scale` can be set, with the ranges above.
+
+- A new `set_pair` for a pair replaces its override whole. Up to 32 pairs; a 33rd answers `Result::refused`.
+- The solver gets a set or a `reset_pair` from the end of the running physics step, when the core also clears the workers' cached pairs. `reset_all_pairs` takes effect at once.
+- The overrides go when a session unloads, so set them for each session (on `car.built`, for example).
+- `Result::invalid` for the same code twice, an unknown code or a value out of range, and `Result::late` as for `set`.
+- An override with softness also turns on the core's softness fix for the pairs neither side gates, so no other pair inherits its spring.
+
+
 
 ```cpp
 ph::set(ph::Prop::tecpro, ph::BreakableField::activation_impulse, 1200.0f);
@@ -82,6 +104,7 @@ ph::set(ph::CollisionVfx::scrape_cooldown, 0.25f);
 | `activation_impulse` | at once, for every TecPro and tyre wall piece of the loaded session, and for every piece parsed later. The game reads it on every contact and writes it only as it builds a piece, so the order of the track load and `car.built` does not matter. Plastic and polystyrene props copy theirs at build time and are not covered |
 | `rope_length`, chain scales | when a piece comes loose: the game builds its rope and chain joints at that moment, so a set reaches the next piece hit, mid-session included |
 | Collision effects | at once, and again whenever the game builds its effects manager |
+| Pair overrides | from the end of the running physics step, until `reset_pair`, `reset_all_pairs` or the session unloads |
 
 Not offered: the global joint and rigid-body templates (break limits, prop masses) and the loose-piece pool sizes. The game parses the templates once as it starts and copies them into each track's props as the session loads (`flow.state` `StateLoadSession` entering is the last moment a template write reaches that session). The pool sizes (60 TecPro, 10 others) are code constants.
 
@@ -108,6 +131,7 @@ default: /* invalid: an unknown code or field */ break;
 | `Part::ropes` | on: `site_Game_Breakable_RopeJointCreate_A` and `_B` and the descriptor's rest length and rope flag |
 | `Part::chains` | on: `site_Game_Breakable_ChainJointCreate` and the descriptor's limit and stiffness fields |
 | `Part::activation` | on: `Game_Breakable_ParseActivation` (`int (void *comp, void *props)`, comp+0xe8) |
+| `Part::pairs` | on with the materials: the overrides apply in the `Ne_PhysMaterial_CombinePair` hook and clear the same pair caches |
 | `Part::collision_vfx` | on: the manager is taken from `Game_RacingVehicles_Initialise`'s module after it returns, and its two fields have independent agrees |
 
 `physics::available()` is true once any part is on, and a part that is off answers `Result::unavailable`. At boot the core logs what each part still needs in a `[physics] ... off: needs ...` line, and a `[physics] physics operations armed: ...` line with every part's state.
