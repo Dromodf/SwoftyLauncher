@@ -5,7 +5,7 @@ description: The game's physics material records by code, the loose barrier prop
 
 # Physics materials and props
 
-`swofty/systems/physics.hpp` tunes what the game's physics reads when cars meet the track's furniture: the physics material records, the loose barrier props and the collision effects. It is experimental, and each part stays unavailable until its knowledge-base rows have independent verify rows (see [Status](#status)). Every call is safe from any thread; a value is a plain store the game reads on its next use.
+`swofty/systems/physics.hpp` tunes what the game's physics reads when cars meet the track's furniture: the physics material records, the loose barrier props and the collision effects. It is experimental. Each part stays unavailable until its knowledge-base rows have independent verify rows (see [Status](#status)). Every call is safe from any thread, and a value is a plain store the game reads on its next use. [When a setting takes effect](#when-a-setting-takes-effect) says when that is for each one.
 
 ## Materials
 
@@ -33,7 +33,9 @@ The game parses one library of physics materials, each a four-character code (`A
 | `speed_for_max_softness` | 0 to 500 | m/s |
 | `damage_scale` | 0 to 100 | multiplies the body damage a car takes from a hit on this material (stock 1) |
 
-Contacts point at the library's records, so a write reaches the next contact with that material, on every track. The core reaches the library through a car, so calls answer `Result::late` until a session has cars; a write lasts until the game quits or `reset`. After a write, the core clears the solver workers' cached material pairs at the end of the physics step, so a pair combined before the write does not keep its old values.
+Contacts point at the library's records, so a write reaches the next contact with that material, on every track. A write lasts until the game quits or `reset`. After a write, the core clears the solver workers' cached material pairs at the end of the physics step, so a pair combined before the write does not keep its old values. The core reaches the library through the game's racing vehicles module, which it sees as the game starts it, or else through a car on track. Until then, calls answer `Result::late`.
+
+The record layout is read at run time, never assumed: the record stride and the offset of the block that holds `damage_scale` depend on the extensions the game registers. When the game refuses that block, `damage_scale` answers `Result::late`.
 
 The game counts a hit on a static wall five times as hard as the same hit on a moving body (a loose TecPro block, a tyre stack piece), whatever `damage_scale` says.
 
@@ -55,32 +57,57 @@ TecPro blocks and tyre walls are breakable props: each piece stands still until 
 
 | `BreakableField` | Stock | Range | Applied |
 |---|---|---|---|
-| `activation_impulse` | 200 | 1 to 1e6 | as a prop loads |
+| `activation_impulse` | 200 | 1 to 1e6 | every TecPro and tyre wall piece of the session, at once |
 | `rope_length` | 0.3 m TecPro, 1.0 m tyre walls | 0.05 to 10 | as a piece comes loose |
-| `chain_linear_scale` | 1 | 0.1 to 10 | TecPro only, as the chain is built: the joints' travel |
-| `chain_angular_scale` | 1 | 0.1 to 10 | the joints' rotation and twist limits |
-| `chain_stiffness_scale` | 1 | 0.1 to 10 | the joints' rotation and twist stiffness |
+| `chain_linear_scale` | 1 | 0.1 to 10 | TecPro only, as a piece comes loose: the chain joints' travel |
+| `chain_angular_scale` | 1 | 0.1 to 10 | the chain joints' rotation and twist limits |
+| `chain_stiffness_scale` | 1 | 0.1 to 10 | the chain joints' rotation and twist stiffness |
 
-0 puts the stock value back. A value only reaches pieces built or coming loose after it is set, so set them before the session loads.
+0 puts the stock value back (for `activation_impulse`, the value each piece was built with).
 
 ## Collision effects
 
 ```cpp
 ph::set(ph::CollisionVfx::scrape_speed, 2.0f);
-ph::set(ph::CollisionVfx::impact_cooldown, 0.25f);
+ph::set(ph::CollisionVfx::scrape_cooldown, 0.25f);
 ```
 
-`scrape_speed` (0 to 100 m/s, stock 1.0) is the slide speed a contact needs to show the scrape effect, and `impact_cooldown` (0 to 10 s, stock 0.2) the time between one car's impact effects. They are written to the game's collision effects manager when set, and answer `Result::late` with no car on track. The game builds a new manager with the stock values as a session loads its cars, so set them on `car.built`.
+`scrape_speed` (0 to 100 m/s, stock 1.0) is the slide speed a contact needs to show the scrape effect, and `scrape_cooldown` (0 to 10 s, stock 0.2) the time between one car's scrape effects. They are written to the game's collision effects manager when set. The game builds that manager with the stock values when it starts its racing vehicles module, and the core writes the set values into every manager it builds. Before the core has seen one built, a `get` answers `Result::late` and a `set` is kept for it.
+
+## When a setting takes effect
+
+| Setting | Takes effect |
+|---|---|
+| Material fields | at the next contact with that material, on any track, from the moment the call returns `ok` |
+| `activation_impulse` | at once, for every TecPro and tyre wall piece of the loaded session, and for every piece parsed later. The game reads it on every contact and writes it only as it builds a piece, so the order of the track load and `car.built` does not matter. Plastic and polystyrene props copy theirs at build time and are not covered |
+| `rope_length`, chain scales | when a piece comes loose: the game builds its rope and chain joints at that moment, so a set reaches the next piece hit, mid-session included |
+| Collision effects | at once, and again whenever the game builds its effects manager |
+
+Not offered: the global joint and rigid-body templates (break limits, prop masses) and the loose-piece pool sizes. The game parses the templates once as it starts and copies them into each track's props as the session loads (`flow.state` `StateLoadSession` entering is the last moment a template write reaches that session). The pool sizes (60 TecPro, 10 others) are code constants.
+
+## State
+
+```cpp
+float v;
+switch (ph::get(ph::material("SCON"), ph::MaterialField::friction, v)) {
+case ph::Result::ok: /* v holds the value */ break;
+case ph::Result::late: /* on, but nothing to read yet this session */ break;
+case ph::Result::unavailable: /* off in this core */ break;
+default: /* invalid: an unknown code or field */ break;
+}
+```
+
+`physics::state(Part)` answers `Result::ok` when a part works now, `Result::late` when it is on but has nothing to work on yet (the library not reachable, no effects manager built), and `Result::unavailable` when the core has it off. The getters that take an `out` value return the same `Result`; the ones that return `std::optional` stay for code that only needs the value.
 
 ## Status
 
-| Part | Needs |
+| Part | State |
 |---|---|
-| Materials | the racing vehicles module's library pointer, the record array, that contacts use those records, and the solver workers' pair caches, each with an independent agree (`Ne_PhysMaterial_CombinePair` has one) |
-| `damage_scale` | the MECHANICS extension entry and its damage field, with an independent agree |
-| Ropes | on: `site_Game_Breakable_RopeJointCreate_A` and `_B` have independent agrees |
-| Chains | the joint descriptor's limit and stiffness fields with an independent agree (`site_Game_Breakable_ChainJointCreate` has one) |
-| Activation impulse | `Game_Breakable_ParseActivation`'s prototype |
-| Collision effects | the racing vehicles module's manager pointer and the car's collision listener slots, with an independent agree (`Car_CollisionVfx_OnContact` has one) |
+| `Part::materials` | on: the module's library pointer, the library's world, the record array (base, count, stride), the solver workers' pair caches and `Ne_PhysMaterial_CombinePair` have independent agrees. The array's own pointer in the inner world is partial for want of a writer; every reader goes through it |
+| `Part::damage_scale` | on: the module's MECHANICS index and the library's extension entries have independent agrees |
+| `Part::ropes` | on: `site_Game_Breakable_RopeJointCreate_A` and `_B` and the descriptor's rest length and rope flag |
+| `Part::chains` | on: `site_Game_Breakable_ChainJointCreate` and the descriptor's limit and stiffness fields |
+| `Part::activation` | on: `Game_Breakable_ParseActivation` (`int (void *comp, void *props)`, comp+0xe8) |
+| `Part::collision_vfx` | on: the manager is taken from `Game_RacingVehicles_Initialise`'s module after it returns, and its two fields have independent agrees |
 
-`physics::available()` is true once any part is on; a part that is off answers `Result::unavailable`. The core's log names what each part still needs in a `[physics] ... off: needs ...` line at boot.
+`physics::available()` is true once any part is on, and a part that is off answers `Result::unavailable`. At boot the core logs what each part still needs in a `[physics] ... off: needs ...` line, and a `[physics] physics operations armed: ...` line with every part's state.
