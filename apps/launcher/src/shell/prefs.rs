@@ -92,6 +92,16 @@ impl Shell {
         cx.notify();
     }
 
+    pub(crate) fn set_keep_mods_applied(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut config = self.store.config();
+        config.launch.keep_mods_applied = on;
+        if let Err(e) = self.store.save_config(&config) {
+            crate::app::app_log::action("save settings").failed(&e);
+            window.notify(Notification::error(e.to_string()), cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_start_store(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         let mut config = self.store.config();
         config.launch.start_store = on;
