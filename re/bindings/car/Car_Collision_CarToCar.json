@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14467c280.c;pat:log-channel-VEHICLE_COLLISION;xref:0x14462fed2,0x1446301cb,0x14464da48,0x14464ef4f,0x14467bdc7,0x1553476e2",
-  "notes": "Log channel VEHICLE_COLLISION: 'Car to Car %p %p, time %f'"
+  "notes": "Log channel VEHICLE_COLLISION: 'Car to Car %p %p, time %f' | rp-v1: physics contact listener for the car's geoms (installed as {fn, CarLive} at desc+0x20/+0x28 before 0x1440c1590 at 0x14462fed2, 0x14464da48, 0x14464ef4f); calls Car_Collision_Dispatch with side 0 when report[0] is the car's body (0x14467c36f), else side 1 (0x14467c3c3)"
  },
  "signature": {
   "id": "car.collision_car_to_car",
