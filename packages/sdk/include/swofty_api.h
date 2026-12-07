@@ -2386,7 +2386,8 @@ typedef struct SwoftyCarOps {
    id and handle its CarLive; material is the other side's four-character physics material code ('SCON' reads as
    SWOFTY_MATERIAL('S','C','O','N')) and part the car's own (CARB body, CARW wheel); point and normal are world
    space, normal as the game passes it; velocity is the car's velocity at the point minus the other side's (zero for
-   static track). At most 8 subscribers (SWOFTY_REFUSED for a ninth). unsubscribe takes the token.
+   static track). A contact the game drops before its solver is not passed. At most 8 subscribers (SWOFTY_REFUSED
+   for a ninth). unsubscribe takes the token.
    add_impulse: queues an impulse (N s, world space) at a world point on the car's rigid body. The core applies it
    with the game's Ne_PhysBody_ApplyImpulse after the physics step that is running ends
    (Ne_PhysUpdateStage_FinishStepNotifyBodies), so it reaches the next step and never writes a body mid-step. Safe
@@ -2427,16 +2428,19 @@ typedef struct SwoftyContactOps {
    have it. The game's pair cache keeps the previous pair's softness unless a side has SOFT_K_MIN or SOFT_S_MIN above
    zero: set leaves no record in that state (SWOFTY_ASSET_INVALID for a write that gives softness to a record whose
    minimums are both zero), and the core recomputes the softness of a pair neither side gates. reset puts the
-   record's stock values back. SWOFTY_ASSET_LATE before the game has parsed its materials, SWOFTY_ASSET_INVALID for an
-   unknown code, a field out of range or a value outside SWOFTY_MATERIAL_* ranges (docs/std/systems/physics.md).
+   record's stock values back. DAMAGE_SCALE multiplies the body damage a car takes from a hit on the material (stock
+   1). Contacts point at the library's records, so a write reaches the next contact; the core clears the solver
+   workers' pair caches at the end of the step after a write. SWOFTY_ASSET_LATE with no car on track or before the
+   game has parsed its materials, SWOFTY_ASSET_INVALID for an unknown code, a field out of range or a value outside
+   the ranges in docs/std/systems/physics.md.
    breakable_get / breakable_set: the loose barrier props, per kind (SWOFTY_PROP_TECPRO, SWOFTY_PROP_TYRE_WALL):
    ACTIVATION_IMPULSE (stock 200, applied as a prop loads), ROPE_LENGTH (the one-sided rope each loose piece hangs on
    from where it stood, stock 0.3 m TecPro and 1.0 m tyre walls, applied as a piece comes loose), and for TecPro the
    CHAIN_* scales of the joints between neighbouring blocks (stock 1). 0 puts the stock value back.
    collision_vfx_get / collision_vfx_set: SWOFTY_COLLISION_VFX_SCRAPE_SPEED (the slide speed, m/s, a contact needs
    for the scrape effect) and SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN (s between one car's impact effects), written to
-   the game's collision effects manager now; the game may write them again when it builds the cars, so set them after
-   car.built. SWOFTY_ASSET_LATE with no car on track.
+   the game's collision effects manager now. The game builds the manager with its stock values (1.0 m/s, 0.2 s) as a
+   session loads its cars, so set them after car.built. SWOFTY_ASSET_LATE with no car on track.
    Each part answers SWOFTY_ASSET_UNAVAILABLE while a KB row it needs has no independent verify row. */
 #define SWOFTY_PHYSICS_OPS_VERSION 1
 #define SWOFTY_MATERIAL_RESTITUTION 0u
@@ -2449,7 +2453,8 @@ typedef struct SwoftyContactOps {
 #define SWOFTY_MATERIAL_SOFT_K_MAX 7u
 #define SWOFTY_MATERIAL_SOFT_S_MAX 8u
 #define SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS 9u
-#define SWOFTY_MATERIAL_FIELD_COUNT 10u
+#define SWOFTY_MATERIAL_DAMAGE_SCALE 10u
+#define SWOFTY_MATERIAL_FIELD_COUNT 11u
 #define SWOFTY_PROP_TECPRO 0u
 #define SWOFTY_PROP_TYRE_WALL 1u
 #define SWOFTY_PROP_COUNT 2u

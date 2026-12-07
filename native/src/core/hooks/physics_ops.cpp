@@ -29,8 +29,9 @@ namespace pt = swofty_core::hooks::physics_tuning;
 constexpr const char *SET = "physics operations";
 constexpr uint32_t MAX_CARS = 64;
 
-// A row is ready once it has an independent agree verify row (re/PROTOCOL.md section 5). Flip one here after the
-// verify agent has recorded it.
+// A row is ready once it has an independent agree verify row (re/PROTOCOL.md section 5); `partial` is not ready.
+// Flip one here after the verify agent has recorded it. Names are the KB's items; the ones the KB has no row for yet
+// are named for what they hold.
 struct Row {
     const char *name;
     bool ready;
@@ -38,21 +39,36 @@ struct Row {
 
 constexpr Row ROWS[] = {
     {"site_Car_ContactModify_Exit", true},
-    {"g_Car_Contact_LastRecord", false},
-    {"CarContactRecord.fields", false},
-    {"CarGeom.body", false},
-    {"CarGeom.car", false},
+    {"g_Car_Contact_LastRecord", true},
+    {"CarContactRecord.flags", true},
+    {"CarContactRecord.objects", false},
+    {"CarContactRecord.tags", false},
+    {"CarContactRecord.point", false},
+    {"CarContactRecord.normal", true},
+    {"CarCollisionObject.body", true},
+    {"CarCollisionObject.owner", true},
+    {"NePhysBody.linear_velocity", true},
+    {"NePhysBody.angular_velocity", true},
+    {"NePhysBody.com_ptr", true},
+    {"NePhysBody.centre", false},
+    {"NePhysBody.handle", true},
     {"Ne_PhysUpdateStage_FinishStepNotifyBodies", true},
-    {"Ne_PhysBody_ApplyImpulse", false},
-    {"Ne_PhysMaterial_CombinePair", false},
+    {"Ne_PhysBody_ApplyImpulse", true},
+    {"Ne_PhysMaterial_CombinePair", true},
+    {"RacingVehiclesModule.library", false},
     {"PhysicsMaterialLibrary.records", false},
-    {"site_Game_Breakable_RopeJointCreate_A", false},
-    {"site_Game_Breakable_RopeJointCreate_B", false},
-    {"site_Game_Breakable_ChainJointCreate", false},
-    {"PhysJointDesc.chain_limits", false},
+    {"PhysicsMaterialLibrary.shared_with_contacts", false},
+    {"PhysSolverContext.pair_cache", false},
+    {"PhysicsMaterialLibrary.mechanics_damage", false},
+    {"site_Game_Breakable_RopeJointCreate_A", true},
+    {"site_Game_Breakable_RopeJointCreate_B", true},
+    {"site_Game_Breakable_ChainJointCreate", true},
+    {"PhysJointDesc.limits", false},
+    {"Game_Breakable_ParseActivation", true},
     {"Game_Breakable_ParseActivation.proto", false},
-    {"Car_CollisionVfx_OnContact", false},
-    {"CarCollisionVfx.thresholds", false},
+    {"Car_CollisionVfx_OnContact", true},
+    {"RacingVehiclesModule.vfx_manager", false},
+    {"CarLive.collision_listeners", false},
 };
 
 bool ready(const char *name)
@@ -88,8 +104,8 @@ auto reader()
     };
 }
 
-std::atomic<bool> g_contacts{false}, g_impulses{false}, g_materials{false}, g_ropes{false}, g_chain{false}, g_activation{false},
-    g_vfx{false};
+std::atomic<bool> g_contacts{false}, g_impulses{false}, g_materials{false}, g_damage{false}, g_ropes{false}, g_chain{false},
+    g_activation{false}, g_vfx{false};
 uintptr_t g_last_slot = 0, g_vehicle_table = 0, g_vehicle_count = 0, g_vfx_listener = 0;
 
 constinit cc::Sinks g_sinks;
@@ -113,18 +129,16 @@ const cc::Layout &contact_layout()
     return layout;
 }
 
-thread_local uintptr_t t_last_record = 0;
-
-// rsi is the record on every path but the first early out, which skips a record the function saw last; the
-// last-record slot holds rsi on the others. A record seen last on this thread is skipped, as the game skips it.
 void contact_exit(SwoftyContext *c)
 {
     if (!g_sinks.any())
         return;
-    uintptr_t record = c->rsi, last = 0;
-    if (!record || record == t_last_record || !mem::read(g_last_slot, last) || last != record)
+    uintptr_t last = 0;
+    if (!mem::read(g_last_slot, last))
         return;
-    t_last_record = record;
+    uintptr_t record = cc::exit_record(c->rsi, c->rcx, last);
+    if (!record)
+        return;
     SwoftyWorldContact contact;
     if (cc::decode(record, contact_layout(), reader(), contact))
         g_sinks.fire(contact);
@@ -143,33 +157,80 @@ uintptr_t car_in_slot(uint32_t car)
 using FinishStep = void(void *);
 FinishStep *g_finish_step = nullptr;
 
+std::atomic<bool> g_soft_written{false}, g_forget_pairs{false};
+std::atomic<uintptr_t> g_inner_world{0};
+
 void finish_step(void *stage)
 {
     g_finish_step(stage);
-    if (!g_impulses.load(std::memory_order_relaxed))
-        return;
-    g_queue.drain([](const cc::Impulse &v) { cc::apply(v, reader(), car_in_slot, g_apply); });
+    if (g_impulses.load(std::memory_order_relaxed))
+        g_queue.drain([](const cc::Impulse &v) { cc::apply(v, reader(), car_in_slot, g_apply); });
+    if (g_forget_pairs.exchange(false, std::memory_order_acq_rel))
+        pt::forget_pairs(g_inner_world.load(std::memory_order_relaxed), reader(), [](uintptr_t at) {
+            if (!mem::readable(at, sizeof(uintptr_t)))
+                return false;
+            *reinterpret_cast<uintptr_t *>(at) = 0;
+            return true;
+        });
 }
 
-std::atomic<bool> g_soft_written{false};
+using CombinePair = const void *(const void *, const void *, void *);
+CombinePair *g_combine = nullptr;
 
-// The library Ne_Phys_ParseMaterials fills; found once its location rows are ready.
-pt::Library g_library;
+const void *combine_pair(const void *a, const void *b, void *cache)
+{
+    const void *pair = g_combine(a, b, cache);
+    if (g_soft_written.load(std::memory_order_relaxed) && a && b && pair) {
+        auto fields = [](const void *rec) { return reinterpret_cast<uintptr_t>(rec) + pt::MATERIAL_FIELDS; };
+        pt::fix_pair_softness(reinterpret_cast<const float *>(fields(a)), reinterpret_cast<const float *>(fields(b)),
+                              reinterpret_cast<float *>(fields(pair)));
+    }
+    return pair;
+}
+
+thread_local pt::RopeMemo t_rope;
+
+void rope_joint(SwoftyContext *c)
+{
+    if (c->rdx)
+        pt::apply_rope(g_breakables, c->rdx, t_rope);
+}
+
+void chain_joint(SwoftyContext *c)
+{
+    if (c->rdx)
+        pt::apply_chain(g_breakables, c->rdx);
+}
+
 pt::Stock g_stock;
 std::atomic<int> g_material_writer{0};
 
-bool read_material(uintptr_t rec, pt::Material &m)
+uintptr_t car_module()
 {
-    return reader()(rec, &m.code, sizeof m.code) && reader()(rec + pt::MATERIAL_FIELDS, m.f, sizeof m.f);
+    uint32_t n = 0;
+    if (!g_vehicle_count || !mem::read(g_vehicle_count, n))
+        return 0;
+    for (uint32_t i = 0; i < n && i < MAX_CARS; i++) {
+        uintptr_t live = car_in_slot(i), module = 0;
+        if (live && pt::read_ptr(live + pt::CAR_MODULE, reader(), module))
+            return module;
+    }
+    return 0;
 }
 
-int material_record(uint32_t code, uintptr_t &rec)
+// The library through any car on track: before a session has cars there is nothing to write to.
+int material_record(uint32_t code, uint32_t field, pt::Library &lib, uintptr_t &rec)
 {
-    if (!g_materials.load(std::memory_order_relaxed))
+    if (!g_materials.load(std::memory_order_relaxed) ||
+        (field == SWOFTY_MATERIAL_DAMAGE_SCALE && !g_damage.load(std::memory_order_relaxed)))
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!g_library.records)
+    uintptr_t module = car_module();
+    if (!module || !pt::library_of(module, reader(), lib))
         return SWOFTY_ASSET_LATE;
-    rec = pt::find(g_library, code, reader());
+    if (field < pt::MATERIAL_FIELD_COUNT && !pt::material_field_at(lib, lib.records, field))
+        return SWOFTY_ASSET_LATE;
+    g_inner_world.store(pt::inner_world(module, reader()), std::memory_order_relaxed);
+    rec = pt::find(lib, code, reader());
     return rec ? SWOFTY_ASSET_OK : SWOFTY_ASSET_INVALID;
 }
 
@@ -190,26 +251,38 @@ struct Writer {
 
 int material_get(uint32_t code, uint32_t field, float *value)
 {
+    if (field >= pt::MATERIAL_FIELD_COUNT || !value)
+        return SWOFTY_ASSET_INVALID;
+    pt::Library lib;
     uintptr_t rec = 0;
-    if (int r = material_record(code, rec))
+    if (int r = material_record(code, field, lib, rec))
         return r;
     pt::Material m;
-    if (field >= pt::MATERIAL_FIELD_COUNT || !value || !read_material(rec, m))
+    if (!pt::read_material(lib, rec, reader(), m))
         return SWOFTY_ASSET_INVALID;
     *value = m.f[field];
     return SWOFTY_ASSET_OK;
 }
 
+void write_float(uintptr_t at, float v)
+{
+    if (at)
+        *reinterpret_cast<float *>(at) = v;
+}
+
 int material_set(uint32_t code, uint32_t field, float value)
 {
+    if (field >= pt::MATERIAL_FIELD_COUNT)
+        return SWOFTY_ASSET_INVALID;
+    pt::Library lib;
     uintptr_t rec = 0;
-    if (int r = material_record(code, rec))
+    if (int r = material_record(code, field, lib, rec))
         return r;
     Writer w;
     if (!w.held)
         return SWOFTY_ASSET_LATE;
     pt::Material now, next;
-    if (!read_material(rec, now))
+    if (!pt::read_material(lib, rec, reader(), now))
         return SWOFTY_ASSET_INVALID;
     if (int r = pt::check_write(now, field, value, next))
         return r;
@@ -217,20 +290,26 @@ int material_set(uint32_t code, uint32_t field, float value)
         return SWOFTY_REFUSED;
     if (pt::soft(next))
         g_soft_written.store(true, std::memory_order_relaxed);
-    *reinterpret_cast<float *>(rec + pt::field_offset(field)) = value;
+    write_float(pt::material_field_at(lib, rec, field), value);
+    g_forget_pairs.store(true, std::memory_order_release);
     return SWOFTY_ASSET_OK;
 }
 
 int material_reset(uint32_t code)
 {
+    pt::Library lib;
     uintptr_t rec = 0;
-    if (int r = material_record(code, rec))
+    if (int r = material_record(code, 0, lib, rec))
         return r;
     Writer w;
     if (!w.held)
         return SWOFTY_ASSET_LATE;
-    if (const pt::Material *stock = g_stock.get(code))
-        std::memcpy(reinterpret_cast<void *>(rec + pt::MATERIAL_FIELDS), stock->f, sizeof stock->f);
+    if (const pt::Material *stock = g_stock.get(code)) {
+        for (uint32_t f = 0; f < pt::MATERIAL_FIELD_COUNT; f++)
+            if (std::isfinite(stock->f[f]))
+                write_float(pt::material_field_at(lib, rec, f), stock->f[f]);
+        g_forget_pairs.store(true, std::memory_order_release);
+    }
     return SWOFTY_ASSET_OK;
 }
 
@@ -339,14 +418,26 @@ const SwoftyPhysicsOps g_physics_ops{
 bool g_offered = false;
 std::vector<std::atomic<bool> *> g_pending;
 
-constexpr const char *CONTACT_ROWS[] = {"site_Car_ContactModify_Exit", "g_Car_Contact_LastRecord", "CarContactRecord.fields",
-                                        "CarGeom.body", "CarGeom.car"};
-constexpr const char *IMPULSE_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse"};
-constexpr const char *MATERIAL_ROWS[] = {"Ne_PhysMaterial_CombinePair", "PhysicsMaterialLibrary.records"};
+constexpr const char *CONTACT_ROWS[] = {
+    "site_Car_ContactModify_Exit", "g_Car_Contact_LastRecord", "CarContactRecord.flags",     "CarContactRecord.objects",
+    "CarContactRecord.tags",       "CarContactRecord.point",   "CarContactRecord.normal",    "CarCollisionObject.body",
+    "CarCollisionObject.owner",    "NePhysBody.handle",        "NePhysBody.linear_velocity", "NePhysBody.angular_velocity",
+    "NePhysBody.com_ptr",          "NePhysBody.centre"};
+// The centre of mass is read here only for the 10 m sanity bound on a point ApplyImpulse itself measures from it.
+constexpr const char *IMPULSE_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse",
+                                        "NePhysBody.com_ptr", "NePhysBody.handle"};
+constexpr const char *MATERIAL_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies",
+                                         "Ne_PhysMaterial_CombinePair",
+                                         "RacingVehiclesModule.library",
+                                         "PhysicsMaterialLibrary.records",
+                                         "PhysicsMaterialLibrary.shared_with_contacts",
+                                         "PhysSolverContext.pair_cache"};
+constexpr const char *DAMAGE_ROWS[] = {"PhysicsMaterialLibrary.mechanics_damage"};
 constexpr const char *ROPE_ROWS[] = {"site_Game_Breakable_RopeJointCreate_A", "site_Game_Breakable_RopeJointCreate_B"};
-constexpr const char *CHAIN_ROWS[] = {"site_Game_Breakable_ChainJointCreate", "PhysJointDesc.chain_limits"};
-constexpr const char *ACTIVATION_ROWS[] = {"Game_Breakable_ParseActivation.proto"};
-constexpr const char *VFX_ROWS[] = {"Car_CollisionVfx_OnContact", "CarCollisionVfx.thresholds"};
+constexpr const char *CHAIN_ROWS[] = {"site_Game_Breakable_ChainJointCreate", "PhysJointDesc.limits"};
+constexpr const char *ACTIVATION_ROWS[] = {"Game_Breakable_ParseActivation", "Game_Breakable_ParseActivation.proto"};
+constexpr const char *VFX_ROWS[] = {"Car_CollisionVfx_OnContact", "RacingVehiclesModule.vfx_manager",
+                                    "CarLive.collision_listeners"};
 
 }
 
@@ -371,18 +462,34 @@ static std::vector<CoreMixins> physics_mixins()
         mixins.push_back({"site_Car_ContactModify_Exit", SWOFTY_MIXIN_SITE, 100, (void *)&contact_exit, nullptr});
         g_pending.push_back(&g_contacts);
     }
-    if (cars && part("car impulses", IMPULSE_ROWS, {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse"})) {
+    bool impulses =
+        cars && part("car impulses", IMPULSE_ROWS, {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse"});
+    bool materials = cars && part("physics materials", MATERIAL_ROWS,
+                                  {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysMaterial_CombinePair"});
+    if (impulses) {
         g_apply = reinterpret_cast<ApplyImpulse *>(swofty::api->resolve("Ne_PhysBody_ApplyImpulse"));
-        mixins.push_back(
-            {"Ne_PhysUpdateStage_FinishStepNotifyBodies", SWOFTY_MIXIN_WRAP, 90, (void *)&finish_step, (void **)&g_finish_step});
         g_pending.push_back(&g_impulses);
     }
-    // Waiting on bindings the lead attaches (re/bindings): Ne_PhysMaterial_CombinePair (the pair softness fix,
-    // physics_tuning::fix_pair_softness), site_Game_Breakable_RopeJointCreate_A/_B (apply_rope) and
-    // site_Game_Breakable_ChainJointCreate (apply_chain).
-    part("physics materials", MATERIAL_ROWS, {"Ne_PhysMaterial_CombinePair"});
-    part("breakable prop ropes", ROPE_ROWS, {"site_Game_Breakable_RopeJointCreate_A", "site_Game_Breakable_RopeJointCreate_B"});
-    part("breakable prop chains", CHAIN_ROWS, {"site_Game_Breakable_ChainJointCreate"});
+    if (materials) {
+        mixins.push_back({"Ne_PhysMaterial_CombinePair", SWOFTY_MIXIN_WRAP, 100, (void *)&combine_pair, (void **)&g_combine});
+        g_pending.push_back(&g_materials);
+        if (part("material damage scale", DAMAGE_ROWS))
+            g_pending.push_back(&g_damage);
+    }
+    if (impulses || materials)
+        mixins.push_back(
+            {"Ne_PhysUpdateStage_FinishStepNotifyBodies", SWOFTY_MIXIN_WRAP, 90, (void *)&finish_step, (void **)&g_finish_step});
+    if (part("breakable prop ropes", ROPE_ROWS,
+             {"site_Game_Breakable_RopeJointCreate_A", "site_Game_Breakable_RopeJointCreate_B"})) {
+        mixins.push_back({"site_Game_Breakable_RopeJointCreate_A", SWOFTY_MIXIN_SITE, 100, (void *)&rope_joint, nullptr});
+        mixins.push_back({"site_Game_Breakable_RopeJointCreate_B", SWOFTY_MIXIN_SITE, 100, (void *)&rope_joint, nullptr});
+        g_pending.push_back(&g_ropes);
+    }
+    if (part("breakable prop chains", CHAIN_ROWS, {"site_Game_Breakable_ChainJointCreate"})) {
+        mixins.push_back({"site_Game_Breakable_ChainJointCreate", SWOFTY_MIXIN_SITE, 100, (void *)&chain_joint, nullptr});
+        g_pending.push_back(&g_chain);
+    }
+    // physics_tuning::apply_activation waits for the prototype: which argument is the component, and when +0xe8 is set.
     part("breakable prop activation impulse", ACTIVATION_ROWS, {"Game_Breakable_ParseActivation"});
     if (cars && part("collision effect thresholds", VFX_ROWS, {"Car_CollisionVfx_OnContact"})) {
         g_vfx_listener = swofty::api->resolve("Car_CollisionVfx_OnContact");

@@ -16,11 +16,12 @@
 namespace swofty_core::hooks::physics_tuning {
 
 // A material record (the library entry, also what a contact's +0x48/+0x50 and a geom's +0xe0 point at): +0 the code,
-// then ten floats from +4. The pair builder (Ne_PhysMaterial_CombinePair) rewrites +0x18..+0x28 only when a side has
-// +0x18 or +0x1c above zero; otherwise its cache keeps the previous pair's values.
+// then ten core floats from +4, then the extension blocks from +0x50 (the MECHANICS block's +0x5c is the body damage
+// scale). The pair builder (Ne_PhysMaterial_CombinePair) rewrites +0x18..+0x28 only when a side has +0x18 or +0x1c
+// above zero; otherwise its cache keeps the previous pair's values.
 constexpr uintptr_t MATERIAL_CODE = 0x0, MATERIAL_FIELDS = 0x4;
-constexpr uint32_t MATERIAL_FIELD_COUNT = SWOFTY_MATERIAL_FIELD_COUNT, SOFT_FIRST = SWOFTY_MATERIAL_SOFT_K_MIN,
-                   MAX_MATERIALS = 128;
+constexpr uint32_t MATERIAL_FIELD_COUNT = SWOFTY_MATERIAL_FIELD_COUNT, CORE_FIELDS = SWOFTY_MATERIAL_DAMAGE_SCALE,
+                   SOFT_FIRST = SWOFTY_MATERIAL_SOFT_K_MIN, MAX_MATERIALS = 128;
 
 constexpr uintptr_t field_offset(uint32_t field) { return MATERIAL_FIELDS + 4 * uintptr_t(field); }
 
@@ -29,7 +30,7 @@ struct Range {
 };
 
 constexpr Range MATERIAL_RANGES[MATERIAL_FIELD_COUNT] = {
-    {0, 1}, {0, 10}, {0, 1}, {0, 100}, {0, 100}, {0, 1e7f}, {0, 1e7f}, {0, 1e7f}, {0, 1e7f}, {0, 500},
+    {0, 1}, {0, 10}, {0, 1}, {0, 100}, {0, 100}, {0, 1e7f}, {0, 1e7f}, {0, 1e7f}, {0, 1e7f}, {0, 500}, {0, 100},
 };
 
 struct Material {
@@ -39,7 +40,7 @@ struct Material {
 
 inline bool soft(const Material &m)
 {
-    for (uint32_t i = SOFT_FIRST; i < MATERIAL_FIELD_COUNT; i++)
+    for (uint32_t i = SOFT_FIRST; i < CORE_FIELDS; i++)
         if (m.f[i] > 0)
             return true;
     return false;
@@ -60,11 +61,64 @@ inline int check_write(const Material &now, uint32_t field, float value, Materia
     return SWOFTY_ASSET_OK;
 }
 
-// The library Ne_Phys_ParseMaterials fills: count records of stride bytes from records.
+// The library Ne_Phys_ParseMaterials fills: count records of stride bytes from records, in XML order; damage is the
+// offset of the damage scale in a record (0 when it is not known).
 struct Library {
     uintptr_t records = 0;
     uint32_t count = 0, stride = 0;
+    uintptr_t damage = 0;
 };
+
+// From a car (research/r1-contact-re.md round 2): the racing vehicles module is [CarLive +0xd8]; its +0x120 is the
+// material library, +0x128 the MECHANICS extension's index and +0xe0 the collision effects manager. The library's
+// +0x10 is its extension entries (0x18 each, +0 the block's offset in a record) and +0x18 its parsed latch; the
+// records are [[[lib +0x28] +8] +0x28]: +8 base, +0x10 count (u32), +0x18 stride.
+constexpr uintptr_t CAR_MODULE = 0xd8, MODULE_VFX = 0xe0, MODULE_LIBRARY = 0x120, MODULE_MECHANICS = 0x128;
+constexpr uintptr_t LIB_EXTENSIONS = 0x10, LIB_PARSED = 0x18, LIB_WORLD = 0x28, WORLD_STORE = 0x8, STORE_ARRAY = 0x28,
+                    ARRAY_BASE = 0x8, ARRAY_COUNT = 0x10, ARRAY_STRIDE = 0x18, EXTENSION_STRIDE = 0x18, EXTENSIONS_FROM = 0x50,
+                    MECHANICS_DAMAGE = 0x5c;
+
+template <class Read> bool read_ptr(uintptr_t at, Read &&read, uintptr_t &out)
+{
+    out = 0;
+    return at && read(at, &out, sizeof out) && out;
+}
+
+template <class Read> bool library_of(uintptr_t module, Read &&read, Library &out)
+{
+    uintptr_t lib, world, store, arr, base, stride = 0, entries, block = 0;
+    uint32_t count = 0, mechanics = 0;
+    uint8_t parsed = 0;
+    if (!read_ptr(module + MODULE_LIBRARY, read, lib) || !read(lib + LIB_PARSED, &parsed, 1) || !parsed ||
+        !read_ptr(lib + LIB_WORLD, read, world) || !read_ptr(world + WORLD_STORE, read, store) ||
+        !read_ptr(store + STORE_ARRAY, read, arr) || !read_ptr(arr + ARRAY_BASE, read, base) ||
+        !read(arr + ARRAY_COUNT, &count, sizeof count) || !read(arr + ARRAY_STRIDE, &stride, sizeof stride))
+        return false;
+    if (!count || count > MAX_MATERIALS || stride < field_offset(CORE_FIELDS) || stride > 0x1000)
+        return false;
+    out = {base, count, uint32_t(stride), 0};
+    if (read(module + MODULE_MECHANICS, &mechanics, sizeof mechanics) && mechanics < 8 &&
+        read_ptr(lib + LIB_EXTENSIONS, read, entries) && read(entries + mechanics * EXTENSION_STRIDE, &block, sizeof block) &&
+        block >= EXTENSIONS_FROM && block + MECHANICS_DAMAGE + 4 <= stride)
+        out.damage = block + MECHANICS_DAMAGE;
+    return true;
+}
+
+inline uintptr_t material_field_at(const Library &lib, uintptr_t rec, uint32_t field)
+{
+    if (field < CORE_FIELDS)
+        return rec + field_offset(field);
+    return field == SWOFTY_MATERIAL_DAMAGE_SCALE && lib.damage ? rec + lib.damage : 0;
+}
+
+template <class Read> bool read_material(const Library &lib, uintptr_t rec, Read &&read, Material &m)
+{
+    if (!read(rec + MATERIAL_CODE, &m.code, sizeof m.code) || !read(rec + MATERIAL_FIELDS, m.f, CORE_FIELDS * sizeof(float)))
+        return false;
+    uintptr_t damage = material_field_at(lib, rec, SWOFTY_MATERIAL_DAMAGE_SCALE);
+    m.f[SWOFTY_MATERIAL_DAMAGE_SCALE] = NAN;
+    return !damage || read(damage, &m.f[SWOFTY_MATERIAL_DAMAGE_SCALE], sizeof(float));
+}
 
 template <class Read> uintptr_t find(const Library &lib, uint32_t code, Read &&read)
 {
@@ -112,11 +166,42 @@ inline bool fix_pair_softness(const float *a, const float *b, float *pair)
 {
     if (pair == a || pair == b || gates_softness(a) || gates_softness(b))
         return false;
-    for (uint32_t i = SOFT_FIRST; i < MATERIAL_FIELD_COUNT; i++) {
+    for (uint32_t i = SOFT_FIRST; i < CORE_FIELDS; i++) {
         float p = a[i] * b[i];
         pair[i] = p > 0 ? std::sqrt(p) : 0;
     }
     return true;
+}
+
+// Contacts point at the library records themselves (round 3), so a write reaches the next contact, except where a
+// solver worker's pair cache still holds the combined record of the same two materials. Each worker context (pointers
+// at [inner +0x20], count u32 [inner +8], inner = [[lib +0x28] +8]) keeps its cache at +0x20 (matA) and +0x28 (matB),
+// and only context creation clears it. Zeroing both at the end of a step makes each worker's next pair recompute.
+constexpr uintptr_t INNER_COUNT = 0x8, INNER_CONTEXTS = 0x20, CONTEXT_PAIR_A = 0x20, CONTEXT_PAIR_B = 0x28;
+constexpr uint32_t MAX_CONTEXTS = 64;
+
+template <class Read> uintptr_t inner_world(uintptr_t module, Read &&read)
+{
+    uintptr_t lib, world, inner;
+    return read_ptr(module + MODULE_LIBRARY, read, lib) && read_ptr(lib + LIB_WORLD, read, world) &&
+                   read_ptr(world + WORLD_STORE, read, inner)
+               ? inner
+               : 0;
+}
+
+template <class Read, class Write> uint32_t forget_pairs(uintptr_t inner, Read &&read, Write &&write)
+{
+    uint32_t count = 0, n = 0;
+    uintptr_t contexts;
+    if (!inner || !read(inner + INNER_COUNT, &count, sizeof count) || count > MAX_CONTEXTS ||
+        !read_ptr(inner + INNER_CONTEXTS, read, contexts))
+        return 0;
+    for (uint32_t i = 0; i < count; i++) {
+        uintptr_t ctx;
+        if (read_ptr(contexts + 8 * uintptr_t(i), read, ctx) && write(ctx + CONTEXT_PAIR_A) && write(ctx + CONTEXT_PAIR_B))
+            n++;
+    }
+    return n;
 }
 
 // Loose barrier props. The rope a loose piece hangs on (descriptor +0x188, distance mode +0x1a0 = 1) is 0.3 m for
@@ -180,14 +265,23 @@ private:
     std::atomic<float> v_[SWOFTY_PROP_COUNT][SWOFTY_BREAKABLE_FIELD_COUNT] = {};
 };
 
+// The last rope descriptor a thread rewrote: both rope sites reuse one descriptor over a loop, so a length the core
+// wrote is still there at the next call and must not be read as a stock one.
+struct RopeMemo {
+    uintptr_t desc = 0;
+    float wrote = 0;
+    int prop = -1;
+};
+
 // The rope sites: the descriptor's stock rest length picks the prop kind and the set length replaces it.
-inline bool apply_rope(const Breakables &b, uintptr_t desc)
+inline bool apply_rope(const Breakables &b, uintptr_t desc, RopeMemo &memo)
 {
     auto *rest = reinterpret_cast<float *>(desc + JOINT_REST);
-    int prop = prop_of_rope(*rest);
+    int prop = memo.desc == desc && *rest == memo.wrote ? memo.prop : prop_of_rope(*rest);
     if (prop < 0 || !b.changed(uint32_t(prop), SWOFTY_BREAKABLE_ROPE_LENGTH))
         return false;
     *rest = b.get(uint32_t(prop), SWOFTY_BREAKABLE_ROPE_LENGTH);
+    memo = {desc, *rest, prop};
     return true;
 }
 
@@ -228,8 +322,10 @@ template <class ReadName> bool apply_activation(const Breakables &b, uintptr_t c
     return true;
 }
 
-// The car collision effects manager (the ctx Car_CollisionVfx_OnContact is registered with in each car's 15 collision
-// listener slots {fn, ctx} at CarLive +0x9db8): +0x5a0 the slide speed a scrape needs, +0x5a4 the impact cooldown (s).
+// The car collision effects manager: [module +0xe0], also the ctx Car_CollisionVfx_OnContact is registered with in each
+// car's 15 collision listener slots {fn, ctx} at CarLive +0x9db8; the core takes it only when both agree. +0x5a0 is
+// the slide speed a scrape needs, +0x5a4 the impact cooldown (s); Game_RacingVehicles_Initialise sets them once from
+// constants (1.0, 0.2) when it builds the manager, and nothing else writes them.
 constexpr uintptr_t CAR_LISTENERS = 0x9db8, LISTENER_STRIDE = 0x10;
 constexpr uint32_t LISTENER_SLOTS = 15;
 constexpr uintptr_t VFX_FIELDS[SWOFTY_COLLISION_VFX_FIELD_COUNT] = {0x5a0, 0x5a4};
@@ -237,12 +333,13 @@ constexpr Range VFX_RANGES[SWOFTY_COLLISION_VFX_FIELD_COUNT] = {{0, 100}, {0, 10
 
 template <class Read> uintptr_t vfx_manager(uintptr_t car, uintptr_t on_contact, Read &&read)
 {
-    if (!car || !on_contact)
+    uintptr_t module, mgr;
+    if (!car || !on_contact || !read_ptr(car + CAR_MODULE, read, module) || !read_ptr(module + MODULE_VFX, read, mgr))
         return 0;
     for (uint32_t i = 0; i < LISTENER_SLOTS; i++) {
         uintptr_t slot = car + CAR_LISTENERS + uintptr_t(i) * LISTENER_STRIDE, fn = 0, ctx = 0;
         if (read(slot, &fn, sizeof fn) && fn == on_contact && read(slot + 8, &ctx, sizeof ctx))
-            return ctx;
+            return ctx == mgr ? mgr : 0;
     }
     return 0;
 }

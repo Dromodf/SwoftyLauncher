@@ -71,6 +71,9 @@ static void test_writes()
     expect(pt::check_write(gated, SWOFTY_MATERIAL_SOFT_K_MIN, 0, next) == SWOFTY_ASSET_INVALID,
            "taking the minimum away while softness is left is refused");
     expect(pt::check_write(gated, SWOFTY_MATERIAL_SOFT_K_MAX, 0, next) == SWOFTY_ASSET_OK, "softness can be taken away first");
+    expect(pt::check_write(now, SWOFTY_MATERIAL_DAMAGE_SCALE, 0.2f, next) == SWOFTY_ASSET_OK &&
+               pt::check_write(now, SWOFTY_MATERIAL_DAMAGE_SCALE, 500, next) == SWOFTY_ASSET_INVALID,
+           "the damage scale is range checked");
 }
 
 static void test_library()
@@ -100,9 +103,95 @@ static void test_library()
     expect(all && !s.keep(stock(9999, 0)) && !s.get(9999), "the stock copies stop at the cap");
 }
 
+// The library as a car reaches it: [CarLive +0xd8] module, +0x120 library, +0x128 MECHANICS index; library +0x10
+// extension entries, +0x18 parsed latch, +0x28 world; [[world +8] +0x28] the record array.
+struct FakeLibrary {
+    alignas(16) uint8_t module[0x140] = {}, lib[0x40] = {}, world[0x20] = {}, inner[0x40] = {}, arr[0x28] = {};
+    alignas(16) uint8_t entries[2 * 0x18] = {}, recs[3 * 0x180] = {};
+    alignas(16) uint8_t ctx[2][0x40] = {};
+    uintptr_t contexts[2] = {};
+
+    template <class T> static void put(uint8_t *at, T v) { std::memcpy(at, &v, sizeof v); }
+    static uintptr_t a(const void *p) { return reinterpret_cast<uintptr_t>(p); }
+
+    FakeLibrary()
+    {
+        put(module + pt::MODULE_LIBRARY, a(lib));
+        put(module + pt::MODULE_MECHANICS, uint32_t(0));
+        put(lib + pt::LIB_EXTENSIONS, a(entries));
+        put(lib + pt::LIB_PARSED, uint8_t(1));
+        put(lib + pt::LIB_WORLD, a(world));
+        put(world + pt::WORLD_STORE, a(inner));
+        put(inner + pt::STORE_ARRAY, a(arr));
+        put(arr + pt::ARRAY_BASE, a(recs));
+        put(arr + pt::ARRAY_COUNT, uint32_t(3));
+        put(arr + pt::ARRAY_STRIDE, uintptr_t(0x180));
+        put(entries, uintptr_t(0x50));
+        put(entries + 0x18, uintptr_t(0xd0));
+        const uint32_t codes[3] = {ph::material("DRUB"), ph::material("SCON"), ph::material("TYRW")};
+        for (int i = 0; i < 3; i++) {
+            put(recs + i * 0x180, codes[i]);
+            put(recs + i * 0x180 + pt::field_offset(SWOFTY_MATERIAL_FRICTION), 0.4f);
+            put(recs + i * 0x180 + 0x50 + pt::MECHANICS_DAMAGE, 1.0f);
+        }
+        contexts[0] = a(ctx[0]), contexts[1] = a(ctx[1]);
+        put(inner + pt::INNER_COUNT, uint32_t(2));
+        put(inner + pt::INNER_CONTEXTS, a(contexts));
+        for (auto &c : ctx) {
+            put(c + pt::CONTEXT_PAIR_A, a(recs));
+            put(c + pt::CONTEXT_PAIR_B, a(recs + 0x180));
+        }
+    }
+};
+
+static void test_library_chain()
+{
+    static FakeLibrary f;
+    pt::Library lib;
+    expect(pt::library_of(f.a(f.module), reader(), lib) && lib.records == f.a(f.recs) && lib.count == 3 && lib.stride == 0x180,
+           "library: the record array from the module");
+    expect(lib.damage == 0x50 + 0x5c, "library: the damage scale sits in the MECHANICS block the extension entry names");
+    uintptr_t scon = pt::find(lib, ph::material("SCON"), reader());
+    pt::Material m;
+    expect(scon == f.a(f.recs + 0x180) && pt::read_material(lib, scon, reader(), m) &&
+               near(m.f[SWOFTY_MATERIAL_FRICTION], 0.4f) && near(m.f[SWOFTY_MATERIAL_DAMAGE_SCALE], 1.0f),
+           "library: a record's core fields and damage scale read");
+    expect(pt::material_field_at(lib, scon, SWOFTY_MATERIAL_DAMAGE_SCALE) == scon + 0xac &&
+               pt::material_field_at(lib, scon, SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS) == scon + 0x28,
+           "library: field addresses (damage at +0xac on the stock layout)");
+    FakeLibrary::put(f.module + pt::MODULE_MECHANICS, uint32_t(1));
+    expect(pt::library_of(f.a(f.module), reader(), lib) && lib.damage == 0xd0 + 0x5c, "library: the index picks the entry");
+    FakeLibrary::put(f.entries + 0x18, uintptr_t(0x170));
+    expect(pt::library_of(f.a(f.module), reader(), lib) && !lib.damage &&
+               !pt::material_field_at(lib, scon, SWOFTY_MATERIAL_DAMAGE_SCALE),
+           "library: a block that would run past the record gives no damage scale");
+    FakeLibrary::put(f.module + pt::MODULE_MECHANICS, uint32_t(0));
+    FakeLibrary::put(f.lib + pt::LIB_PARSED, uint8_t(0));
+    expect(!pt::library_of(f.a(f.module), reader(), lib), "library: nothing before the materials are parsed");
+    FakeLibrary::put(f.lib + pt::LIB_PARSED, uint8_t(1));
+    FakeLibrary::put(f.arr + pt::ARRAY_COUNT, uint32_t(5000));
+    expect(!pt::library_of(f.a(f.module), reader(), lib), "library: a count past the cap is refused");
+    FakeLibrary::put(f.arr + pt::ARRAY_COUNT, uint32_t(3));
+
+    expect(pt::inner_world(f.a(f.module), reader()) == f.a(f.inner), "pairs: the inner world from the module");
+    auto zero = [](uintptr_t at) {
+        *reinterpret_cast<uintptr_t *>(at) = 0;
+        return true;
+    };
+    uintptr_t a0 = 0, b1 = 0, keep = 0;
+    FakeLibrary::put(f.ctx[0] + 0x30, uintptr_t(0x4458494d));
+    expect(pt::forget_pairs(f.a(f.inner), reader(), zero) == 2, "pairs: every worker context is cleared");
+    std::memcpy(&a0, f.ctx[0] + pt::CONTEXT_PAIR_A, 8), std::memcpy(&b1, f.ctx[1] + pt::CONTEXT_PAIR_B, 8);
+    std::memcpy(&keep, f.ctx[0] + 0x30, 8);
+    expect(!a0 && !b1 && keep == 0x4458494d, "pairs: both cached pointers go, the combined record stays");
+    FakeLibrary::put(f.inner + pt::INNER_COUNT, uint32_t(500));
+    expect(!pt::forget_pairs(f.a(f.inner), reader(), zero) && !pt::forget_pairs(0, reader(), zero),
+           "pairs: a count past the cap or no world clears nothing");
+}
+
 static void test_pair()
 {
-    float a[10] = {}, b[10] = {}, pair[10];
+    float a[12] = {}, b[12] = {}, pair[12];
     a[SWOFTY_MATERIAL_SOFT_K_MAX] = 4;
     b[SWOFTY_MATERIAL_SOFT_K_MAX] = 9;
     for (float &p : pair)
@@ -110,7 +199,8 @@ static void test_pair()
     expect(pt::fix_pair_softness(a, b, pair) && near(pair[SWOFTY_MATERIAL_SOFT_K_MAX], 6) &&
                pair[SWOFTY_MATERIAL_SOFT_K_MIN] == 0 && pair[SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS] == 0,
            "an ungated pair's softness becomes the geometric mean, not the last pair's");
-    expect(pair[SWOFTY_MATERIAL_FRICTION] == 7, "the fix leaves the fields the game computes");
+    expect(pair[SWOFTY_MATERIAL_FRICTION] == 7 && pair[10] == 7 && pair[11] == 7,
+           "the fix leaves the fields the game computes and nothing past +0x28");
     expect(!pt::fix_pair_softness(a, b, a), "a pair that is one of its records is left alone");
     b[SWOFTY_MATERIAL_SOFT_S_MIN] = 1;
     pair[SWOFTY_MATERIAL_SOFT_K_MAX] = 7;
@@ -142,17 +232,28 @@ static void test_breakables()
            "values out of range and unknown props are refused");
 
     alignas(16) uint8_t rope[0x1b0] = {};
+    pt::RopeMemo memo;
     auto rest = [&] { return reinterpret_cast<float *>(rope + pt::JOINT_REST); };
     *rest() = 0.3f;
-    expect(!pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope)) && *rest() == 0.3f, "an unset rope keeps its length");
+    expect(!pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope), memo) && *rest() == 0.3f, "an unset rope keeps its length");
     expect(b.set(SWOFTY_PROP_TECPRO, SWOFTY_BREAKABLE_ROPE_LENGTH, 0.8f) == SWOFTY_ASSET_OK &&
-               pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope)) && near(*rest(), 0.8f),
+               pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope), memo) && near(*rest(), 0.8f),
            "a TecPro rope takes the set length");
     *rest() = 1.0f;
-    expect(!pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope)) && *rest() == 1.0f,
+    expect(!pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope), memo) && *rest() == 1.0f,
            "a tyre wall rope is left when only TecPro is set");
     *rest() = 0.7f;
-    expect(!pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope)) && *rest() == 0.7f, "an unknown rope is left");
+    expect(!pt::apply_rope(b, reinterpret_cast<uintptr_t>(rope), memo) && *rest() == 0.7f, "an unknown rope is left");
+    pt::RopeMemo loop;
+    alignas(16) uint8_t reused[0x1b0] = {};
+    *reinterpret_cast<float *>(reused + pt::JOINT_REST) = 0.3f;
+    b.set(SWOFTY_PROP_TECPRO, SWOFTY_BREAKABLE_ROPE_LENGTH, 1.0f);
+    b.set(SWOFTY_PROP_TYRE_WALL, SWOFTY_BREAKABLE_ROPE_LENGTH, 2.0f);
+    pt::apply_rope(b, reinterpret_cast<uintptr_t>(reused), loop);
+    pt::apply_rope(b, reinterpret_cast<uintptr_t>(reused), loop);
+    expect(near(*reinterpret_cast<float *>(reused + pt::JOINT_REST), 1.0f),
+           "a reused descriptor keeps the TecPro length the core wrote, even when it equals the tyre stock");
+    b.set(SWOFTY_PROP_TYRE_WALL, SWOFTY_BREAKABLE_ROPE_LENGTH, 0);
     expect(b.set(SWOFTY_PROP_TECPRO, SWOFTY_BREAKABLE_ROPE_LENGTH, 0) == SWOFTY_ASSET_OK &&
                near(b.get(SWOFTY_PROP_TECPRO, SWOFTY_BREAKABLE_ROPE_LENGTH), 0.3f),
            "0 puts the stock length back");
@@ -194,15 +295,23 @@ static void test_breakables()
 static void test_vfx()
 {
     alignas(16) static uint8_t car[pt::CAR_LISTENERS + pt::LISTENER_SLOTS * pt::LISTENER_STRIDE] = {};
-    alignas(16) static uint8_t mgr[0x600] = {};
+    alignas(16) static uint8_t mgr[0x600] = {}, module[0x140] = {}, other_mgr[0x10] = {};
     const uintptr_t on_contact = 0x144705380, other = 0x140001000, ctx = reinterpret_cast<uintptr_t>(mgr);
+    uintptr_t module_at = reinterpret_cast<uintptr_t>(module);
+    std::memcpy(car + pt::CAR_MODULE, &module_at, 8);
+    std::memcpy(module + pt::MODULE_VFX, &ctx, 8);
     auto slot = [&](uint32_t i) { return reinterpret_cast<uintptr_t *>(car + pt::CAR_LISTENERS + i * pt::LISTENER_STRIDE); };
     slot(0)[0] = other;
     slot(0)[1] = 0x1234;
     slot(3)[0] = on_contact;
     slot(3)[1] = ctx;
     expect(pt::vfx_manager(reinterpret_cast<uintptr_t>(car), on_contact, reader()) == ctx,
-           "the manager is the context of the effects listener's slot");
+           "the manager is the module's and the effects listener's context");
+    uintptr_t elsewhere = reinterpret_cast<uintptr_t>(other_mgr);
+    std::memcpy(module + pt::MODULE_VFX, &elsewhere, 8);
+    expect(!pt::vfx_manager(reinterpret_cast<uintptr_t>(car), on_contact, reader()),
+           "a module and a listener that disagree give no manager");
+    std::memcpy(module + pt::MODULE_VFX, &ctx, 8);
     expect(!pt::vfx_manager(reinterpret_cast<uintptr_t>(car), 0x140002000, reader()) && !pt::vfx_manager(0, on_contact, reader()),
            "no listener, no manager");
     expect(pt::VFX_FIELDS[SWOFTY_COLLISION_VFX_SCRAPE_SPEED] == 0x5a0 &&
@@ -275,6 +384,7 @@ int main()
 {
     test_writes();
     test_library();
+    test_library_chain();
     test_pair();
     test_breakables();
     test_vfx();

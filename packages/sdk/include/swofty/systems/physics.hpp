@@ -30,6 +30,7 @@ enum class MaterialField : uint32_t {
     soft_k_max = SWOFTY_MATERIAL_SOFT_K_MAX,
     soft_s_max = SWOFTY_MATERIAL_SOFT_S_MAX,
     speed_for_max_softness = SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS,
+    damage_scale = SWOFTY_MATERIAL_DAMAGE_SCALE,
 };
 
 enum class Prop : uint32_t { tecpro = SWOFTY_PROP_TECPRO, tyre_wall = SWOFTY_PROP_TYRE_WALL };
@@ -91,7 +92,7 @@ inline void set_table(const SwoftyPhysicsOps *t) { detail::override_table() = t;
 
 inline bool available() { return detail::live() != nullptr; }
 
-// A material record's field; empty before the game has parsed its materials, for an unknown code, or when unavailable.
+// A material record's field; empty with no car on track, for an unknown code, or when unavailable.
 inline std::optional<float> get(uint32_t code, MaterialField f)
 {
     auto t = detail::live();
