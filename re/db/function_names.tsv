@@ -34066,6 +34066,7 @@ addr	name
 0x142f4f050	Game_VehicleAntiStallSystem_OnRedFlagStatus_Thunk
 0x142f4f1e0	Game_VehicleRaceStart_SendRaceStartMessages
 0x142f4f390	Hud_StartLights_ReadTiming
+0x142f4fc90	Car_Ers_UpdateDerateLight
 0x142f50960	Game_Unk_142f50960
 0x142f50e70	Game_SlowMoController_ActivateEntry
 0x142f515e0	Game_InstantReplay_ReverseActiveFade
@@ -49841,6 +49842,7 @@ addr	name
 0x1446cf590	Car_Read_ErsMode_Thunk
 0x1446cf6c0	Car_Write_EnergyRecovery
 0x1446cfcd0	Car_Read_EnergyRecovery
+0x1446d0a20	Car_ErsData_Destruct
 0x1446d0c40	Car_Ers_Reset_Thunk
 0x1446d0ce0	Car_Ers_RegisterChannels
 0x1446d0e30	Car_Add_TweakableEntry_GroupErs
