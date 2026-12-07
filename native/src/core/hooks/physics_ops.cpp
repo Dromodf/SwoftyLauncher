@@ -7,8 +7,10 @@
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <mutex>
@@ -95,6 +97,8 @@ constexpr Row ROWS[] = {
     {"PhysJointDesc.twist_limit_angle", true},
     {"PhysJointDesc.twist_spring_k", true},
     {"Game_Breakable_ParseActivation", true},
+    {"Game_Breakable_OnContact", true},
+    {"Game_Breakable_ActivateCore", true},
     {"Game_RacingVehicles_Initialise", true},
     {"Car_CollisionVfx_OnContact", true},
     {"CarCollisionVfx.scrape_threshold", true},
@@ -140,6 +144,7 @@ constexpr const char *CHAIN_ROWS[] = {"site_Game_Breakable_ChainJointCreate", "P
                                       "PhysJointDesc.rotation_spring_k",      "PhysJointDesc.twist_limit_angle",
                                       "PhysJointDesc.twist_spring_k"};
 constexpr const char *ACTIVATION_ROWS[] = {"Game_Breakable_ParseActivation"};
+constexpr const char *WOKEN_ROWS[] = {"Game_Breakable_OnContact", "Game_Breakable_ActivateCore"};
 // The manager is Initialise's own store at param_1+0xe0 (V210040), not a read of [CarLive+0xd8]+0xe0, which is the
 // partial GameRacingVehicles.collision_vfx.
 constexpr const char *VFX_ROWS[] = {"Game_RacingVehicles_Initialise", "Car_CollisionVfx_OnContact",
@@ -179,7 +184,7 @@ auto reader()
 }
 
 std::atomic<bool> g_contacts{false}, g_impulses{false}, g_damage_hits{false}, g_suspension_hits{false}, g_materials{false},
-    g_damage_scale{false}, g_ropes{false}, g_chain{false}, g_activation{false}, g_vfx{false};
+    g_damage_scale{false}, g_ropes{false}, g_chain{false}, g_activation{false}, g_vfx{false}, g_woken_on{false};
 uintptr_t g_last_slot = 0, g_vehicle_table = 0, g_vehicle_count = 0;
 std::atomic<uintptr_t> g_module{0};
 
@@ -298,17 +303,18 @@ const void *combine_pair(const void *a, const void *b, void *cache)
 }
 
 thread_local pt::RopeMemo t_rope;
+constinit pt::JointTally g_rope_tally, g_chain_tally;
 
 void rope_joint(SwoftyContext *c)
 {
     if (c->rdx)
-        pt::apply_rope(g_breakables, c->rdx, t_rope);
+        g_rope_tally.add(pt::apply_rope(g_breakables, c->rdx, t_rope));
 }
 
 void chain_joint(SwoftyContext *c)
 {
     if (c->rdx)
-        pt::apply_chain(g_breakables, c->rdx);
+        g_chain_tally.add(pt::apply_chain(g_breakables, c->rdx));
 }
 
 using ParseActivation = int(void *, void *);
@@ -341,6 +347,159 @@ int parse_activation(void *comp, void *props)
         pt::parsed_activation(g_breakables, g_parsed, r, reinterpret_cast<uintptr_t>(comp), reader(), prop_name);
     }
     return r;
+}
+
+using OnContact = uintptr_t(void *, void *, void *, void *);
+using ActivateCore = uintptr_t(void *, uintptr_t, uintptr_t);
+OnContact *g_on_contact = nullptr;
+ActivateCore *g_activate_core = nullptr;
+thread_local uintptr_t t_report;
+constinit pt::Touches g_touches;
+constinit pt::WokenLog g_woken;
+std::mutex g_woken_lock;
+
+// Physics threads: the contact on a barrier component, inside which ActivateCore runs when the contact wakes it.
+uintptr_t on_contact(void *report, void *a, void *b, void *comp)
+{
+    if (report && comp)
+        g_touches.add(*reinterpret_cast<const float *>(reinterpret_cast<uintptr_t>(report) + pt::REPORT_IMPULSE),
+                      *reinterpret_cast<const float *>(reinterpret_cast<uintptr_t>(comp) + pt::BREAKABLE_ACTIVATION));
+    t_report = reinterpret_cast<uintptr_t>(report);
+    uintptr_t r = g_on_contact(report, a, b, comp);
+    t_report = 0;
+    return r;
+}
+
+uintptr_t activate_core(void *comp, uintptr_t mode, uintptr_t arg)
+{
+    auto at = reinterpret_cast<uintptr_t>(comp);
+    bool was = *reinterpret_cast<const uint8_t *>(at + pt::BREAKABLE_ACTIVE);
+    uintptr_t r = g_activate_core(comp, mode, arg);
+    if (!was)
+        g_woken.add(pt::woken(at, mode, *reinterpret_cast<const uint8_t *>(at + pt::BREAKABLE_ACTIVE) != 0, t_report));
+    return r;
+}
+
+const char *const KIND[pt::PROP_KINDS] = {"TecPro", "tyre wall", "other"};
+constexpr uint32_t LOGGED_PIECES = 40;
+
+std::string impulses(const pt::Tally &t)
+{
+    char b[48];
+    if (!t.count)
+        return "-";
+    if (t.lo == t.hi)
+        snprintf(b, sizeof b, "%g", t.lo);
+    else
+        snprintf(b, sizeof b, "%g to %g", t.lo, t.hi);
+    return b;
+}
+
+struct Code {
+    char s[5] = {};
+};
+
+Code code_text(uint32_t c)
+{
+    Code t;
+    if (!c) {
+        t.s[0] = '-';
+        return t;
+    }
+    std::memcpy(t.s, &c, 4);
+    for (int i = 0; i < 4; i++)
+        if (t.s[i] < 0x20 || t.s[i] > 0x7e)
+            t.s[i] = '?';
+    return t;
+}
+
+const char *name_at(uintptr_t comp)
+{
+    uintptr_t name = 0;
+    const char *s = pt::read_ptr(comp + pt::BREAKABLE_NAME, reader(), name) ? prop_name(name) : nullptr;
+    return s ? s : "?";
+}
+
+// Under g_parsed_lock, once the session's track is built: what Game_Breakable_ParseActivation saw, the first TecPro
+// and tyre wall pieces with their positions, and one line per other name.
+void log_parsed()
+{
+    auto read = reader();
+    const pt::Tally tecpro = g_parsed.in_force(SWOFTY_PROP_TECPRO, read), tyres = g_parsed.in_force(SWOFTY_PROP_TYRE_WALL, read);
+    swofty::log("[physics] breakable props parsed for this session: %u TecPro (activation impulse now %s), %u tyre wall (%s), "
+                "%u other (%s); %u parses refused, %u past the %u kept",
+                g_parsed.seen(SWOFTY_PROP_TECPRO).count, impulses(tecpro).c_str(), g_parsed.seen(SWOFTY_PROP_TYRE_WALL).count,
+                impulses(tyres).c_str(), g_parsed.seen(pt::PROP_OTHER).count, impulses(g_parsed.seen(pt::PROP_OTHER)).c_str(),
+                g_parsed.refusals(), g_parsed.dropped(), pt::MAX_PARSED_PROPS);
+    uint32_t nth = 0;
+    g_parsed.pieces(LOGGED_PIECES, read, [&](const pt::ParsedProp &p, bool placed, const float *pos, float impulse) {
+        const char *name = prop_name(p.name);
+        if (placed)
+            swofty::log("[physics] breakable %u: %s \"%s\" at (%.1f, %.1f, %.1f), activation impulse %g", ++nth, KIND[p.prop],
+                        name ? name : "?", pos[0], pos[1], pos[2], impulse);
+        else
+            swofty::log("[physics] breakable %u: %s \"%s\", position unreadable, activation impulse %g", ++nth, KIND[p.prop],
+                        name ? name : "?", impulse);
+    });
+    for (uint32_t i = 0; i < g_parsed.others(); i++) {
+        const pt::OtherName &o = g_parsed.other(i);
+        float pos[3] = {}, impulse = 0;
+        if (!pt::ParsedProps::holds(o.comp, o.name, read) || !read(o.comp + pt::BREAKABLE_ACTIVATION, &impulse, sizeof impulse))
+            continue;
+        bool placed = pt::position_of(o.comp, read, pos);
+        const char *name = prop_name(o.name);
+        swofty::log("[physics] breakable other \"%s\": %u parsed, the first %s (%.1f, %.1f, %.1f), activation impulse %g",
+                    name ? name : "?", o.count, placed ? "at" : "unreadable", pos[0], pos[1], pos[2], impulse);
+    }
+}
+
+// Under g_woken_lock, on a frame or flow thread.
+void log_woken()
+{
+    g_woken.drain([](const pt::Woken &w, uint32_t nth) {
+        float pos[3] = {}, needed = 0;
+        auto read = reader();
+        bool placed = pt::position_of(w.comp, read, pos);
+        read(w.comp + pt::BREAKABLE_ACTIVATION, &needed, sizeof needed);
+        char how[96];
+        if (std::isnan(w.impulse))
+            snprintf(how, sizeof how, "not from a contact");
+        else
+            snprintf(how, sizeof how, "contact impulse %g on %s/%s%s", w.impulse, code_text(w.material_a).s,
+                     code_text(w.material_b).s, w.forced ? " without the impulse test (group 0x17)" : "");
+        swofty::log("[physics] breakable woken %u: \"%s\" at %s(%.1f, %.1f, %.1f), needs %g, %s%s", nth, name_at(w.comp),
+                    placed ? "" : "unreadable ", pos[0], pos[1], pos[2], needed, how, w.took ? "" : ", no loose copy bound");
+    });
+}
+
+// At the session's end: contacts, woken components and the joints made and rewritten since it began.
+void log_session_end()
+{
+    std::string line;
+    char b[192];
+    if (g_woken_on.load(std::memory_order_relaxed)) {
+        uint32_t woken;
+        {
+            std::lock_guard<std::mutex> g(g_woken_lock);
+            log_woken();
+            woken = g_woken.reset();
+        }
+        pt::Touches::Taken t = g_touches.take();
+        snprintf(b, sizeof b, "%u contacts on barrier props (hardest impulse %g, its prop needs %g), %u woken (%u logged)", t.count,
+                 t.hardest, t.needed, woken, std::min(woken, pt::WOKEN_LOGGED));
+        line += b;
+    }
+    auto joints = [&](const std::atomic<bool> &on, pt::JointTally &tally, const char *what) {
+        if (!on.load(std::memory_order_relaxed))
+            return;
+        auto [made, rewrote] = tally.take();
+        snprintf(b, sizeof b, "%s%u %s joints made, %u rewritten", line.empty() ? "" : "; ", made, what, rewrote);
+        line += b;
+    };
+    joints(g_ropes, g_rope_tally, "rope");
+    joints(g_chain, g_chain_tally, "chain");
+    if (!line.empty())
+        swofty::log("[physics] breakables this session: %s", line.c_str());
 }
 
 using Initialise = uintptr_t(void *);
@@ -748,6 +907,12 @@ static std::vector<CoreMixins> physics_mixins()
             {"Game_Breakable_ParseActivation", SWOFTY_MIXIN_WRAP, 100, (void *)&parse_activation, (void **)&g_parse_activation});
         g_pending.push_back(&g_activation);
     }
+    if (part("breakable activation log", WOKEN_ROWS, {"Game_Breakable_OnContact", "Game_Breakable_ActivateCore"})) {
+        mixins.push_back({"Game_Breakable_OnContact", SWOFTY_MIXIN_WRAP, 100, (void *)&on_contact, (void **)&g_on_contact});
+        mixins.push_back(
+            {"Game_Breakable_ActivateCore", SWOFTY_MIXIN_WRAP, 100, (void *)&activate_core, (void **)&g_activate_core});
+        g_pending.push_back(&g_woken_on);
+    }
     if (part("collision effect thresholds", VFX_ROWS, {"Game_RacingVehicles_Initialise", "Car_CollisionVfx_OnContact"})) {
         mixins.push_back({"Game_RacingVehicles_Initialise", SWOFTY_MIXIN_WRAP, 100, (void *)&initialise, (void **)&g_initialise});
         g_pending.push_back(&g_vfx);
@@ -766,22 +931,39 @@ static void physics_commit()
         on->store(live, std::memory_order_relaxed);
     g_pending.clear();
     swofty::log("[physics] physics operations %s: contacts %d, impulses %d, damage hits %d, materials and pairs %d, damage scale "
-                "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d",
+                "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d, activation log %d",
                 live ? "armed" : "did not install (see the [core] lines)", int(g_contacts.load()), int(g_impulses.load()),
                 int(g_damage_hits.load()), int(g_materials.load()), int(g_damage_scale.load()), int(g_ropes.load()),
-                int(g_chain.load()), int(g_activation.load()), int(g_vfx.load()), int(g_suspension_hits.load()));
+                int(g_chain.load()), int(g_activation.load()), int(g_vfx.load()), int(g_suspension_hits.load()),
+                int(g_woken_on.load()));
 }
 
 static loader::FunctionSet physics_core_set{loader::CoreSetId::physics_ops, physics_mixins, physics_commit};
 
 void physics_ops_flow(uint32_t to, const char *name)
 {
+    if (name && !std::strcmp(name, "StateSession")) {
+        if (to == 1 && g_activation.load(std::memory_order_relaxed)) {
+            std::lock_guard<std::mutex> g(g_parsed_lock);
+            log_parsed();
+        } else if (to == 3)
+            log_session_end();
+        return;
+    }
     if (to != 1 || !name || (std::strcmp(name, "StateUnloadSession") && std::strcmp(name, "StateLoadSession")))
         return;
     if (!std::strcmp(name, "StateUnloadSession"))
         forget_pair_overrides();
     std::lock_guard<std::mutex> g(g_parsed_lock);
     g_parsed.clear();
+}
+
+void physics_ops_tick()
+{
+    if (!g_woken_on.load(std::memory_order_relaxed) || !g_woken.pending())
+        return;
+    std::lock_guard<std::mutex> g(g_woken_lock);
+    log_woken();
 }
 
 }

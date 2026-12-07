@@ -5,6 +5,7 @@
 
 #include <swofty/systems/physics.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -331,6 +332,159 @@ static void test_breakables()
            "a session change forgets every component");
 }
 
+alignas(16) static uint8_t g_props[8][0x200];
+
+static uint8_t *prop(int i, const char *name, float impulse, float x, float y, float z)
+{
+    uint8_t *c = g_props[i];
+    std::memset(c, 0, sizeof g_props[i]);
+    std::memcpy(c + pt::BREAKABLE_NAME, &name, sizeof name);
+    std::memcpy(c + pt::BREAKABLE_ACTIVATION, &impulse, sizeof impulse);
+    const float pos[3] = {x, y, z};
+    std::memcpy(c + pt::BREAKABLE_POSITION, pos, sizeof pos);
+    return c;
+}
+
+static void test_census()
+{
+    pt::Breakables b;
+    pt::ParsedProps props;
+    auto name_of = [](uintptr_t at) { return reinterpret_cast<const char *>(at); };
+    auto at = [](uint8_t *c) { return reinterpret_cast<uintptr_t>(c); };
+    static const char *tec = "props/tecpro_a", *tyre = "props/physical_tyres_b", *cone = "props/cone", *poly = "props/poly";
+    b.set(SWOFTY_PROP_TYRE_WALL, SWOFTY_BREAKABLE_ACTIVATION_IMPULSE, 900);
+    pt::parsed_activation(b, props, 0, at(prop(0, tec, 200, 1, 2, 3)), reader(), name_of);
+    pt::parsed_activation(b, props, 0, at(prop(1, tyre, 200, -4, 5, -6)), reader(), name_of);
+    pt::parsed_activation(b, props, 0, at(prop(2, cone, 50, 7, 8, 9)), reader(), name_of);
+    pt::parsed_activation(b, props, 0, at(prop(3, cone, 70, 0, 0, 0)), reader(), name_of);
+    pt::parsed_activation(b, props, 0, at(prop(4, poly, 5, 0, 0, 0)), reader(), name_of);
+    pt::parsed_activation(b, props, 2, at(prop(5, tec, 200, 0, 0, 0)), reader(), name_of);
+    expect(props.seen(SWOFTY_PROP_TECPRO).count == 1 && props.seen(SWOFTY_PROP_TYRE_WALL).count == 1 &&
+               props.seen(pt::PROP_OTHER).count == 3 && props.refusals() == 1 && props.count() == 2,
+           "census: every parsed comp is counted by kind, a refused parse apart, and only TecPro and tyre walls kept");
+    const pt::Tally &other = props.seen(pt::PROP_OTHER);
+    expect(near(other.lo, 5) && near(other.hi, 70) && props.others() == 2 && props.other(0).count == 2 &&
+               !std::strcmp(name_of(props.other(0).name), cone) && props.other(0).comp == at(g_props[2]),
+           "census: other comps keep one entry per name with its count, the first comp and the impulse range");
+    pt::Tally tyres = props.in_force(SWOFTY_PROP_TYRE_WALL, reader());
+    expect(tyres.count == 1 && near(tyres.lo, 900) && near(tyres.hi, 900), "census: the impulse in force is the one written");
+    *reinterpret_cast<float *>(g_props[0] + pt::BREAKABLE_ACTIVATION) = 333;
+    pt::Tally tec_now = props.in_force(SWOFTY_PROP_TECPRO, reader());
+    expect(tec_now.count == 1 && near(tec_now.lo, 333), "census: in_force reads each kept comp live");
+    std::vector<std::pair<int, float>> seen;
+    uint32_t n = props.pieces(40, reader(), [&](const pt::ParsedProp &p, bool placed, const float *pos, float impulse) {
+        seen.push_back({p.prop, placed ? pos[0] + pos[1] + pos[2] + impulse : -1});
+    });
+    expect(n == 2 && seen[0].first == int(SWOFTY_PROP_TECPRO) && near(seen[0].second, 6 + 333) &&
+               seen[1].first == int(SWOFTY_PROP_TYRE_WALL) && near(seen[1].second, -5 + 900),
+           "census: pieces hands each kept comp with its position and impulse, in parse order");
+    expect(props.pieces(1, reader(), [](const pt::ParsedProp &, bool, const float *, float) {}) == 1, "census: pieces stops at max");
+    static char moved_name[] = "props/tecpro_a";
+    const char *moved = moved_name;
+    std::memcpy(g_props[0] + pt::BREAKABLE_NAME, &moved, sizeof moved);
+    expect(props.pieces(40, reader(), [](const pt::ParsedProp &, bool, const float *, float) {}) == 1 &&
+               props.in_force(SWOFTY_PROP_TECPRO, reader()).count == 0,
+           "census: a comp whose name pointer changed (freed since) is skipped");
+    pt::ParsedProps full;
+    for (uint32_t i = 0; i < pt::MAX_PARSED_PROPS + 3; i++)
+        full.remember({0x1000 + i * 0x10, 1, 0, 200, 200});
+    expect(full.count() == pt::MAX_PARSED_PROPS && full.dropped() == 3, "census: comps past the kept list are counted");
+    props.clear();
+    expect(!props.count() && !props.seen(pt::PROP_OTHER).count && !props.others() && !props.refusals(),
+           "census: a session change clears the counts");
+    expect(pt::name_hash("a") != pt::name_hash("b") && pt::name_hash(nullptr) == pt::name_hash(""), "census: name hash");
+}
+
+static void test_woken()
+{
+    alignas(16) static uint8_t report[0x60] = {}, mat_a[4], mat_b[4];
+    const uint32_t carb = ph::material("CARB"), drub = ph::material("DRUB");
+    std::memcpy(mat_a, &carb, 4);
+    std::memcpy(mat_b, &drub, 4);
+    const float hit = 512;
+    const void *pa = mat_a, *pb = mat_b;
+    std::memcpy(report + pt::REPORT_IMPULSE, &hit, sizeof hit);
+    std::memcpy(report + pt::REPORT_MATERIAL_A, &pa, sizeof pa);
+    std::memcpy(report + pt::REPORT_MATERIAL_B, &pb, sizeof pb);
+    pt::Woken w = pt::woken(0x1234, 0x100, true, reinterpret_cast<uintptr_t>(report));
+    expect(w.comp == 0x1234 && near(w.impulse, 512) && w.material_a == carb && w.material_b == drub && !w.forced && w.took,
+           "woken: the report gives the impulse and both materials; only mode's low byte counts");
+    pt::Woken lone = pt::woken(0x99, 1, false, 0);
+    expect(std::isnan(lone.impulse) && !lone.material_a && lone.forced && !lone.took, "woken: no report in flight");
+
+    static pt::WokenLog wl;
+    expect(!wl.pending() && wl.drain([](const pt::Woken &, uint32_t) {}) == 0, "woken log: empty");
+    for (uint32_t i = 0; i < 25; i++)
+        wl.add(pt::Woken{0x100 + i, float(i), 0, 0, false, true});
+    std::vector<uintptr_t> got;
+    std::vector<uint32_t> nth;
+    expect(wl.pending(), "woken log: filled slots are pending");
+    uint32_t n = wl.drain([&](const pt::Woken &x, uint32_t k) { got.push_back(x.comp), nth.push_back(k); });
+    expect(n == pt::WOKEN_LOGGED && got.size() == pt::WOKEN_LOGGED && got.front() == 0x100 && got.back() == 0x113 &&
+               nth.front() == 1 && nth.back() == pt::WOKEN_LOGGED && !wl.pending(),
+           "woken log: the first 20 come out once, in order, numbered from 1");
+    expect(wl.drain([](const pt::Woken &, uint32_t) {}) == 0, "woken log: a second drain hands out nothing");
+    expect(wl.reset() == 25 && !wl.pending(), "woken log: reset gives the session's count, past the logged ones");
+    wl.add(pt::Woken{0x777, 1, 0, 0, true, false});
+    got.clear();
+    wl.drain([&](const pt::Woken &x, uint32_t k) { got.push_back(x.comp + k); });
+    expect(got.size() == 1 && got[0] == 0x778, "woken log: after a reset the next session starts at 1");
+    wl.reset();
+
+    constexpr int THREADS = 4, EACH = 50;
+    std::atomic<bool> done{false};
+    std::vector<uintptr_t> drained;
+    std::thread drainer([&] {
+        while (!done.load()) {
+            wl.drain([&](const pt::Woken &x, uint32_t) { drained.push_back(x.comp); });
+            std::this_thread::yield();
+        }
+        wl.drain([&](const pt::Woken &x, uint32_t) { drained.push_back(x.comp); });
+    });
+    std::vector<std::thread> adders;
+    for (int t = 0; t < THREADS; t++)
+        adders.emplace_back([&, t] {
+            for (int i = 0; i < EACH; i++)
+                wl.add(pt::Woken{uintptr_t(t * 1000 + i + 1), 1, 2, 3, false, true});
+        });
+    for (auto &a : adders)
+        a.join();
+    done = true;
+    drainer.join();
+    bool whole = drained.size() == pt::WOKEN_LOGGED;
+    for (uintptr_t c : drained)
+        whole = whole && c && std::count(drained.begin(), drained.end(), c) == 1;
+    expect(whole && wl.reset() == uint32_t(THREADS * EACH), "woken log: threads fill 20 slots, each handed out once, all counted");
+
+    pt::Touches touches;
+    touches.add(50, 200);
+    touches.add(450, 200);
+    touches.add(300, 900);
+    touches.add(NAN, 1);
+    pt::Touches::Taken t = touches.take();
+    expect(t.count == 4 && near(t.hardest, 450) && near(t.needed, 200), "touches: the count and the hardest with its need");
+    t = touches.take();
+    expect(!t.count && !t.hardest, "touches: take starts the session again");
+    std::vector<std::thread> hitters;
+    for (int k = 0; k < THREADS; k++)
+        hitters.emplace_back([&, k] {
+            for (int i = 0; i < 1000; i++)
+                touches.add(float(k * 1000 + i), float(k));
+        });
+    for (auto &h : hitters)
+        h.join();
+    t = touches.take();
+    expect(t.count == uint32_t(THREADS * 1000) && near(t.hardest, float(THREADS * 1000 - 1)), "touches: threads keep the hardest");
+
+    pt::JointTally joints;
+    joints.add(true);
+    joints.add(false);
+    joints.add(true);
+    auto [made, rewrote] = joints.take();
+    auto [made2, rewrote2] = joints.take();
+    expect(made == 3 && rewrote == 2 && !made2 && !rewrote2, "joint tally: made and rewritten, per session");
+}
+
 static void test_vfx()
 {
     alignas(16) static uint8_t mgr[0x600] = {}, module[0x140] = {};
@@ -605,6 +759,8 @@ int main()
     test_vfx();
     test_pairs();
     test_pairs_threads();
+    test_census();
+    test_woken();
     test_sdk();
     std::printf("%s\n", failed ? "physics_tuning: FAILED" : "physics_tuning: all passed");
     return failed ? 1 : 0;

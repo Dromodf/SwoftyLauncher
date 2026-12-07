@@ -474,7 +474,43 @@ struct ParsedProp {
     float stock = 0, value = 0;
 };
 
-constexpr uint32_t MAX_PARSED_PROPS = 1024;
+// The component's world matrix is four rows of four floats from +0x150 with the position in the last: setup (vtable
+// +0x38) copies it into each piece's geom and Game_Breakable_ActivateCore places the loose pieces with it. +0xf4 is
+// set once ActivateCore has bound the component to a loose-copy slot.
+constexpr uintptr_t BREAKABLE_POSITION = 0x180, BREAKABLE_ACTIVE = 0xf4;
+constexpr uint32_t PROP_OTHER = SWOFTY_PROP_COUNT, PROP_KINDS = SWOFTY_PROP_COUNT + 1;
+constexpr uint32_t MAX_PARSED_PROPS = 1024, MAX_OTHER_NAMES = 16;
+
+template <class Read> bool position_of(uintptr_t comp, Read &&read, float (&pos)[3])
+{
+    return read(comp + BREAKABLE_POSITION, pos, sizeof pos);
+}
+
+inline uint32_t name_hash(const char *s)
+{
+    uint32_t h = 2166136261u;
+    for (; s && *s; s++)
+        h = (h ^ uint8_t(*s)) * 16777619u;
+    return h;
+}
+
+struct Tally {
+    uint32_t count = 0;
+    float lo = 0, hi = 0;
+
+    void add(float v)
+    {
+        lo = count && lo <= v ? lo : v;
+        hi = count && hi >= v ? hi : v;
+        count++;
+    }
+};
+
+// One name among the components that are neither TecPro nor tyre wall: the first component with it and how many.
+struct OtherName {
+    uintptr_t comp = 0, name = 0;
+    uint32_t hash = 0, count = 0;
+};
 
 class ParsedProps {
 public:
@@ -486,11 +522,29 @@ public:
                 p_[i] = p;
                 return true;
             }
-        if (n_ == MAX_PARSED_PROPS)
+        if (n_ == MAX_PARSED_PROPS) {
+            dropped_++;
             return false;
+        }
         p_[n_++] = p;
         return true;
     }
+
+    void saw(uint32_t kind, float impulse) { seen_[kind].add(impulse); }
+
+    void saw_other(uintptr_t comp, uintptr_t name, uint32_t hash, float impulse)
+    {
+        seen_[PROP_OTHER].add(impulse);
+        for (uint32_t i = 0; i < n_other_; i++)
+            if (other_[i].hash == hash) {
+                other_[i].count++;
+                return;
+            }
+        if (n_other_ < MAX_OTHER_NAMES)
+            other_[n_other_++] = {comp, name, hash, 1};
+    }
+
+    void refused() { refused_++; }
 
     // Writes value (0: each component's parsed value) into every kept component of a prop kind. A component is only
     // written while it still holds the name pointer and the value it had when last written, so one freed and reused
@@ -516,36 +570,228 @@ public:
         return n;
     }
 
-    void clear() { n_ = 0; }
+    // The impulse each kept component of a kind holds now; one whose name pointer changed (freed since) is skipped.
+    template <class Read> Tally in_force(uint32_t prop, Read &&read) const
+    {
+        Tally t;
+        for (uint32_t i = 0; i < n_; i++) {
+            float now = 0;
+            if (p_[i].prop == int(prop) && holds(p_[i].comp, p_[i].name, read) &&
+                read(p_[i].comp + BREAKABLE_ACTIVATION, &now, sizeof now))
+                t.add(now);
+        }
+        return t;
+    }
+
+    // Hands the first max kept components that still hold their name to emit(component, placed, position, impulse);
+    // placed is false when the position could not be read.
+    template <class Read, class Emit> uint32_t pieces(uint32_t max, Read &&read, Emit &&emit) const
+    {
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < n_ && n < max; i++) {
+            const ParsedProp &p = p_[i];
+            float pos[3] = {}, now = 0;
+            if (p.prop < 0 || !holds(p.comp, p.name, read) || !read(p.comp + BREAKABLE_ACTIVATION, &now, sizeof now))
+                continue;
+            bool placed = position_of(p.comp, read, pos);
+            emit(p, placed, pos, now);
+            n++;
+        }
+        return n;
+    }
+
+    template <class Read> static bool holds(uintptr_t comp, uintptr_t name, Read &&read)
+    {
+        uintptr_t now = 0;
+        return read(comp + BREAKABLE_NAME, &now, sizeof now) && now == name;
+    }
+
+    void clear()
+    {
+        n_ = n_other_ = refused_ = dropped_ = 0;
+        for (Tally &t : seen_)
+            t = {};
+    }
     uint32_t count() const { return n_; }
+    const Tally &seen(uint32_t kind) const { return seen_[kind]; }
+    uint32_t refusals() const { return refused_; }
+    uint32_t dropped() const { return dropped_; }
+    uint32_t others() const { return n_other_; }
+    const OtherName &other(uint32_t i) const { return other_[i]; }
 
 private:
     ParsedProp p_[MAX_PARSED_PROPS];
-    uint32_t n_ = 0;
+    OtherName other_[MAX_OTHER_NAMES];
+    Tally seen_[PROP_KINDS];
+    uint32_t n_ = 0, n_other_ = 0, refused_ = 0, dropped_ = 0;
 };
 
 // After Game_Breakable_ParseActivation(comp, props) returned 0 (a non-zero return left the fields untouched): a
-// TecPro or tyre wall component (by the name at [comp+0x28]) takes the set impulse and is kept for later sets.
-// name_of(address) gives the name string at an address.
+// TecPro or tyre wall component (by the name at [comp+0x28]) takes the set impulse and is kept for later sets; any
+// other is only counted. name_of(address) gives the name string at an address.
 template <class Read, class NameOf>
 bool parsed_activation(const Breakables &b, ParsedProps &props, int parsed, uintptr_t comp, Read &&read, NameOf &&name_of)
 {
     uintptr_t name = 0;
     float stock = 0;
+    if (parsed != 0 && comp)
+        props.refused();
     if (parsed != 0 || !comp || !read_ptr(comp + BREAKABLE_NAME, read, name) ||
         !read(comp + BREAKABLE_ACTIVATION, &stock, sizeof stock))
         return false;
-    int prop = prop_of_name(name_of(name));
-    if (prop < 0)
+    const char *text = name_of(name);
+    int prop = prop_of_name(text);
+    if (prop < 0) {
+        props.saw_other(comp, name, name_hash(text), stock);
         return false;
+    }
     float value = stock;
     if (b.changed(uint32_t(prop), SWOFTY_BREAKABLE_ACTIVATION_IMPULSE)) {
         value = b.get(uint32_t(prop), SWOFTY_BREAKABLE_ACTIVATION_IMPULSE);
         *reinterpret_cast<float *>(comp + BREAKABLE_ACTIVATION) = value;
     }
+    props.saw(uint32_t(prop), value);
     props.remember({comp, name, prop, stock, value});
     return true;
 }
+
+// The contact report Game_Breakable_OnContact(report, ?, ?, comp) gets: the two sides' material records at +0x10
+// and +0x18 (each with its code at +0) and the impulse at +0x50, which wakes the component at comp+0xe8 or more.
+constexpr uintptr_t REPORT_MATERIAL_A = 0x10, REPORT_MATERIAL_B = 0x18, REPORT_IMPULSE = 0x50;
+
+// One component Game_Breakable_ActivateCore(comp, mode, ?) woke. mode 1 is OnContact's group 0x17 path, which skips
+// the impulse test; impulse is NaN and the codes 0 when no contact report was in flight on the thread.
+struct Woken {
+    uintptr_t comp = 0;
+    float impulse = 0;
+    uint32_t material_a = 0, material_b = 0;
+    bool forced = false, took = false;
+};
+
+// Reads the report as the game handed it, on the thread that runs the contact.
+inline Woken woken(uintptr_t comp, uintptr_t mode, bool took, uintptr_t report)
+{
+    Woken w{comp, NAN, 0, 0, (mode & 0xff) != 0, took};
+    if (!report)
+        return w;
+    w.impulse = *reinterpret_cast<const float *>(report + REPORT_IMPULSE);
+    if (auto *a = *reinterpret_cast<const uint32_t *const *>(report + REPORT_MATERIAL_A))
+        w.material_a = *a;
+    if (auto *b = *reinterpret_cast<const uint32_t *const *>(report + REPORT_MATERIAL_B))
+        w.material_b = *b;
+    return w;
+}
+
+constexpr uint32_t WOKEN_LOGGED = 20;
+
+// The first WOKEN_LOGGED components woken in a session, written by the physics thread that woke them and handed out
+// once each on another thread; the rest are only counted. One thread at a time drains or resets.
+class WokenLog {
+public:
+    void add(const Woken &w)
+    {
+        uint32_t i = n_.fetch_add(1, std::memory_order_relaxed);
+        if (i >= WOKEN_LOGGED)
+            return;
+        Slot &s = s_[i];
+        s.comp.store(w.comp, std::memory_order_relaxed);
+        s.impulse.store(w.impulse, std::memory_order_relaxed);
+        s.material_a.store(w.material_a, std::memory_order_relaxed);
+        s.material_b.store(w.material_b, std::memory_order_relaxed);
+        s.flags.store(uint8_t(w.forced) | uint8_t(w.took) << 1, std::memory_order_relaxed);
+        s.ready.store(true, std::memory_order_release);
+    }
+
+    bool pending() const
+    {
+        uint32_t n = n_.load(std::memory_order_relaxed);
+        return next_.load(std::memory_order_relaxed) < (n < WOKEN_LOGGED ? n : WOKEN_LOGGED);
+    }
+
+    // emit(woken, nth from 1) for each filled slot not handed out yet, in order; stops at one still being written.
+    template <class Emit> uint32_t drain(Emit &&emit)
+    {
+        uint32_t i = next_.load(std::memory_order_relaxed), from = i;
+        for (; i < WOKEN_LOGGED && s_[i].ready.load(std::memory_order_acquire); i++) {
+            const Slot &s = s_[i];
+            uint8_t f = s.flags.load(std::memory_order_relaxed);
+            emit(Woken{s.comp.load(std::memory_order_relaxed), s.impulse.load(std::memory_order_relaxed),
+                       s.material_a.load(std::memory_order_relaxed), s.material_b.load(std::memory_order_relaxed),
+                       (f & 1) != 0, (f & 2) != 0},
+                 i + 1);
+        }
+        next_.store(i, std::memory_order_relaxed);
+        return i - from;
+    }
+
+    // The session's count; the log starts again.
+    uint32_t reset()
+    {
+        for (Slot &s : s_)
+            s.ready.store(false, std::memory_order_relaxed);
+        next_.store(0, std::memory_order_relaxed);
+        return n_.exchange(0, std::memory_order_relaxed);
+    }
+
+private:
+    struct Slot {
+        std::atomic<uintptr_t> comp{0};
+        std::atomic<float> impulse{0};
+        std::atomic<uint32_t> material_a{0}, material_b{0};
+        std::atomic<uint8_t> flags{0};
+        std::atomic<bool> ready{false};
+    };
+    Slot s_[WOKEN_LOGGED];
+    std::atomic<uint32_t> n_{0}, next_{0};
+};
+
+// The session's contacts on barrier components and the hardest one, with the impulse its component needed.
+class Touches {
+public:
+    struct Taken {
+        uint32_t count = 0;
+        float hardest = 0, needed = 0;
+    };
+
+    void add(float impulse, float needed)
+    {
+        n_.fetch_add(1, std::memory_order_relaxed);
+        float h = hardest_.load(std::memory_order_relaxed);
+        while (impulse > h && !hardest_.compare_exchange_weak(h, impulse, std::memory_order_relaxed)) {
+        }
+        if (impulse > h)
+            needed_.store(needed, std::memory_order_relaxed);
+    }
+
+    Taken take()
+    {
+        return {n_.exchange(0, std::memory_order_relaxed), hardest_.exchange(0, std::memory_order_relaxed),
+                needed_.exchange(0, std::memory_order_relaxed)};
+    }
+
+private:
+    std::atomic<uint32_t> n_{0};
+    std::atomic<float> hardest_{0}, needed_{0};
+};
+
+// Joints made at one kind of site in a session and how many of them the core rewrote.
+class JointTally {
+public:
+    void add(bool rewrote)
+    {
+        made_.fetch_add(1, std::memory_order_relaxed);
+        if (rewrote)
+            rewrote_.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    std::pair<uint32_t, uint32_t> take()
+    {
+        return {made_.exchange(0, std::memory_order_relaxed), rewrote_.exchange(0, std::memory_order_relaxed)};
+    }
+
+private:
+    std::atomic<uint32_t> made_{0}, rewrote_{0};
+};
 
 // The car collision effects manager (CarCollisionVfx), [module +0xe0], taken from Game_RacingVehicles_Initialise's
 // object after it returns. +0x5a0 is the slide speed above which a scrape effect spawns, +0x5a4 the seconds between
