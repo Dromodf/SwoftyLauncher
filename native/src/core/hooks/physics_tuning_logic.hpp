@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <thread>
+#include <utility>
 
 #include <swofty_api.h>
 
@@ -206,6 +208,152 @@ template <class Read, class Write> uint32_t forget_pairs(uintptr_t inner, Read &
     }
     return n;
 }
+
+// Pair overrides: fields that replace the geometric mean CombinePair writes for two given records. The table is
+// keyed by the records' addresses (resolved from the codes when set), at most MAX_PAIRS.
+//
+// Setters edit a writer-side copy under a spin flag and mark it dirty. publish() runs at the end of a physics step,
+// when no CombinePair is in flight: it copies the writer-side table into the buffer not published last and swaps it
+// in. A published buffer is only rewritten two publishes later, so a solver thread that loaded it reads it whole.
+// clear() unpublishes at once (a null pointer is always safe to read).
+constexpr uint32_t MAX_PAIRS = 32;
+constexpr uint32_t PAIR_FIELDS = (1u << CORE_FIELDS) - 1, PAIR_SOFTNESS = PAIR_FIELDS & ~((1u << SOFT_FIRST) - 1);
+
+struct PairEntry {
+    uintptr_t a = 0, b = 0;
+    uint32_t code_a = 0, code_b = 0, mask = 0;
+    float f[CORE_FIELDS] = {};
+};
+
+struct PairTable {
+    uint32_t count = 0;
+    PairEntry e[MAX_PAIRS];
+};
+
+inline bool pair_valid(const SwoftyMaterialPair &p)
+{
+    if (!p.mask || (p.mask & ~PAIR_FIELDS))
+        return false;
+    for (uint32_t i = 0; i < CORE_FIELDS; i++)
+        if ((p.mask & (1u << i)) &&
+            (!std::isfinite(p.values[i]) || p.values[i] < MATERIAL_RANGES[i].lo || p.values[i] > MATERIAL_RANGES[i].hi))
+            return false;
+    return true;
+}
+
+// Writes an override's fields into the combined record's fields (the same layout as a library record's).
+inline void apply_pair(const PairEntry &e, float *fields)
+{
+    for (uint32_t i = 0; i < CORE_FIELDS; i++)
+        if (e.mask & (1u << i))
+            fields[i] = e.f[i];
+}
+
+class PairOverrides {
+public:
+    int set(uintptr_t rec_a, uint32_t code_a, uintptr_t rec_b, uint32_t code_b, const SwoftyMaterialPair &p)
+    {
+        if (!rec_a || !rec_b || rec_a == rec_b || code_a == code_b || !pair_valid(p))
+            return SWOFTY_ASSET_INVALID;
+        if (rec_b < rec_a) {
+            std::swap(rec_a, rec_b);
+            std::swap(code_a, code_b);
+        }
+        PairEntry e;
+        e.a = rec_a, e.b = rec_b, e.code_a = code_a, e.code_b = code_b, e.mask = p.mask;
+        for (uint32_t i = 0; i < CORE_FIELDS; i++)
+            e.f[i] = p.values[i];
+        Hold h(busy_);
+        uint32_t i = index(rec_a, rec_b);
+        if (i == master_.count) {
+            if (master_.count == MAX_PAIRS)
+                return SWOFTY_REFUSED;
+            master_.count++;
+        }
+        master_.e[i] = e;
+        dirty_.store(true, std::memory_order_release);
+        return SWOFTY_ASSET_OK;
+    }
+
+    int reset(uint32_t code_a, uint32_t code_b)
+    {
+        Hold h(busy_);
+        for (uint32_t i = 0; i < master_.count; i++) {
+            const PairEntry &e = master_.e[i];
+            if ((e.code_a == code_a && e.code_b == code_b) || (e.code_a == code_b && e.code_b == code_a)) {
+                master_.e[i] = master_.e[--master_.count];
+                dirty_.store(true, std::memory_order_release);
+                break;
+            }
+        }
+        return SWOFTY_ASSET_OK;
+    }
+
+    // Whether anything was set or published, so the caller knows to clear the workers' cached pairs.
+    bool clear()
+    {
+        Hold h(busy_);
+        bool had = master_.count || live_.load(std::memory_order_relaxed);
+        master_.count = 0;
+        live_.store(nullptr, std::memory_order_release);
+        dirty_.store(false, std::memory_order_relaxed);
+        return had;
+    }
+
+    // At the end of a physics step. Never waits: a setter mid-edit leaves it for the next step. True when it published.
+    bool publish()
+    {
+        if (!dirty_.load(std::memory_order_acquire) || busy_.exchange(true, std::memory_order_acquire))
+            return false;
+        PairTable &t = buffers_[next_];
+        t.count = master_.count;
+        for (uint32_t i = 0; i < t.count; i++)
+            t.e[i] = master_.e[i];
+        next_ ^= 1;
+        live_.store(t.count ? &t : nullptr, std::memory_order_release);
+        dirty_.store(false, std::memory_order_relaxed);
+        busy_.store(false, std::memory_order_release);
+        return true;
+    }
+
+    // On a solver thread: no lock, no allocation.
+    const PairEntry *find(uintptr_t a, uintptr_t b) const
+    {
+        const PairTable *t = live_.load(std::memory_order_acquire);
+        if (!t)
+            return nullptr;
+        if (b < a)
+            std::swap(a, b);
+        for (uint32_t i = 0; i < t->count; i++)
+            if (t->e[i].a == a && t->e[i].b == b)
+                return &t->e[i];
+        return nullptr;
+    }
+
+private:
+    struct Hold {
+        std::atomic<bool> &f;
+        explicit Hold(std::atomic<bool> &flag) : f(flag)
+        {
+            while (f.exchange(true, std::memory_order_acquire))
+                std::this_thread::yield();
+        }
+        ~Hold() { f.store(false, std::memory_order_release); }
+    };
+
+    uint32_t index(uintptr_t a, uintptr_t b) const
+    {
+        uint32_t i = 0;
+        while (i < master_.count && !(master_.e[i].a == a && master_.e[i].b == b))
+            i++;
+        return i;
+    }
+
+    PairTable master_, buffers_[2];
+    uint32_t next_ = 0;
+    std::atomic<const PairTable *> live_{nullptr};
+    std::atomic<bool> busy_{false}, dirty_{false};
+};
 
 // Loose barrier props. The rope a loose piece hangs on (descriptor +0x188, distance mode +0x1a0 = 1) is 0.3 m for
 // TecPro and 1.0 m for tyre walls, the only two values the game writes there, so the stock length tells the kind.

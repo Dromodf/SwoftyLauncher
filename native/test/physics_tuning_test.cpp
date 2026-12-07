@@ -10,6 +10,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
+#include <shared_mutex>
+#include <thread>
+#include <utility>
+#include <vector>
 
 namespace pt = swofty_core::hooks::physics_tuning;
 namespace ph = swofty::physics;
@@ -28,7 +33,10 @@ static bool near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
 static_assert(offsetof(SwoftyPhysicsOps, available) == 8 && offsetof(SwoftyPhysicsOps, material_get) == 16 &&
               offsetof(SwoftyPhysicsOps, material_reset) == 32 && offsetof(SwoftyPhysicsOps, breakable_set) == 48 &&
               offsetof(SwoftyPhysicsOps, collision_vfx_set) == 64 && offsetof(SwoftyPhysicsOps, state) == 72 &&
-              sizeof(SwoftyPhysicsOps) == 80);
+              offsetof(SwoftyPhysicsOps, pair_set) == 80 && offsetof(SwoftyPhysicsOps, pair_reset) == 88 &&
+              offsetof(SwoftyPhysicsOps, pair_reset_all) == 96 && sizeof(SwoftyPhysicsOps) == 104);
+static_assert(offsetof(SwoftyMaterialPair, values) == 8 && sizeof(SwoftyMaterialPair) == 48);
+static_assert(pt::PAIR_SOFTNESS == 0x3e0 && pt::PAIR_FIELDS == 0x3ff);
 static_assert(pt::field_offset(SWOFTY_MATERIAL_RESTITUTION) == 0x4 && pt::field_offset(SWOFTY_MATERIAL_SOFT_K_MIN) == 0x18 &&
               pt::field_offset(SWOFTY_MATERIAL_SOFT_S_MIN) == 0x1c &&
               pt::field_offset(SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS) == 0x28);
@@ -338,6 +346,142 @@ static void test_vfx()
            "threshold values are range checked");
 }
 
+static SwoftyMaterialPair pair_of(std::initializer_list<std::pair<uint32_t, float>> fields)
+{
+    SwoftyMaterialPair p{sizeof(SwoftyMaterialPair), 0, {}};
+    for (auto [f, v] : fields) {
+        p.mask |= 1u << f;
+        if (f < SWOFTY_MATERIAL_PAIR_FIELD_COUNT)
+            p.values[f] = v;
+    }
+    return p;
+}
+
+static void test_pairs()
+{
+    alignas(16) static uint8_t recs[3][0x180] = {};
+    const uintptr_t tyrw = reinterpret_cast<uintptr_t>(recs[0]), carb = reinterpret_cast<uintptr_t>(recs[1]),
+                    scon = reinterpret_cast<uintptr_t>(recs[2]);
+    const uint32_t TYRW = ph::material("TYRW"), CARB = ph::material("CARB"), SCON = ph::material("SCON");
+    static pt::PairOverrides o;
+    auto soft =
+        pair_of({{SWOFTY_MATERIAL_SOFT_K_MIN, 1e7f}, {SWOFTY_MATERIAL_SOFT_S_MIN, 2.28e5f}, {SWOFTY_MATERIAL_FRICTION, 0.6f}});
+    expect(o.set(tyrw, TYRW, carb, CARB, soft) == SWOFTY_ASSET_OK && !o.find(tyrw, carb),
+           "pairs: a set waits for the end of the step");
+    expect(o.publish() && o.find(tyrw, carb) && o.find(carb, tyrw) == o.find(tyrw, carb), "pairs: found in both orders");
+    expect(!o.publish(), "pairs: nothing to publish twice");
+    expect(!o.find(carb, scon) && !o.find(carb, carb), "pairs: another pair and a material with itself find nothing");
+
+    float combined[pt::CORE_FIELDS];
+    for (uint32_t i = 0; i < pt::CORE_FIELDS; i++)
+        combined[i] = float(i + 1);
+    float stock[pt::CORE_FIELDS];
+    std::memcpy(stock, combined, sizeof stock);
+    if (const pt::PairEntry *e = o.find(carb, tyrw))
+        pt::apply_pair(*e, combined);
+    expect(combined[SWOFTY_MATERIAL_SOFT_K_MIN] == 1e7f && combined[SWOFTY_MATERIAL_SOFT_S_MIN] == 2.28e5f &&
+               combined[SWOFTY_MATERIAL_FRICTION] == 0.6f && combined[SWOFTY_MATERIAL_RESTITUTION] == stock[0] &&
+               combined[SWOFTY_MATERIAL_SOFT_K_MAX] == stock[SWOFTY_MATERIAL_SOFT_K_MAX],
+           "pairs: only the set fields replace the combined ones");
+
+    expect(o.set(carb, CARB, carb, CARB, soft) == SWOFTY_ASSET_INVALID &&
+               o.set(tyrw, TYRW, carb, TYRW, soft) == SWOFTY_ASSET_INVALID,
+           "pairs: a material with itself is refused");
+    expect(o.set(tyrw, TYRW, carb, CARB, pair_of({})) == SWOFTY_ASSET_INVALID &&
+               o.set(tyrw, TYRW, carb, CARB, pair_of({{SWOFTY_MATERIAL_DAMAGE_SCALE, 1}})) == SWOFTY_ASSET_INVALID &&
+               o.set(tyrw, TYRW, carb, CARB, pair_of({{SWOFTY_MATERIAL_FRICTION, 50}})) == SWOFTY_ASSET_INVALID &&
+               o.set(tyrw, TYRW, carb, CARB, pair_of({{SWOFTY_MATERIAL_SOFT_K_MIN, NAN}})) == SWOFTY_ASSET_INVALID,
+           "pairs: an empty mask, damage_scale, a value out of range or not finite is refused");
+
+    expect(o.set(carb, CARB, tyrw, TYRW, pair_of({{SWOFTY_MATERIAL_RESTITUTION, 0.1f}})) == SWOFTY_ASSET_OK && o.publish(),
+           "pairs: a set in the other order replaces the pair's override");
+    const pt::PairEntry *e = o.find(tyrw, carb);
+    expect(e && e->mask == (1u << SWOFTY_MATERIAL_RESTITUTION) && e->f[SWOFTY_MATERIAL_RESTITUTION] == 0.1f,
+           "pairs: the replacement is whole, not merged");
+
+    expect(o.reset(SCON, CARB) == SWOFTY_ASSET_OK && !o.publish() && o.find(tyrw, carb),
+           "pairs: resetting a pair with no override changes nothing");
+    expect(o.reset(CARB, TYRW) == SWOFTY_ASSET_OK && o.find(tyrw, carb) && o.publish() && !o.find(tyrw, carb),
+           "pairs: a reset by codes in either order takes effect at the end of the step");
+
+    alignas(16) static uint8_t many[pt::MAX_PAIRS + 2][16] = {};
+    int ok = 0;
+    for (uint32_t i = 0; i < pt::MAX_PAIRS + 1; i++)
+        ok += o.set(reinterpret_cast<uintptr_t>(many[i]), 100 + i, carb, CARB, soft) == SWOFTY_ASSET_OK;
+    expect(ok == int(pt::MAX_PAIRS) &&
+               o.set(reinterpret_cast<uintptr_t>(many[pt::MAX_PAIRS + 1]), 999, carb, CARB, soft) == SWOFTY_REFUSED,
+           "pairs: 32 pairs, then refused");
+    expect(o.publish() && o.find(carb, reinterpret_cast<uintptr_t>(many[pt::MAX_PAIRS - 1])), "pairs: the 32nd is published");
+    expect(o.clear() && !o.find(carb, reinterpret_cast<uintptr_t>(many[0])) && !o.publish(),
+           "pairs: clearing unpublishes at once and asks for the caches to be cleared");
+    expect(!o.clear(), "pairs: clearing nothing needs no cache clear");
+    expect(o.set(tyrw, TYRW, carb, CARB, soft) == SWOFTY_ASSET_OK && o.publish() && o.find(carb, tyrw),
+           "pairs: they can be set again after a clear");
+    o.clear();
+
+    // The pair caches: an override published or cleared marks the step's end to zero each worker's matA/matB.
+    static FakeLibrary f;
+    auto zero = [](uintptr_t at) {
+        *reinterpret_cast<uintptr_t *>(at) = 0;
+        return true;
+    };
+    o.set(tyrw, TYRW, carb, CARB, soft);
+    bool forget = o.publish();
+    uint32_t cleared = forget ? pt::forget_pairs(f.a(f.inner), reader(), zero) : 0;
+    uintptr_t left = 1;
+    std::memcpy(&left, f.ctx[1] + pt::CONTEXT_PAIR_B, sizeof left);
+    expect(cleared == 2 && left == 0, "pairs: a publish clears both workers' cached pairs");
+    o.clear();
+}
+
+// Solver threads read the published table while a setter edits and the step's end publishes. The game never runs
+// CombinePair during FinishStep; the shared lock stands for that.
+static void test_pairs_threads()
+{
+    alignas(16) static uint8_t recs[4][16] = {};
+    const uintptr_t a = reinterpret_cast<uintptr_t>(recs[0]), b = reinterpret_cast<uintptr_t>(recs[1]),
+                    c = reinterpret_cast<uintptr_t>(recs[2]);
+    static pt::PairOverrides o;
+    std::shared_mutex stage;
+    std::atomic<bool> done{false};
+    std::atomic<uint32_t> torn{0}, seen{0};
+    std::vector<std::thread> solvers;
+    for (int t = 0; t < 3; t++)
+        solvers.emplace_back([&] {
+            while (!done.load()) {
+                std::shared_lock<std::shared_mutex> g(stage);
+                for (int i = 0; i < 200; i++)
+                    if (const pt::PairEntry *e = o.find(b, a)) {
+                        seen++;
+                        if (e->f[SWOFTY_MATERIAL_FRICTION] != e->f[SWOFTY_MATERIAL_RESTITUTION] * 2)
+                            torn++;
+                    }
+            }
+        });
+    std::thread step([&] {
+        while (!done.load()) {
+            std::unique_lock<std::shared_mutex> g(stage);
+            o.publish();
+        }
+    });
+    for (int i = 0; i < 20000 || seen.load() < 1000; i++) {
+        float r = float(i % 100) / 200.0f;
+        o.set(a, 1, b, 2, pair_of({{SWOFTY_MATERIAL_RESTITUTION, r}, {SWOFTY_MATERIAL_FRICTION, r * 2}}));
+        if (i % 7 == 0)
+            o.set(a, 1, c, 3, pair_of({{SWOFTY_MATERIAL_FRICTION, 1}}));
+        if (i % 13 == 0)
+            o.reset(1, 3);
+        if (i % 997 == 0)
+            o.clear();
+    }
+    done = true;
+    for (auto &t : solvers)
+        t.join();
+    step.join();
+    std::printf("pairs threads: %u reads of the override, %u torn\n", seen.load(), torn.load());
+    expect(torn.load() == 0 && seen.load() > 0, "pairs: solver threads only ever read a whole override");
+}
+
 static int g_available = 1;
 static float g_value = 0;
 static uint32_t g_code = 0, g_field = 0;
@@ -373,14 +517,29 @@ static int fake_state(uint32_t part)
                                                      : SWOFTY_ASSET_OK;
 }
 
+static uint32_t g_pair_a = 0, g_pair_b = 0, g_pair_mask = 0;
+static float g_pair_friction = 0;
+static int fake_pair_set(uint32_t a, uint32_t b, const SwoftyMaterialPair *p)
+{
+    g_pair_a = a, g_pair_b = b, g_pair_mask = p->mask, g_pair_friction = p->values[SWOFTY_MATERIAL_FRICTION];
+    return p->size == sizeof(SwoftyMaterialPair) && !(p->mask >> 10) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_INVALID;
+}
+static int fake_pair_reset(uint32_t a, uint32_t)
+{
+    g_pair_a = a;
+    return SWOFTY_ASSET_OK;
+}
+static int fake_pair_reset_all() { return SWOFTY_ASSET_LATE; }
+
 static void test_sdk()
 {
     expect(!ph::available() && !ph::get(ph::material("BARR"), ph::MaterialField::friction) &&
                ph::set(ph::Prop::tecpro, ph::BreakableField::rope_length, 1) == ph::Result::unavailable,
            "no core table: unavailable");
     SwoftyPhysicsOps ops{
-        SWOFTY_PHYSICS_OPS_VERSION, fake_available,     fake_material_get, fake_material_set, fake_material_reset,
-        fake_breakable_get,         fake_breakable_set, fake_vfx_get,      fake_vfx_set,      fake_state};
+        SWOFTY_PHYSICS_OPS_VERSION, fake_available, fake_material_get, fake_material_set, fake_material_reset, fake_breakable_get,
+        fake_breakable_set,         fake_vfx_get,   fake_vfx_set,      fake_state,        fake_pair_set,       fake_pair_reset,
+        fake_pair_reset_all};
     expect(ph::state(ph::Part::materials) == ph::Result::unavailable, "no core table: every part unavailable");
     ph::set_table(&ops);
     expect(ph::state(ph::Part::materials) == ph::Result::ok && ph::state(ph::Part::collision_vfx) == ph::Result::late &&
@@ -410,6 +569,23 @@ static void test_sdk()
                ph::get(ph::Prop::tecpro, ph::BreakableField::rope_length, out) == ph::Result::unavailable,
            "a table whose parts are all off is unavailable");
     g_available = 1;
+    expect(ph::set_pair(ph::material("TYRW"), ph::material("CARB"),
+                        ph::MaterialPair().set(ph::MaterialField::friction, 0.7f).set(ph::MaterialField::soft_k_min, 1e6f)) ==
+                   ph::Result::ok &&
+               g_pair_a == ph::material("TYRW") && g_pair_b == ph::material("CARB") &&
+               g_pair_mask == ((1u << SWOFTY_MATERIAL_FRICTION) | (1u << SWOFTY_MATERIAL_SOFT_K_MIN)) && g_pair_friction == 0.7f,
+           "set_pair passes both codes, the mask and the values");
+    expect(ph::set_pair(1, 2, ph::MaterialPair().set(ph::MaterialField::damage_scale, 1)) == ph::Result::invalid,
+           "damage_scale is not a pair field");
+    expect(ph::reset_pair(5, 6) == ph::Result::ok && g_pair_a == 5 && ph::reset_all_pairs() == ph::Result::late,
+           "reset_pair and reset_all_pairs pass the core's answers");
+    SwoftyPhysicsOps v2 = ops;
+    v2.version = 2;
+    ph::set_table(&v2);
+    expect(ph::set_pair(1, 2, ph::MaterialPair().set(ph::MaterialField::friction, 1)) == ph::Result::unavailable &&
+               ph::reset_all_pairs() == ph::Result::unavailable,
+           "a version 2 core has no pair overrides");
+    ph::set_table(&ops);
     SwoftyPhysicsOps v1 = ops;
     v1.version = 1;
     ph::set_table(&v1);
@@ -427,6 +603,8 @@ int main()
     test_pair();
     test_breakables();
     test_vfx();
+    test_pairs();
+    test_pairs_threads();
     test_sdk();
     std::printf("%s\n", failed ? "physics_tuning: FAILED" : "physics_tuning: all passed");
     return failed ? 1 : 0;

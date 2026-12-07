@@ -2467,7 +2467,8 @@ typedef struct SwoftyContactOps {
 } SwoftyContactOps;
 
 /* Physics tuning (standard library, experimental), from the core export SwoftyCorePhysicsOps; not a SwoftyApi field.
-   Table version 2 (version 1 ends at collision_vfx_set). Every call is safe from any thread; values are plain stores
+   Table version 3 (version 1 ends at collision_vfx_set, version 2 at state). Every call is safe from any thread;
+   values are plain stores
    the game reads on its next use (docs/std/systems/physics.md says when each takes effect).
    material_get / material_set / material_reset: a physics material record of the game's one library, by its
    four-character code (SWOFTY_MATERIAL), field SWOFTY_MATERIAL_*. A contact between two materials takes the
@@ -2494,15 +2495,24 @@ typedef struct SwoftyContactOps {
    state (version 2): for a part (SWOFTY_PHYSICS_PART_*), SWOFTY_ASSET_OK when it works now, SWOFTY_ASSET_LATE when it
    is on but has nothing to work on yet (the library not reachable, no effects manager built), and
    SWOFTY_ASSET_UNAVAILABLE when it is off in this core (a KB row it needs has no independent verify row, or a
-   binding does not resolve). Every call answers SWOFTY_ASSET_UNAVAILABLE while its part is off. */
-#define SWOFTY_PHYSICS_OPS_VERSION 2
+   binding does not resolve). Every call answers SWOFTY_ASSET_UNAVAILABLE while its part is off.
+   pair_set / pair_reset / pair_reset_all (version 3): an override for the contact between two different materials,
+   either order: the fields whose bit (1u << SWOFTY_MATERIAL_*) is in pair->mask replace the geometric mean the game
+   combines for that pair, and every other field stays combined. Only the ten fields before DAMAGE_SCALE can be set;
+   the ranges are the material fields'. A new override for a pair replaces the old one whole. Up to 32 pairs
+   (SWOFTY_REFUSED for a 33rd). The solver gets a change from the end of the running physics step, when the core also
+   clears the workers' cached pairs; pair_reset_all takes effect at once. The overrides go when a session unloads.
+   SWOFTY_ASSET_INVALID for the same code twice, an unknown code, an empty or unknown mask, or a value out of range;
+   SWOFTY_ASSET_LATE as for material_set. pair_reset answers SWOFTY_ASSET_OK when no override was set. */
+#define SWOFTY_PHYSICS_OPS_VERSION 3
 #define SWOFTY_PHYSICS_PART_MATERIALS 0u
 #define SWOFTY_PHYSICS_PART_DAMAGE_SCALE 1u
 #define SWOFTY_PHYSICS_PART_ROPES 2u
 #define SWOFTY_PHYSICS_PART_CHAINS 3u
 #define SWOFTY_PHYSICS_PART_ACTIVATION 4u
 #define SWOFTY_PHYSICS_PART_COLLISION_VFX 5u
-#define SWOFTY_PHYSICS_PART_COUNT 6u
+#define SWOFTY_PHYSICS_PART_PAIRS 6u
+#define SWOFTY_PHYSICS_PART_COUNT 7u
 #define SWOFTY_MATERIAL_RESTITUTION 0u
 #define SWOFTY_MATERIAL_FRICTION 1u
 #define SWOFTY_MATERIAL_CFM 2u
@@ -2515,6 +2525,7 @@ typedef struct SwoftyContactOps {
 #define SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS 9u
 #define SWOFTY_MATERIAL_DAMAGE_SCALE 10u
 #define SWOFTY_MATERIAL_FIELD_COUNT 11u
+#define SWOFTY_MATERIAL_PAIR_FIELD_COUNT 10u
 #define SWOFTY_PROP_TECPRO 0u
 #define SWOFTY_PROP_TYRE_WALL 1u
 #define SWOFTY_PROP_COUNT 2u
@@ -2528,6 +2539,12 @@ typedef struct SwoftyContactOps {
 #define SWOFTY_COLLISION_VFX_SCRAPE_COOLDOWN 1u
 #define SWOFTY_COLLISION_VFX_FIELD_COUNT 2u
 
+typedef struct SwoftyMaterialPair {
+    uint32_t size;
+    uint32_t mask;
+    float values[SWOFTY_MATERIAL_PAIR_FIELD_COUNT];
+} SwoftyMaterialPair;
+
 typedef struct SwoftyPhysicsOps {
     uint32_t version;
     int (*available)(void);
@@ -2539,6 +2556,9 @@ typedef struct SwoftyPhysicsOps {
     int (*collision_vfx_get)(uint32_t field, float *value);
     int (*collision_vfx_set)(uint32_t field, float value);
     int (*state)(uint32_t part);
+    int (*pair_set)(uint32_t code_a, uint32_t code_b, const SwoftyMaterialPair *pair);
+    int (*pair_reset)(uint32_t code_a, uint32_t code_b);
+    int (*pair_reset_all)(void);
 } SwoftyPhysicsOps;
 
 /* Memory checks (standard library, swofty/mem.hpp), from the core export SwoftyCoreMem; not a SwoftyApi field, so

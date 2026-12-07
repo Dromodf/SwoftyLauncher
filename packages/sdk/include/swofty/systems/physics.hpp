@@ -50,6 +50,7 @@ enum class Part : uint32_t {
     chains = SWOFTY_PHYSICS_PART_CHAINS,
     activation = SWOFTY_PHYSICS_PART_ACTIVATION,
     collision_vfx = SWOFTY_PHYSICS_PART_COLLISION_VFX,
+    pairs = SWOFTY_PHYSICS_PART_PAIRS,
 };
 
 enum class CollisionVfx : uint32_t {
@@ -147,6 +148,47 @@ inline Result reset(uint32_t code)
 {
     auto t = detail::live();
     return t ? contacts::detail::result(t->material_reset(code)) : Result::unavailable;
+}
+
+// The fields one pair override replaces; any field left out stays the game's geometric mean. damage_scale is not a
+// pair field (set_pair answers Result::invalid for it).
+class MaterialPair {
+public:
+    MaterialPair &set(MaterialField f, float value)
+    {
+        uint32_t i = uint32_t(f);
+        if (i < SWOFTY_MATERIAL_PAIR_FIELD_COUNT) {
+            raw_.mask |= 1u << i;
+            raw_.values[i] = value;
+        } else
+            raw_.mask |= 1u << 31;
+        return *this;
+    }
+    const SwoftyMaterialPair &raw() const { return raw_; }
+
+private:
+    SwoftyMaterialPair raw_{sizeof(SwoftyMaterialPair), 0, {}};
+};
+
+// An override for the contact between two different materials, in either order (version 3 cores).
+inline Result set_pair(uint32_t code_a, uint32_t code_b, const MaterialPair &pair)
+{
+    auto t = detail::live();
+    return t && t->version >= 3 && t->pair_set ? contacts::detail::result(t->pair_set(code_a, code_b, &pair.raw()))
+                                               : Result::unavailable;
+}
+
+inline Result reset_pair(uint32_t code_a, uint32_t code_b)
+{
+    auto t = detail::live();
+    return t && t->version >= 3 && t->pair_reset ? contacts::detail::result(t->pair_reset(code_a, code_b))
+                                                 : Result::unavailable;
+}
+
+inline Result reset_all_pairs()
+{
+    auto t = detail::live();
+    return t && t->version >= 3 && t->pair_reset_all ? contacts::detail::result(t->pair_reset_all()) : Result::unavailable;
 }
 
 inline std::optional<float> get(Prop p, BreakableField f)

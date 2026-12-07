@@ -259,6 +259,7 @@ void wing_damage(void *wing, void *info, void (*game)(void *, void *))
 
 std::atomic<bool> g_soft_written{false}, g_forget_pairs{false};
 std::atomic<uintptr_t> g_inner_world{0};
+constinit pt::PairOverrides g_pairs;
 
 using FinishStep = void(void *);
 FinishStep *g_finish_step = nullptr;
@@ -268,6 +269,8 @@ void finish_step(void *stage)
     g_finish_step(stage);
     if (g_impulses.load(std::memory_order_relaxed))
         g_queue.drain([](const cc::Impulse &v) { cc::apply(v, reader(), car_in_slot, g_apply); });
+    if (g_pairs.publish())
+        g_forget_pairs.store(true, std::memory_order_relaxed);
     if (g_forget_pairs.exchange(false, std::memory_order_acq_rel))
         pt::forget_pairs(g_inner_world.load(std::memory_order_relaxed), reader(), [](uintptr_t at) {
             if (!mem::readable(at, sizeof(uintptr_t)))
@@ -283,11 +286,14 @@ CombinePair *g_combine = nullptr;
 const void *combine_pair(const void *a, const void *b, void *cache)
 {
     const void *pair = g_combine(a, b, cache);
-    if (g_soft_written.load(std::memory_order_relaxed) && a && b && pair) {
-        auto fields = [](const void *rec) { return reinterpret_cast<uintptr_t>(rec) + pt::MATERIAL_FIELDS; };
+    if (!a || !b || !pair || pair == a || pair == b)
+        return pair;
+    auto fields = [](const void *rec) { return reinterpret_cast<uintptr_t>(rec) + pt::MATERIAL_FIELDS; };
+    if (g_soft_written.load(std::memory_order_relaxed))
         pt::fix_pair_softness(reinterpret_cast<const float *>(fields(a)), reinterpret_cast<const float *>(fields(b)),
                               reinterpret_cast<float *>(fields(pair)));
-    }
+    if (const pt::PairEntry *o = g_pairs.find(reinterpret_cast<uintptr_t>(a), reinterpret_cast<uintptr_t>(b)))
+        pt::apply_pair(*o, reinterpret_cast<float *>(fields(pair)));
     return pair;
 }
 
@@ -464,6 +470,44 @@ int material_reset(uint32_t code)
     return SWOFTY_ASSET_OK;
 }
 
+int pair_set(uint32_t code_a, uint32_t code_b, const SwoftyMaterialPair *p)
+{
+    if (!g_materials.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    if (!p || p->size < sizeof(SwoftyMaterialPair) || !pt::pair_valid(*p) || code_a == code_b)
+        return SWOFTY_ASSET_INVALID;
+    pt::Library lib;
+    uintptr_t rec_a = 0, rec_b = 0;
+    if (int r = material_record(code_a, 0, lib, rec_a))
+        return r;
+    if (int r = material_record(code_b, 0, lib, rec_b))
+        return r;
+    if (p->mask & pt::PAIR_SOFTNESS)
+        g_soft_written.store(true, std::memory_order_relaxed);
+    return g_pairs.set(rec_a, code_a, rec_b, code_b, *p);
+}
+
+int pair_reset(uint32_t code_a, uint32_t code_b)
+{
+    if (!g_materials.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    return g_pairs.reset(code_a, code_b);
+}
+
+void forget_pair_overrides()
+{
+    if (g_pairs.clear())
+        g_forget_pairs.store(true, std::memory_order_release);
+}
+
+int pair_reset_all()
+{
+    if (!g_materials.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    forget_pair_overrides();
+    return SWOFTY_ASSET_OK;
+}
+
 bool breakable_part_on(uint32_t field)
 {
     if (field == SWOFTY_BREAKABLE_ACTIVATION_IMPULSE)
@@ -536,8 +580,9 @@ int physics_state(uint32_t part)
 {
     switch (part) {
     case SWOFTY_PHYSICS_PART_MATERIALS:
+    case SWOFTY_PHYSICS_PART_PAIRS:
     case SWOFTY_PHYSICS_PART_DAMAGE_SCALE: {
-        uint32_t field = part == SWOFTY_PHYSICS_PART_MATERIALS ? 0 : SWOFTY_MATERIAL_DAMAGE_SCALE;
+        uint32_t field = part == SWOFTY_PHYSICS_PART_DAMAGE_SCALE ? SWOFTY_MATERIAL_DAMAGE_SCALE : 0;
         if (!g_materials.load(std::memory_order_relaxed) ||
             (field == SWOFTY_MATERIAL_DAMAGE_SCALE && !g_damage_scale.load(std::memory_order_relaxed)))
             return SWOFTY_ASSET_UNAVAILABLE;
@@ -630,8 +675,8 @@ int physics_available()
 const SwoftyContactOps g_contact_ops{
     SWOFTY_CONTACT_OPS_VERSION, contacts_available, subscribe, unsubscribe, add_impulse, contact_state, on_damage, off_damage};
 const SwoftyPhysicsOps g_physics_ops{
-    SWOFTY_PHYSICS_OPS_VERSION, physics_available, material_get, material_set, material_reset, breakable_get, breakable_set,
-    collision_vfx_get,          collision_vfx_set, physics_state};
+    SWOFTY_PHYSICS_OPS_VERSION, physics_available, material_get,  material_set, material_reset, breakable_get, breakable_set,
+    collision_vfx_get,          collision_vfx_set, physics_state, pair_set,     pair_reset,     pair_reset_all};
 
 bool g_offered = false;
 std::vector<std::atomic<bool> *> g_pending;
@@ -720,7 +765,7 @@ static void physics_commit()
     for (std::atomic<bool> *on : g_pending)
         on->store(live, std::memory_order_relaxed);
     g_pending.clear();
-    swofty::log("[physics] physics operations %s: contacts %d, impulses %d, damage hits %d, materials %d, damage scale "
+    swofty::log("[physics] physics operations %s: contacts %d, impulses %d, damage hits %d, materials and pairs %d, damage scale "
                 "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d",
                 live ? "armed" : "did not install (see the [core] lines)", int(g_contacts.load()), int(g_impulses.load()),
                 int(g_damage_hits.load()), int(g_materials.load()), int(g_damage_scale.load()), int(g_ropes.load()),
@@ -733,6 +778,8 @@ void physics_ops_flow(uint32_t to, const char *name)
 {
     if (to != 1 || !name || (std::strcmp(name, "StateUnloadSession") && std::strcmp(name, "StateLoadSession")))
         return;
+    if (!std::strcmp(name, "StateUnloadSession"))
+        forget_pair_overrides();
     std::lock_guard<std::mutex> g(g_parsed_lock);
     g_parsed.clear();
 }
