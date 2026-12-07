@@ -256,6 +256,9 @@ std::vector<MyTeamContent> career_content_my_team();
 void snapshots_slot_selected(uintptr_t manager, uint64_t slot_id, uint64_t slot_guid);
 std::string snapshots_career_loaded(const char *key, unsigned mode);
 std::string snapshots_career_id(const char *key);
+// A tracker key a career went by before the tracker settled on its current one: what the career's snapshots, clock and
+// save index hold under it moves to the current id.
+void snapshots_career_alias(const std::string &from, const std::string &to);
 void myteam_vehicle_heal_entrants(const myteam_heal::Load &load);
 bool myteam_keep_forced(const std::string &label);
 bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label);
