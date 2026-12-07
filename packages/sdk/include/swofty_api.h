@@ -2377,6 +2377,48 @@ typedef struct SwoftyCarOps {
     int (*queue_setup_step)(uint32_t index, uint32_t slider, int32_t step);
 } SwoftyCarOps;
 
+/* Car contacts (standard library, experimental), from the core export SwoftyCoreContactOps; not a SwoftyApi field.
+   Table version 1.
+   subscribe: fn(ctx, contact) runs for every contact between a car's body or wheel and anything that is not a car
+   (a wall, a kerb, a barrier prop, loose debris), as the game's contact modifier (Car_Contact_ModifyVehicle) passes
+   it, before the solver resolves it. It runs on the game's physics job threads, several at once, up to thousands of
+   times a second in a crash: no locks, allocations, logging or settings reads, and return quickly. car is the vehicle
+   id and handle its CarLive; material is the other side's four-character physics material code ('SCON' reads as
+   SWOFTY_MATERIAL('S','C','O','N')) and part the car's own (CARB body, CARW wheel); point and normal are world
+   space, normal as the game passes it; velocity is the car's velocity at the point minus the other side's (zero for
+   static track). At most 8 subscribers (SWOFTY_REFUSED for a ninth). unsubscribe takes the token.
+   add_impulse: queues an impulse (N s, world space) at a world point on the car's rigid body. The core applies it
+   with the game's Ne_PhysBody_ApplyImpulse after the physics step that is running ends
+   (Ne_PhysUpdateStage_FinishStepNotifyBodies), so it reaches the next step and never writes a body mid-step. Safe
+   from any thread. SWOFTY_ASSET_INVALID for a value that is not finite or an impulse over 2e5 N s; SWOFTY_REFUSED
+   when 512 impulses already wait for the step's end; an impulse whose car left its slot or whose point is more than
+   10 m from the car's centre of mass is dropped at the step's end.
+   Both answer SWOFTY_ASSET_UNAVAILABLE while a KB row they need has no independent verify row, or on a build the
+   contact record and body layout are not proven on. */
+#define SWOFTY_CONTACT_OPS_VERSION 1
+#define SWOFTY_MATERIAL(a, b, c, d) ((uint32_t)(uint8_t)(a) | (uint32_t)(uint8_t)(b) << 8 | (uint32_t)(uint8_t)(c) << 16 | (uint32_t)(uint8_t)(d) << 24)
+
+typedef struct SwoftyWorldContact {
+    uint32_t size;
+    uint32_t car;
+    void *handle;
+    uint32_t material;
+    uint32_t part;
+    float point[4];
+    float normal[4];
+    float velocity[4];
+} SwoftyWorldContact;
+
+typedef void (*SwoftyWorldContactFn)(void *ctx, const SwoftyWorldContact *contact);
+
+typedef struct SwoftyContactOps {
+    uint32_t version;
+    int (*available)(void);
+    int (*subscribe)(const char *owner, SwoftyWorldContactFn fn, void *ctx, uint32_t *token);
+    int (*unsubscribe)(uint32_t token);
+    int (*add_impulse)(uint32_t car, const void *handle, const float *impulse, const float *point);
+} SwoftyContactOps;
+
 /* Memory checks (standard library, swofty/mem.hpp), from the core export SwoftyCoreMem; not a SwoftyApi field, so
    SWOFTY_API_VERSION is unchanged and the table carries its own version. The core keeps one page table shared by
    every thread of every module, filled from the process working set (K32QueryWorkingSetEx, constant time per page)
@@ -2737,6 +2779,7 @@ typedef const SwoftyCareerSaves *(*SwoftyCoreCareerSavesFn)(void);
 typedef const SwoftyStandings *(*SwoftyCoreStandingsFn)(void);
 typedef const SwoftySessionOps *(*SwoftyCoreSessionOpsFn)(void);
 typedef const SwoftyCarOps *(*SwoftyCoreCarOpsFn)(void);
+typedef const SwoftyContactOps *(*SwoftyCoreContactOpsFn)(void);
 typedef const SwoftyContentOps *(*SwoftyCoreContentOpsFn)(void);
 typedef const SwoftyLive *(*SwoftyCoreLiveFn)(void);
 typedef const SwoftyMem *(*SwoftyCoreMemFn)(void);

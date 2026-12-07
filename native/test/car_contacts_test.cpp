@@ -1,0 +1,289 @@
+// Host-native unit test for the core's car contacts (native/src/core/hooks/car_contacts_logic.hpp) and the SDK's
+// contacts header. Built and run by native/test/run_tests.sh car_contacts.
+
+#include "core/hooks/car_contacts_logic.hpp"
+
+#include <swofty/systems/contacts.hpp>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <thread>
+#include <vector>
+
+namespace cc = swofty_core::hooks::car_contacts;
+
+static int failed = 0;
+
+static void expect(bool ok, const char *what)
+{
+    std::printf("%s: %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok)
+        failed++;
+}
+
+static_assert(offsetof(SwoftyWorldContact, handle) == 8 && offsetof(SwoftyWorldContact, material) == 16 &&
+              offsetof(SwoftyWorldContact, point) == 24 && offsetof(SwoftyWorldContact, normal) == 40 &&
+              offsetof(SwoftyWorldContact, velocity) == 56 && sizeof(SwoftyWorldContact) == 72);
+static_assert(offsetof(SwoftyContactOps, add_impulse) == 32 && sizeof(SwoftyContactOps) == 40);
+static_assert(cc::material("SCON") == SWOFTY_MATERIAL('S', 'C', 'O', 'N') && cc::material("CARB") == 0x42524143u);
+static_assert(swofty::contacts::material("TYRW") == cc::material("TYRW"));
+
+// A fake address space: addresses BASE.. map onto one buffer.
+struct Memory {
+    static constexpr uintptr_t BASE = 0x10000;
+    std::vector<uint8_t> bytes = std::vector<uint8_t>(0x8000);
+    uintptr_t next = BASE;
+
+    uintptr_t alloc(size_t n)
+    {
+        uintptr_t at = (next + 15) & ~uintptr_t(15);
+        next = at + n;
+        return at;
+    }
+    template <class T> void put(uintptr_t at, T v) { std::memcpy(&bytes[at - BASE], &v, sizeof v); }
+    void put3(uintptr_t at, float x, float y, float z) { put(at, x), put(at + 4, y), put(at + 8, z); }
+    bool read(uintptr_t at, void *out, size_t n) const
+    {
+        if (at < BASE || at + n > BASE + bytes.size())
+            return false;
+        std::memcpy(out, &bytes[at - BASE], n);
+        return true;
+    }
+    auto reader() const
+    {
+        return [this](uintptr_t at, void *out, size_t n) { return read(at, out, n); };
+    }
+};
+
+struct Scene {
+    Memory m;
+    uintptr_t record, car_object, wall_object, car_live, car_body, prop_body, tag_carb, tag_scon, tag_carw;
+    cc::Layout layout;
+
+    Scene()
+    {
+        record = m.alloc(0x100);
+        car_object = m.alloc(0x40);
+        wall_object = m.alloc(0x40);
+        car_live = m.alloc(0x600);
+        car_body = m.alloc(0x480);
+        prop_body = m.alloc(0x480);
+        tag_carb = m.alloc(4), tag_scon = m.alloc(4), tag_carw = m.alloc(4);
+        m.put(tag_carb, cc::material("CARB"));
+        m.put(tag_scon, cc::material("SCON"));
+        m.put(tag_carw, cc::material("CARW"));
+        layout.body.hops[0] = 0x10, layout.body.count = 1;
+        layout.car.hops[0] = 0x18, layout.car.count = 1;
+        m.put(car_object + 0x10, car_body);
+        m.put(car_object + 0x18, car_live);
+        m.put(car_live + cc::CAR_VEHICLE_ID, uint8_t(7));
+        m.put(record + cc::CONTACT_OBJECT_A, wall_object);
+        m.put(record + cc::CONTACT_OBJECT_B, car_object);
+        m.put(record + cc::CONTACT_TAG_A, tag_scon);
+        m.put(record + cc::CONTACT_TAG_B, tag_carb);
+        m.put3(record + cc::CONTACT_POINT, 10, 0.5f, 3);
+        m.put3(record + cc::CONTACT_NORMAL, -1, 0, 0);
+        m.put3(car_body + cc::BODY_LINEAR, 40, 0, 2);
+        m.put3(car_body + cc::BODY_ANGULAR, 0, 1, 0);
+        m.put3(car_body + cc::BODY_CENTRE, 10, 0.5f, 2);
+        m.put3(prop_body + cc::BODY_LINEAR, 5, 0, 0);
+        m.put3(prop_body + cc::BODY_CENTRE, 11, 0.5f, 3);
+    }
+};
+
+static bool near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
+
+static void test_decode()
+{
+    Scene s;
+    SwoftyWorldContact c{};
+    bool ok = cc::decode(s.record, s.layout, s.m.reader(), c);
+    expect(ok && c.car == 7 && c.handle == reinterpret_cast<void *>(s.car_live), "decode: the car side's vehicle id and CarLive");
+    expect(c.material == cc::material("SCON") && c.part == cc::material("CARB"), "decode: the wall's code and the car's own");
+    expect(near(c.point[0], 10) && near(c.point[2], 3) && near(c.normal[0], -1), "decode: point and normal");
+    // v + w x (p - c): (40,0,2) + (0,1,0) x (0,0,1) = (40,0,2) + (1,0,0)
+    expect(near(c.velocity[0], 41) && near(c.velocity[1], 0) && near(c.velocity[2], 2),
+           "decode: the car's velocity at the point against static track");
+
+    s.m.put(s.wall_object + 0x10, s.prop_body);
+    ok = cc::decode(s.record, s.layout, s.m.reader(), c);
+    expect(ok && near(c.velocity[0], 36), "decode: a moving prop's velocity is taken off");
+
+    s.m.put(s.record + cc::CONTACT_TAG_A, s.tag_carw);
+    expect(!cc::decode(s.record, s.layout, s.m.reader(), c), "decode: car against car is not a world contact");
+    s.m.put(s.record + cc::CONTACT_TAG_A, s.tag_scon);
+    s.m.put(s.record + cc::CONTACT_TAG_B, s.tag_scon);
+    expect(!cc::decode(s.record, s.layout, s.m.reader(), c), "decode: no car side, no contact");
+    s.m.put(s.record + cc::CONTACT_TAG_B, s.tag_carb);
+    s.m.put3(s.record + cc::CONTACT_NORMAL, NAN, 0, 0);
+    expect(!cc::decode(s.record, s.layout, s.m.reader(), c), "decode: a normal that is not finite is refused");
+    s.m.put3(s.record + cc::CONTACT_NORMAL, -1, 0, 0);
+    s.m.put(s.car_object + 0x18, uintptr_t(0x7fff0000));
+    expect(!cc::decode(s.record, s.layout, s.m.reader(), c), "decode: a car chain that does not read is refused");
+    cc::Layout none;
+    expect(!cc::decode(s.record, none, s.m.reader(), c), "decode: no car chain, no contact");
+}
+
+static int seen = 0;
+static void count_sink(void *ctx, const SwoftyWorldContact *c) { seen += *static_cast<int *>(ctx) * int(c->car); }
+
+static void test_sinks()
+{
+    cc::Sinks sinks;
+    int one = 1, ten = 10;
+    uint32_t a = 0, b = 0, t = 0;
+    expect(!sinks.any() && sinks.add(nullptr, nullptr, &t) == SWOFTY_ASSET_INVALID, "sinks: empty, and no function refused");
+    expect(sinks.add(count_sink, &one, &a) == SWOFTY_ASSET_OK && sinks.add(count_sink, &ten, &b) == SWOFTY_ASSET_OK &&
+               sinks.any(),
+           "sinks: two subscribers");
+    SwoftyWorldContact c{};
+    c.car = 2;
+    sinks.fire(c);
+    expect(seen == 22, "sinks: both run with their own context");
+    expect(sinks.remove(a) == SWOFTY_ASSET_OK && sinks.remove(a) == SWOFTY_ASSET_INVALID, "sinks: a token removes once");
+    seen = 0;
+    sinks.fire(c);
+    expect(seen == 20, "sinks: a removed subscriber no longer runs");
+    uint32_t again = 0;
+    sinks.add(count_sink, &one, &again);
+    expect(again != a && sinks.remove(a) == SWOFTY_ASSET_INVALID, "sinks: a reused slot does not answer the old token");
+    int added = 0;
+    for (int i = 0; i < 10; i++)
+        added += sinks.add(count_sink, &one, &t) == SWOFTY_ASSET_OK;
+    expect(added == 6 && sinks.add(count_sink, &one, &t) == SWOFTY_REFUSED, "sinks: eight slots, then refused");
+}
+
+static void test_queue()
+{
+    cc::ImpulseQueue<8> q;
+    cc::Impulse v;
+    for (uint32_t i = 0; i < 8; i++) {
+        v.car = i;
+        q.push(v);
+    }
+    v.car = 99;
+    expect(!q.push(v) && q.dropped() == 1, "queue: a full queue drops and counts");
+    std::vector<uint32_t> order;
+    uint32_t n = q.drain([&](const cc::Impulse &i) { order.push_back(i.car); });
+    expect(n == 8 && order.front() == 0 && order.back() == 7, "queue: drained in push order");
+    expect(q.drain([](const cc::Impulse &) {}) == 0, "queue: empty after a drain");
+    for (uint32_t i = 0; i < 20; i++) {
+        v.car = i;
+        q.push(v);
+        q.drain([](const cc::Impulse &) {});
+    }
+    expect(q.dropped() == 1, "queue: slots are reused after a drain");
+
+    cc::ImpulseQueue<512> big;
+    std::atomic<uint32_t> taken{0};
+    std::atomic<bool> done{false};
+    std::thread consumer([&] {
+        while (!done.load())
+            taken += big.drain([](const cc::Impulse &) {});
+        taken += big.drain([](const cc::Impulse &) {});
+    });
+    std::vector<std::thread> producers;
+    for (int t = 0; t < 4; t++)
+        producers.emplace_back([&] {
+            cc::Impulse x;
+            for (int i = 0; i < 20000; i++)
+                big.push(x);
+        });
+    for (auto &p : producers)
+        p.join();
+    done = true;
+    consumer.join();
+    expect(taken.load() + big.dropped() == 80000, "queue: four producers and a consumer lose nothing uncounted");
+}
+
+static void test_apply()
+{
+    Memory m;
+    uintptr_t live = m.alloc(0x600), chassis = m.alloc(0x400), handle = m.alloc(0x40), body = m.alloc(0x480);
+    m.put(live + cc::CAR_CHASSIS, chassis);
+    m.put(chassis + cc::CHASSIS_BODY_HANDLE, handle);
+    m.put(handle + cc::HANDLE_BODY, body);
+    m.put3(body + cc::BODY_CENTRE, 100, 1, 50);
+    auto slot = [&](uint32_t car) { return car == 3 ? live : uintptr_t(0); };
+    void *applied_body = nullptr;
+    bool aligned = false;
+    float j0 = 0;
+    auto apply = [&](void *b, const float *j, const float *p) {
+        applied_body = b;
+        aligned = (reinterpret_cast<uintptr_t>(j) & 15) == 0 && (reinterpret_cast<uintptr_t>(p) & 15) == 0;
+        j0 = j[0];
+    };
+    cc::Impulse v;
+    v.car = 3;
+    v.handle = reinterpret_cast<void *>(live);
+    v.j[0] = 500;
+    v.p[0] = 101, v.p[1] = 1, v.p[2] = 50;
+    expect(cc::apply(v, m.reader(), slot, apply) && applied_body == reinterpret_cast<void *>(body) && aligned && j0 == 500,
+           "apply: the car's body gets the impulse, 16-byte aligned");
+    applied_body = nullptr;
+    v.handle = reinterpret_cast<void *>(live + 8);
+    expect(!cc::apply(v, m.reader(), slot, apply) && !applied_body, "apply: a car that left its slot gets nothing");
+    v.handle = reinterpret_cast<void *>(live);
+    v.p[0] = 120;
+    expect(!cc::apply(v, m.reader(), slot, apply) && !applied_body, "apply: a point 20 m from the car is dropped");
+    float ok_j[3] = {1, 2, 3}, nan_j[3] = {NAN, 0, 0}, big_j[3] = {3e5f, 0, 0}, p[3] = {0, 0, 0};
+    expect(cc::sane(ok_j, p) && !cc::sane(nan_j, p) && !cc::sane(big_j, p), "sane: finite and at most 2e5 N s");
+}
+
+static int fake_available() { return 1; }
+static uint32_t last_car = 0;
+static float last_j[4], last_p[4];
+static bool last_aligned = false;
+static int fake_add(uint32_t car, const void *, const float *j, const float *p)
+{
+    last_car = car;
+    std::memcpy(last_j, j, sizeof last_j);
+    std::memcpy(last_p, p, sizeof last_p);
+    last_aligned = (reinterpret_cast<uintptr_t>(j) & 15) == 0 && (reinterpret_cast<uintptr_t>(p) & 15) == 0;
+    return SWOFTY_REFUSED;
+}
+static int fake_subscribe(const char *, SwoftyWorldContactFn, void *, uint32_t *token)
+{
+    *token = 0x105;
+    return SWOFTY_ASSET_OK;
+}
+static uint32_t unsubscribed = 0;
+static int fake_unsubscribe(uint32_t token)
+{
+    unsubscribed = token;
+    return SWOFTY_ASSET_OK;
+}
+
+static void test_sdk()
+{
+    namespace ct = swofty::contacts;
+    expect(!ct::available() && ct::add_impulse(0, nullptr, {1, 0, 0}, {0, 0, 0}) == ct::Result::unavailable,
+           "sdk: no core table, unavailable");
+    SwoftyContactOps ops{SWOFTY_CONTACT_OPS_VERSION, fake_available, fake_subscribe, fake_unsubscribe, fake_add};
+    ct::set_table(&ops);
+    expect(ct::add_impulse(4, nullptr, {1, 2, 3}, {4, 5, 6}) == ct::Result::refused && last_car == 4 && last_j[2] == 3 &&
+               last_p[0] == 4 && last_aligned,
+           "sdk: add_impulse passes aligned vectors and maps SWOFTY_REFUSED");
+    {
+        ct::Result r = ct::Result::invalid;
+        auto sub = ct::on_world_contact("test", count_sink, nullptr, &r);
+        expect(bool(sub) && r == ct::Result::ok, "sdk: on_world_contact holds the token");
+    }
+    expect(unsubscribed == 0x105, "sdk: the subscription unsubscribes when destroyed");
+    ct::set_table(nullptr);
+}
+
+int main()
+{
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    test_decode();
+    test_sinks();
+    test_queue();
+    test_apply();
+    test_sdk();
+    std::printf("%s: %d failure(s)\n", failed ? "FAIL" : "ok", failed);
+    return failed ? 1 : 0;
+}
