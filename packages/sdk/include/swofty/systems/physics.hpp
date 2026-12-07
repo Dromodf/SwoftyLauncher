@@ -43,9 +43,18 @@ enum class BreakableField : uint32_t {
     chain_stiffness_scale = SWOFTY_BREAKABLE_CHAIN_STIFFNESS_SCALE,
 };
 
+enum class Part : uint32_t {
+    materials = SWOFTY_PHYSICS_PART_MATERIALS,
+    damage_scale = SWOFTY_PHYSICS_PART_DAMAGE_SCALE,
+    ropes = SWOFTY_PHYSICS_PART_ROPES,
+    chains = SWOFTY_PHYSICS_PART_CHAINS,
+    activation = SWOFTY_PHYSICS_PART_ACTIVATION,
+    collision_vfx = SWOFTY_PHYSICS_PART_COLLISION_VFX,
+};
+
 enum class CollisionVfx : uint32_t {
     scrape_speed = SWOFTY_COLLISION_VFX_SCRAPE_SPEED,
-    impact_cooldown = SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN,
+    scrape_cooldown = SWOFTY_COLLISION_VFX_SCRAPE_COOLDOWN,
 };
 
 namespace detail {
@@ -91,6 +100,33 @@ template <class F> std::optional<float> read(F &&get)
 inline void set_table(const SwoftyPhysicsOps *t) { detail::override_table() = t; }
 
 inline bool available() { return detail::live() != nullptr; }
+
+// Result::ok when the part works now, Result::late when it is on but has nothing to work on yet this session (no car
+// on track, the materials not parsed, no effects manager built), Result::unavailable when it is off in this core.
+inline Result state(Part p)
+{
+    auto t = detail::table();
+    return t && t->version >= 2 && t->state ? contacts::detail::result(t->state(uint32_t(p))) : Result::unavailable;
+}
+
+// The getters with the reason when there is no value: late, unavailable or invalid.
+inline Result get(uint32_t code, MaterialField f, float &out)
+{
+    auto t = detail::live();
+    return t ? contacts::detail::result(t->material_get(code, uint32_t(f), &out)) : Result::unavailable;
+}
+
+inline Result get(Prop p, BreakableField f, float &out)
+{
+    auto t = detail::live();
+    return t ? contacts::detail::result(t->breakable_get(uint32_t(p), uint32_t(f), &out)) : Result::unavailable;
+}
+
+inline Result get(CollisionVfx f, float &out)
+{
+    auto t = detail::live();
+    return t ? contacts::detail::result(t->collision_vfx_get(uint32_t(f), &out)) : Result::unavailable;
+}
 
 // A material record's field; empty with no car on track, for an unknown code, or when unavailable.
 inline std::optional<float> get(uint32_t code, MaterialField f)

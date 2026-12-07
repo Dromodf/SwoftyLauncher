@@ -21,7 +21,8 @@ constexpr uintptr_t CONTACT_FLAGS = 0x32, CONTACT_OBJECT_A = 0x38, CONTACT_OBJEC
                     CONTACT_TAG_B = 0x50, CONTACT_POINT = 0x70, CONTACT_NORMAL = 0x80;
 // body+0x378 is a pointer to the world centre of mass (body+0x180 on every body Ne_PhysWorld_CreateRigidBody makes),
 // not the vector itself.
-constexpr uintptr_t BODY_CENTRE = 0x180, BODY_ANGULAR = 0x210, BODY_LINEAR = 0x220, BODY_CENTRE_PTR = 0x378;
+constexpr uintptr_t BODY_INVERSE_INERTIA = 0xd0, BODY_CENTRE = 0x180, BODY_ANGULAR = 0x210, BODY_LINEAR = 0x220,
+                    BODY_CENTRE_PTR = 0x378, BODY_INVERSE_MASS = 0x438;
 constexpr uintptr_t CAR_VEHICLE_ID = 0xe8, CAR_CHASSIS = 0x558, CHASSIS_BODY_HANDLE = 0x340, HANDLE_BODY = 0x18;
 
 constexpr uint32_t MAX_SINKS = 8, MAX_HOPS = 6, QUEUE_SLOTS = 512;
@@ -66,6 +67,7 @@ struct Vec {
 };
 
 inline Vec sub(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline float dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline Vec cross(Vec a, Vec b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 inline bool finite(Vec v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 inline float length(Vec v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
@@ -84,6 +86,54 @@ template <class Read> bool centre_of(uintptr_t body, Read &&read, Vec &out)
     uintptr_t at = 0;
     return body && read(body + BODY_CENTRE_PTR, &at, sizeof at) && at && read_vec(at, read, out);
 }
+
+// What the game's own impulse function (Ne_PhysBody_ApplyImpulse) reads of a body: the inverse mass (+0x438), the
+// world inverse inertia rows (+0xd0, +0xe0, +0xf0) and the centre through +0x378.
+struct Body {
+    Vec centre, linear, angular;
+    float inverse_mass = 0;
+    float inverse_inertia[3][4] = {};
+};
+
+template <class Read> bool read_body(uintptr_t body, Read &&read, Body &out)
+{
+    if (!body || !centre_of(body, read, out.centre) || !read_vec(body + BODY_LINEAR, read, out.linear) ||
+        !read_vec(body + BODY_ANGULAR, read, out.angular) ||
+        !read(body + BODY_INVERSE_MASS, &out.inverse_mass, sizeof out.inverse_mass) || !std::isfinite(out.inverse_mass) ||
+        out.inverse_mass < 0)
+        return false;
+    for (uintptr_t r = 0; r < 3; r++) {
+        Vec row;
+        if (!read_vec(body + BODY_INVERSE_INERTIA + 0x10 * r, read, row))
+            return false;
+        out.inverse_inertia[r][0] = row.x, out.inverse_inertia[r][1] = row.y, out.inverse_inertia[r][2] = row.z;
+    }
+    return true;
+}
+
+inline Vec point_velocity(const Body &b, Vec p)
+{
+    Vec r = cross(b.angular, sub(p, b.centre));
+    return {b.linear.x + r.x, b.linear.y + r.y, b.linear.z + r.z};
+}
+
+// The mass a body presents at arm r along the unit normal n: 1 / (1/m + (r x n) . I^-1 (r x n)); 0 for none.
+inline float effective_mass(const Body &b, Vec r, Vec n)
+{
+    Vec a = cross(r, n);
+    const float (*I)[4] = b.inverse_inertia;
+    Vec ia{I[0][0] * a.x + I[0][1] * a.y + I[0][2] * a.z, I[1][0] * a.x + I[1][1] * a.y + I[1][2] * a.z,
+           I[2][0] * a.x + I[2][1] * a.y + I[2][2] * a.z};
+    float k = b.inverse_mass + dot(a, ia);
+    return k > 0 && std::isfinite(k) ? 1 / k : 0;
+}
+
+// A record's normal points from side B (+0x40) into side A (+0x38): the solver pushes A along +n and B along -n
+// (Ne_Phys_BuildContactRows, research round 4). Toward the car, it is n with the car on side A and -n on side B.
+inline Vec toward_side(Vec n, int car_side) { return car_side == 0 ? n : Vec{-n.x, -n.y, -n.z}; }
+
+// The damage listeners' normal has no side order: it is turned so the car's centre of mass is on its positive side.
+inline Vec toward(Vec n, Vec p, Vec centre) { return dot(n, sub(centre, p)) < 0 ? Vec{-n.x, -n.y, -n.z} : n; }
 
 // The velocity of a body's material point at p: v + w x (p - centre of mass). A body that does not read moves not.
 template <class Read> Vec velocity_at(uintptr_t body, Vec p, Read &&read)
@@ -131,11 +181,16 @@ template <class Read> bool decode(uintptr_t record, const Layout &layout, Read &
     if (!live || !read(live + CAR_VEHICLE_ID, &id, 1))
         return false;
     Vec p, n;
-    if (!read_vec(record + CONTACT_POINT, read, p) || !read_vec(record + CONTACT_NORMAL, read, n))
+    Body body;
+    if (!read_vec(record + CONTACT_POINT, read, p) || !read_vec(record + CONTACT_NORMAL, read, n) ||
+        !read_body(follow(object[car], layout.body, read), read, body))
         return false;
-    Vec mine = velocity_at(follow(object[car], layout.body, read), p, read);
-    Vec theirs = velocity_at(follow(object[other], layout.body, read), p, read);
-    Vec rel = sub(mine, theirs);
+    float nl = length(n);
+    if (!(nl > 1e-6f))
+        return false;
+    n = toward_side({n.x / nl, n.y / nl, n.z / nl}, car);
+    Vec arm = sub(p, body.centre);
+    Vec rel = sub(point_velocity(body, p), velocity_at(follow(object[other], layout.body, read), p, read));
     out = {};
     out.size = sizeof out;
     out.car = id;
@@ -145,6 +200,11 @@ template <class Read> bool decode(uintptr_t record, const Layout &layout, Read &
     out.point[0] = p.x, out.point[1] = p.y, out.point[2] = p.z;
     out.normal[0] = n.x, out.normal[1] = n.y, out.normal[2] = n.z;
     out.velocity[0] = rel.x, out.velocity[1] = rel.y, out.velocity[2] = rel.z;
+    out.centre[0] = body.centre.x, out.centre[1] = body.centre.y, out.centre[2] = body.centre.z;
+    out.arm[0] = arm.x, out.arm[1] = arm.y, out.arm[2] = arm.z;
+    std::memcpy(out.inverse_inertia, body.inverse_inertia, sizeof out.inverse_inertia);
+    out.inverse_mass = body.inverse_mass;
+    out.effective_mass = effective_mass(body, arm, n);
     return true;
 }
 
@@ -305,6 +365,159 @@ template <class Read, class Slot, class Apply> bool apply(const Impulse &v, Read
         return false;
     apply_impulse(reinterpret_cast<void *>(body), v.j, v.p);
     return true;
+}
+
+// The record Car_Collision_Dispatch hands each of a car's 15 collision listeners, the damage systems among them
+// (V210006): +0 CarLive, +8/+0x10 own/other proxy, +0x18 point*, +0x20 normal*, +0x28/+0x30 own/other material,
+// +0x38 the normal impulse, +0x3c p4, +0x40 the other car's id (0xff when the other side is not a car).
+constexpr uintptr_t INFO_CAR = 0x0, INFO_POINT = 0x18, INFO_NORMAL = 0x20, INFO_OWN_MATERIAL = 0x28, INFO_OTHER_MATERIAL = 0x30,
+                    INFO_IMPULSE = 0x38, INFO_OTHER_CAR = 0x40;
+constexpr uint8_t NO_CAR = 0xff;
+constexpr float MAX_DAMAGE_SCALE = 10.0f;
+
+// A car-vs-world hit as one damage system takes it; false for a car-vs-car hit or one that does not read.
+template <class Read> bool decode_hit(uintptr_t info, uint32_t system, Read &&read, SwoftyDamageHit &out)
+{
+    uintptr_t live = 0, point_at = 0, normal_at = 0, own = 0, other = 0;
+    uint8_t other_car = 0, id = 0xff;
+    float impulse = 0;
+    if (!info || !read(info + INFO_OTHER_CAR, &other_car, 1) || other_car != NO_CAR ||
+        !read(info + INFO_CAR, &live, sizeof live) || !live || !read(live + CAR_VEHICLE_ID, &id, 1) ||
+        !read(info + INFO_POINT, &point_at, sizeof point_at) || !read(info + INFO_NORMAL, &normal_at, sizeof normal_at) ||
+        !read(info + INFO_IMPULSE, &impulse, sizeof impulse) || !std::isfinite(impulse) ||
+        !read(info + INFO_OWN_MATERIAL, &own, sizeof own) || !read(info + INFO_OTHER_MATERIAL, &other, sizeof other))
+        return false;
+    Vec p, n;
+    Body body;
+    if (!point_at || !normal_at || !read_vec(point_at, read, p) || !read_vec(normal_at, read, n) ||
+        !read_body(car_body(live, read), read, body))
+        return false;
+    float nl = length(n);
+    if (!(nl > 1e-6f))
+        return false;
+    n = toward({n.x / nl, n.y / nl, n.z / nl}, p, body.centre);
+    Vec v = point_velocity(body, p);
+    out = {};
+    out.size = sizeof out;
+    out.car = id;
+    out.system = system;
+    if (other)
+        read(other, &out.material, sizeof out.material);
+    if (own)
+        read(own, &out.part, sizeof out.part);
+    out.impulse = impulse;
+    out.point[0] = p.x, out.point[1] = p.y, out.point[2] = p.z;
+    out.normal[0] = n.x, out.normal[1] = n.y, out.normal[2] = n.z;
+    out.velocity[0] = v.x, out.velocity[1] = v.y, out.velocity[2] = v.z;
+    return true;
+}
+
+// The damage scale handlers: like Sinks, a slot's context is stored before its function.
+class DamageHandlers {
+public:
+    int add(SwoftyDamageScaleFn fn, void *ctx, uint32_t *token)
+    {
+        if (!fn)
+            return SWOFTY_ASSET_INVALID;
+        for (uint32_t i = 0; i < MAX_SINKS; i++) {
+            Slot &s = slots_[i];
+            if (s.used.exchange(true, std::memory_order_acq_rel))
+                continue;
+            s.ctx.store(ctx, std::memory_order_relaxed);
+            s.fn.store(fn, std::memory_order_release);
+            uint32_t gen = ++s.gen;
+            live_.fetch_add(1, std::memory_order_relaxed);
+            if (token)
+                *token = (gen << 8) | (i + 1);
+            return SWOFTY_ASSET_OK;
+        }
+        return SWOFTY_REFUSED;
+    }
+
+    int remove(uint32_t token)
+    {
+        uint32_t i = (token & 0xff) - 1;
+        if (!token || i >= MAX_SINKS || slots_[i].gen != token >> 8 || !slots_[i].used.load(std::memory_order_acquire))
+            return SWOFTY_ASSET_INVALID;
+        Slot &s = slots_[i];
+        s.fn.store(nullptr, std::memory_order_release);
+        s.ctx.store(nullptr, std::memory_order_relaxed);
+        live_.fetch_sub(1, std::memory_order_relaxed);
+        s.used.store(false, std::memory_order_release);
+        return SWOFTY_ASSET_OK;
+    }
+
+    bool any() const { return live_.load(std::memory_order_relaxed) != 0; }
+
+    // The handlers' scales multiplied, each and the product held to 0..MAX_DAMAGE_SCALE; one that is not finite
+    // leaves the impulse as it is.
+    float scale(const SwoftyDamageHit &hit) const
+    {
+        float k = 1;
+        for (const Slot &s : slots_)
+            if (auto fn = s.fn.load(std::memory_order_acquire)) {
+                float r = fn(s.ctx.load(std::memory_order_relaxed), &hit);
+                k *= std::isfinite(r) ? clamp(r) : 1;
+            }
+        return clamp(k);
+    }
+
+private:
+    static float clamp(float r) { return r < 0 ? 0 : r > MAX_DAMAGE_SCALE ? MAX_DAMAGE_SCALE : r; }
+
+    struct Slot {
+        std::atomic<SwoftyDamageScaleFn> fn{nullptr};
+        std::atomic<void *> ctx{nullptr};
+        std::atomic<bool> used{false};
+        uint32_t gen = 0;
+    };
+    Slot slots_[MAX_SINKS];
+    std::atomic<uint32_t> live_{0};
+};
+
+// The suspension's damage comes from the normal speed, not the impulse: it adds to four accumulators (rear left and
+// right +0x130/+0x134, front +0x138/+0x13c of F1SuspensionDamage, its callback's first argument), so what one hit
+// adds is scaled once it has run. The car's collision lock (Car_Collision_Dispatch) keeps other writers out.
+constexpr uintptr_t SUSPENSION_DAMAGE = 0x130;
+constexpr uint32_t SUSPENSION_ACCUMULATORS = 4;
+
+template <class Read, class Write, class Call>
+void scaled_suspension(const DamageHandlers &h, uintptr_t susp, uintptr_t info, Read &&read, Write &&write, Call &&call)
+{
+    SwoftyDamageHit hit;
+    float before[SUSPENSION_ACCUMULATORS], after[SUSPENSION_ACCUMULATORS];
+    if (!h.any() || !susp || !decode_hit(info, SWOFTY_DAMAGE_SUSPENSION, read, hit) ||
+        !read(susp + SUSPENSION_DAMAGE, before, sizeof before)) {
+        call();
+        return;
+    }
+    float k = h.scale(hit);
+    call();
+    if (k == 1 || !read(susp + SUSPENSION_DAMAGE, after, sizeof after))
+        return;
+    for (uint32_t i = 0; i < SUSPENSION_ACCUMULATORS; i++)
+        if (after[i] != before[i] && std::isfinite(after[i]))
+            write(susp + SUSPENSION_DAMAGE + 4 * i, before[i] + k * (after[i] - before[i]));
+}
+
+// Runs one damage system's callback with the impulse scaled for it, then puts the game's value back for the
+// listeners after it (the effects, force feedback and camera keep the game's impulse).
+template <class Read, class Write, class Call>
+void scaled_damage(const DamageHandlers &h, uintptr_t info, uint32_t system, Read &&read, Write &&write, Call &&call)
+{
+    SwoftyDamageHit hit;
+    if (!h.any() || !decode_hit(info, system, read, hit)) {
+        call();
+        return;
+    }
+    float k = h.scale(hit);
+    if (k == 1) {
+        call();
+        return;
+    }
+    write(info + INFO_IMPULSE, hit.impulse * k);
+    call();
+    write(info + INFO_IMPULSE, hit.impulse);
 }
 
 }

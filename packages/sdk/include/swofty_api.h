@@ -2378,25 +2378,48 @@ typedef struct SwoftyCarOps {
 } SwoftyCarOps;
 
 /* Car contacts (standard library, experimental), from the core export SwoftyCoreContactOps; not a SwoftyApi field.
-   Table version 1.
+   Table version 2 (version 1 ends at add_impulse).
    subscribe: fn(ctx, contact) runs for every contact between a car's body or wheel and anything that is not a car
    (a wall, a kerb, a barrier prop, loose debris), as the game's contact modifier (Car_Contact_ModifyVehicle) passes
    it, before the solver resolves it. It runs on the game's physics job threads, several at once, up to thousands of
    times a second in a crash: no locks, allocations, logging or settings reads, and return quickly. car is the vehicle
    id and handle its CarLive; material is the other side's four-character physics material code ('SCON' reads as
    SWOFTY_MATERIAL('S','C','O','N')) and part the car's own (CARB body, CARW wheel); point and normal are world
-   space, normal as the game passes it; velocity is the car's velocity at the point minus the other side's (zero for
-   static track). A contact the game drops before its solver is not passed. At most 8 subscribers (SWOFTY_REFUSED
-   for a ninth). unsubscribe takes the token.
+   space; normal is a unit vector pointing from the other side toward the car (the car's centre of mass is on its
+   positive side); velocity is the car's velocity at the point minus the other side's (zero for static track).
+   centre is the car's world centre of mass and arm the point minus it; inverse_mass and inverse_inertia (world
+   space, three rows) are the car body's, as the game's own impulse function uses them, and effective_mass is the
+   mass the car presents at the point along the normal, 1 / (inverse_mass + (arm x n) . inverse_inertia (arm x n)).
+   A contact the game drops before its solver is not passed. At most 8 subscribers (SWOFTY_REFUSED for a ninth).
+   unsubscribe takes the token.
    add_impulse: queues an impulse (N s, world space) at a world point on the car's rigid body. The core applies it
    with the game's Ne_PhysBody_ApplyImpulse after the physics step that is running ends
    (Ne_PhysUpdateStage_FinishStepNotifyBodies), so it reaches the next step and never writes a body mid-step. Safe
    from any thread. SWOFTY_ASSET_INVALID for a value that is not finite or an impulse over 2e5 N s; SWOFTY_REFUSED
    when 512 impulses already wait for the step's end; an impulse whose car left its slot or whose point is more than
    10 m from the car's centre of mass is dropped at the step's end.
-   Both answer SWOFTY_ASSET_UNAVAILABLE while a KB row they need has no independent verify row, or on a build the
-   contact record and body layout are not proven on. */
-#define SWOFTY_CONTACT_OPS_VERSION 1
+   on_damage (version 2): fn(ctx, hit) runs for each car-vs-world hit as each of the car's damage systems takes it
+   (SWOFTY_DAMAGE_FRONT_WING, _SUSPENSION, _BODY: the game's per-system collision callbacks) and returns a scale for
+   the damage that system takes from it. The front wing and body work their damage out from the normal impulse, so
+   theirs is scaled where they read it; the suspension works its out from the normal speed, so the damage it adds is
+   scaled after it runs. The effects, force feedback and camera listeners keep the game's impulse. hit carries the
+   car, the system, the other side's material code (0 when the game gives none) and the car's own (part), the
+   normal impulse the game computed, the point, the normal (toward the car, as above) and the car's velocity at the
+   point (the other side counts as still; a loose prop moves at most a few m/s). Several handlers multiply; each
+   result is clamped to 0..10 and a value that is not finite counts as 1. Same threads and rules as subscribe. At
+   most 8 (SWOFTY_REFUSED for a ninth); off_damage takes the token.
+   state (version 2): SWOFTY_ASSET_OK when the part (SWOFTY_CONTACT_PART_*) works, SWOFTY_ASSET_UNAVAILABLE when it
+   is off in this core (a KB row it needs has no independent verify row, or a binding does not resolve). _DAMAGE
+   covers the front wing and body hits; _SUSPENSION_DAMAGE the suspension's, which can be off while they are on.
+   Every call answers SWOFTY_ASSET_UNAVAILABLE while its part is off. */
+#define SWOFTY_CONTACT_OPS_VERSION 2
+#define SWOFTY_CONTACT_PART_CONTACTS 0u
+#define SWOFTY_CONTACT_PART_IMPULSES 1u
+#define SWOFTY_CONTACT_PART_DAMAGE 2u
+#define SWOFTY_CONTACT_PART_SUSPENSION_DAMAGE 3u
+#define SWOFTY_DAMAGE_FRONT_WING 0u
+#define SWOFTY_DAMAGE_SUSPENSION 1u
+#define SWOFTY_DAMAGE_BODY 2u
 #define SWOFTY_MATERIAL(a, b, c, d) ((uint32_t)(uint8_t)(a) | (uint32_t)(uint8_t)(b) << 8 | (uint32_t)(uint8_t)(c) << 16 | (uint32_t)(uint8_t)(d) << 24)
 
 typedef struct SwoftyWorldContact {
@@ -2408,9 +2431,28 @@ typedef struct SwoftyWorldContact {
     float point[4];
     float normal[4];
     float velocity[4];
+    float centre[4];
+    float arm[4];
+    float inverse_inertia[3][4];
+    float inverse_mass;
+    float effective_mass;
 } SwoftyWorldContact;
 
 typedef void (*SwoftyWorldContactFn)(void *ctx, const SwoftyWorldContact *contact);
+
+typedef struct SwoftyDamageHit {
+    uint32_t size;
+    uint32_t car;
+    uint32_t system;
+    uint32_t material;
+    uint32_t part;
+    float impulse;
+    float point[4];
+    float normal[4];
+    float velocity[4];
+} SwoftyDamageHit;
+
+typedef float (*SwoftyDamageScaleFn)(void *ctx, const SwoftyDamageHit *hit);
 
 typedef struct SwoftyContactOps {
     uint32_t version;
@@ -2418,10 +2460,14 @@ typedef struct SwoftyContactOps {
     int (*subscribe)(const char *owner, SwoftyWorldContactFn fn, void *ctx, uint32_t *token);
     int (*unsubscribe)(uint32_t token);
     int (*add_impulse)(uint32_t car, const void *handle, const float *impulse, const float *point);
+    int (*state)(uint32_t part);
+    int (*on_damage)(const char *owner, SwoftyDamageScaleFn fn, void *ctx, uint32_t *token);
+    int (*off_damage)(uint32_t token);
 } SwoftyContactOps;
 
 /* Physics tuning (standard library, experimental), from the core export SwoftyCorePhysicsOps; not a SwoftyApi field.
-   Table version 1. Every call is safe from any thread; values are plain stores the game reads on its next use.
+   Table version 2 (version 1 ends at collision_vfx_set). Every call is safe from any thread; values are plain stores
+   the game reads on its next use (docs/std/systems/physics.md says when each takes effect).
    material_get / material_set / material_reset: a physics material record of the game's one library, by its
    four-character code (SWOFTY_MATERIAL), field SWOFTY_MATERIAL_*. A contact between two materials takes the
    geometric mean of each field (Ne_PhysMaterial_CombinePair), so softness reaches a pair only when both records
@@ -2430,19 +2476,32 @@ typedef struct SwoftyContactOps {
    minimums are both zero), and the core recomputes the softness of a pair neither side gates. reset puts the
    record's stock values back. DAMAGE_SCALE multiplies the body damage a car takes from a hit on the material (stock
    1). Contacts point at the library's records, so a write reaches the next contact; the core clears the solver
-   workers' pair caches at the end of the step after a write. SWOFTY_ASSET_LATE with no car on track or before the
-   game has parsed its materials, SWOFTY_ASSET_INVALID for an unknown code, a field out of range or a value outside
+   workers' pair caches at the end of the step after a write. The record stride and the DAMAGE_SCALE block are read
+   at run time. SWOFTY_ASSET_LATE before the core can reach the parsed library (through the racing vehicles module
+   or a car on track), SWOFTY_ASSET_INVALID for an unknown code, a field out of range or a value outside
    the ranges in docs/std/systems/physics.md.
    breakable_get / breakable_set: the loose barrier props, per kind (SWOFTY_PROP_TECPRO, SWOFTY_PROP_TYRE_WALL):
-   ACTIVATION_IMPULSE (stock 200, applied as a prop loads), ROPE_LENGTH (the one-sided rope each loose piece hangs on
-   from where it stood, stock 0.3 m TecPro and 1.0 m tyre walls, applied as a piece comes loose), and for TecPro the
-   CHAIN_* scales of the joints between neighbouring blocks (stock 1). 0 puts the stock value back.
+   ACTIVATION_IMPULSE (stock 200; written into every piece of the loaded session at once and into each piece parsed
+   later), ROPE_LENGTH (the one-sided rope each loose piece hangs on from where it stood, stock 0.3 m TecPro and
+   1.0 m tyre walls, applied as a piece comes loose), and for TecPro the CHAIN_* scales of the joints between
+   neighbouring blocks (stock 1, applied as a piece comes loose). 0 puts the stock value back.
    collision_vfx_get / collision_vfx_set: SWOFTY_COLLISION_VFX_SCRAPE_SPEED (the slide speed, m/s, a contact needs
-   for the scrape effect) and SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN (s between one car's impact effects), written to
-   the game's collision effects manager now. The game builds the manager with its stock values (1.0 m/s, 0.2 s) as a
-   session loads its cars, so set them after car.built. SWOFTY_ASSET_LATE with no car on track.
-   Each part answers SWOFTY_ASSET_UNAVAILABLE while a KB row it needs has no independent verify row. */
-#define SWOFTY_PHYSICS_OPS_VERSION 1
+   for the scrape effect) and SWOFTY_COLLISION_VFX_SCRAPE_COOLDOWN (s between one car's scrape effects), written to
+   the game's collision effects manager now. The game builds the manager with its stock values (1.0 m/s, 0.2 s) when
+   it starts its racing vehicles module, and the core writes the set values into every manager it builds. Before the
+   core has seen one built, get answers SWOFTY_ASSET_LATE and set keeps the value for it (also SWOFTY_ASSET_LATE).
+   state (version 2): for a part (SWOFTY_PHYSICS_PART_*), SWOFTY_ASSET_OK when it works now, SWOFTY_ASSET_LATE when it
+   is on but has nothing to work on yet (the library not reachable, no effects manager built), and
+   SWOFTY_ASSET_UNAVAILABLE when it is off in this core (a KB row it needs has no independent verify row, or a
+   binding does not resolve). Every call answers SWOFTY_ASSET_UNAVAILABLE while its part is off. */
+#define SWOFTY_PHYSICS_OPS_VERSION 2
+#define SWOFTY_PHYSICS_PART_MATERIALS 0u
+#define SWOFTY_PHYSICS_PART_DAMAGE_SCALE 1u
+#define SWOFTY_PHYSICS_PART_ROPES 2u
+#define SWOFTY_PHYSICS_PART_CHAINS 3u
+#define SWOFTY_PHYSICS_PART_ACTIVATION 4u
+#define SWOFTY_PHYSICS_PART_COLLISION_VFX 5u
+#define SWOFTY_PHYSICS_PART_COUNT 6u
 #define SWOFTY_MATERIAL_RESTITUTION 0u
 #define SWOFTY_MATERIAL_FRICTION 1u
 #define SWOFTY_MATERIAL_CFM 2u
@@ -2465,7 +2524,7 @@ typedef struct SwoftyContactOps {
 #define SWOFTY_BREAKABLE_CHAIN_STIFFNESS_SCALE 4u
 #define SWOFTY_BREAKABLE_FIELD_COUNT 5u
 #define SWOFTY_COLLISION_VFX_SCRAPE_SPEED 0u
-#define SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN 1u
+#define SWOFTY_COLLISION_VFX_SCRAPE_COOLDOWN 1u
 #define SWOFTY_COLLISION_VFX_FIELD_COUNT 2u
 
 typedef struct SwoftyPhysicsOps {
@@ -2478,6 +2537,7 @@ typedef struct SwoftyPhysicsOps {
     int (*breakable_set)(uint32_t prop, uint32_t field, float value);
     int (*collision_vfx_get)(uint32_t field, float *value);
     int (*collision_vfx_set)(uint32_t field, float value);
+    int (*state)(uint32_t part);
 } SwoftyPhysicsOps;
 
 /* Memory checks (standard library, swofty/mem.hpp), from the core export SwoftyCoreMem; not a SwoftyApi field, so

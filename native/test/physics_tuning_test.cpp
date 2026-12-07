@@ -27,7 +27,8 @@ static bool near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
 
 static_assert(offsetof(SwoftyPhysicsOps, available) == 8 && offsetof(SwoftyPhysicsOps, material_get) == 16 &&
               offsetof(SwoftyPhysicsOps, material_reset) == 32 && offsetof(SwoftyPhysicsOps, breakable_set) == 48 &&
-              offsetof(SwoftyPhysicsOps, collision_vfx_set) == 64 && sizeof(SwoftyPhysicsOps) == 72);
+              offsetof(SwoftyPhysicsOps, collision_vfx_set) == 64 && offsetof(SwoftyPhysicsOps, state) == 72 &&
+              sizeof(SwoftyPhysicsOps) == 80);
 static_assert(pt::field_offset(SWOFTY_MATERIAL_RESTITUTION) == 0x4 && pt::field_offset(SWOFTY_MATERIAL_SOFT_K_MIN) == 0x18 &&
               pt::field_offset(SWOFTY_MATERIAL_SOFT_S_MIN) == 0x1c &&
               pt::field_offset(SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS) == 0x28);
@@ -103,8 +104,8 @@ static void test_library()
     expect(all && !s.keep(stock(9999, 0)) && !s.get(9999), "the stock copies stop at the cap");
 }
 
-// The library as a car reaches it: [CarLive +0xd8] module, +0x120 library, +0x128 MECHANICS index; library +0x10
-// extension entries, +0x18 parsed latch, +0x28 world; [[world +8] +0x28] the record array.
+// The library as the racing vehicles module holds it: +0x120 library, +0x128 MECHANICS index; library +0x10 extension
+// entries, +0x28 world; [[world +8] +0x28] the record array.
 struct FakeLibrary {
     alignas(16) uint8_t module[0x140] = {}, lib[0x40] = {}, world[0x20] = {}, inner[0x40] = {}, arr[0x28] = {};
     alignas(16) uint8_t entries[2 * 0x18] = {}, recs[3 * 0x180] = {};
@@ -117,9 +118,9 @@ struct FakeLibrary {
     FakeLibrary()
     {
         put(module + pt::MODULE_LIBRARY, a(lib));
-        put(module + pt::MODULE_MECHANICS, uint32_t(0));
+        put(module + pt::MODULE_MECHANICS, int32_t(0));
+        put(lib + pt::LIB_EXT_BYTES, uintptr_t(0x130));
         put(lib + pt::LIB_EXTENSIONS, a(entries));
-        put(lib + pt::LIB_PARSED, uint8_t(1));
         put(lib + pt::LIB_WORLD, a(world));
         put(world + pt::WORLD_STORE, a(inner));
         put(inner + pt::STORE_ARRAY, a(arr));
@@ -159,16 +160,25 @@ static void test_library_chain()
     expect(pt::material_field_at(lib, scon, SWOFTY_MATERIAL_DAMAGE_SCALE) == scon + 0xac &&
                pt::material_field_at(lib, scon, SWOFTY_MATERIAL_SPEED_FOR_MAX_SOFTNESS) == scon + 0x28,
            "library: field addresses (damage at +0xac on the stock layout)");
-    FakeLibrary::put(f.module + pt::MODULE_MECHANICS, uint32_t(1));
+    FakeLibrary::put(f.module + pt::MODULE_MECHANICS, int32_t(1));
     expect(pt::library_of(f.a(f.module), reader(), lib) && lib.damage == 0xd0 + 0x5c, "library: the index picks the entry");
     FakeLibrary::put(f.entries + 0x18, uintptr_t(0x170));
     expect(pt::library_of(f.a(f.module), reader(), lib) && !lib.damage &&
                !pt::material_field_at(lib, scon, SWOFTY_MATERIAL_DAMAGE_SCALE),
            "library: a block that would run past the record gives no damage scale");
-    FakeLibrary::put(f.module + pt::MODULE_MECHANICS, uint32_t(0));
-    FakeLibrary::put(f.lib + pt::LIB_PARSED, uint8_t(0));
-    expect(!pt::library_of(f.a(f.module), reader(), lib), "library: nothing before the materials are parsed");
-    FakeLibrary::put(f.lib + pt::LIB_PARSED, uint8_t(1));
+    FakeLibrary::put(f.module + pt::MODULE_MECHANICS, int32_t(-1));
+    expect(pt::library_of(f.a(f.module), reader(), lib) && lib.count == 3 && !lib.damage,
+           "library: a refused MECHANICS registration (-1) leaves the records and no damage scale");
+    FakeLibrary::put(f.module + pt::MODULE_MECHANICS, int32_t(0));
+    FakeLibrary::put(f.arr + pt::ARRAY_BASE, uintptr_t(0));
+    expect(!pt::library_of(f.a(f.module), reader(), lib), "library: nothing before the records exist");
+    FakeLibrary::put(f.arr + pt::ARRAY_BASE, f.a(f.recs));
+    FakeLibrary::put(f.lib + pt::LIB_EXT_BYTES, uintptr_t(0x1b0));
+    expect(!pt::library_of(f.a(f.module), reader(), lib),
+           "library: a stride that is not align16(extension bytes + 0x50) is refused");
+    FakeLibrary::put(f.lib + pt::LIB_EXT_BYTES, uintptr_t(0x128));
+    expect(pt::library_of(f.a(f.module), reader(), lib) && lib.stride == 0x180, "library: the stride rounds up to 16");
+    FakeLibrary::put(f.lib + pt::LIB_EXT_BYTES, uintptr_t(0x130));
     FakeLibrary::put(f.arr + pt::ARRAY_COUNT, uint32_t(5000));
     expect(!pt::library_of(f.a(f.module), reader(), lib), "library: a count past the cap is refused");
     FakeLibrary::put(f.arr + pt::ARRAY_COUNT, uint32_t(3));
@@ -275,49 +285,55 @@ static void test_breakables()
                near(*f(pt::JOINT_ROTATION_K), 500) && near(*f(pt::JOINT_TWIST_K), 250),
            "the chain scales its limits and stiffness, and only what is set");
 
-    alignas(16) uint8_t comp[0x100] = {};
-    const char *name = "props/tecpro_wall";
-    std::memcpy(comp + pt::BREAKABLE_NAME, &name, sizeof name);
-    *reinterpret_cast<float *>(comp + pt::BREAKABLE_ACTIVATION) = 200;
-    auto name_of = [](uintptr_t at) { return *reinterpret_cast<const char *const *>(at); };
+    alignas(16) static uint8_t comp[0x100] = {}, cone[0x100] = {}, again[0x100] = {};
+    static const char *tecpro = "props/tecpro_wall", *cone_name = "props/cone";
+    auto setup = [](uint8_t *c, const char *name, float impulse) {
+        std::memcpy(c + pt::BREAKABLE_NAME, &name, sizeof name);
+        std::memcpy(c + pt::BREAKABLE_ACTIVATION, &impulse, sizeof impulse);
+    };
+    auto impulse = [](uint8_t *c) { return *reinterpret_cast<float *>(c + pt::BREAKABLE_ACTIVATION); };
+    auto name_of = [](uintptr_t at) { return reinterpret_cast<const char *>(at); };
+    auto at = [](uint8_t *c) { return reinterpret_cast<uintptr_t>(c); };
+    pt::ParsedProps props;
+    setup(comp, tecpro, 200);
+    setup(cone, cone_name, 50);
+    expect(!pt::parsed_activation(b, props, 3, at(comp), reader(), name_of) && impulse(comp) == 200 && !props.count(),
+           "a parse that failed leaves the prop untouched and unkept");
+    expect(pt::parsed_activation(b, props, 0, at(comp), reader(), name_of) && impulse(comp) == 200 && props.count() == 1,
+           "a TecPro prop with nothing set keeps its impulse and is kept");
+    expect(!pt::parsed_activation(b, props, 0, at(cone), reader(), name_of) && impulse(cone) == 50 && props.count() == 1,
+           "another prop is neither written nor kept");
     b.set(SWOFTY_PROP_TECPRO, SWOFTY_BREAKABLE_ACTIVATION_IMPULSE, 1500);
-    expect(pt::apply_activation(b, reinterpret_cast<uintptr_t>(comp), name_of) &&
-               *reinterpret_cast<float *>(comp + pt::BREAKABLE_ACTIVATION) == 1500,
-           "a TecPro prop takes the set activation impulse");
-    name = "props/cone";
-    std::memcpy(comp + pt::BREAKABLE_NAME, &name, sizeof name);
-    *reinterpret_cast<float *>(comp + pt::BREAKABLE_ACTIVATION) = 50;
-    expect(!pt::apply_activation(b, reinterpret_cast<uintptr_t>(comp), name_of) &&
-               *reinterpret_cast<float *>(comp + pt::BREAKABLE_ACTIVATION) == 50,
-           "another prop keeps its impulse");
+    expect(props.rewrite(SWOFTY_PROP_TECPRO, 1500, reader()) == 1 && impulse(comp) == 1500,
+           "a set after the parse reaches the kept component");
+    expect(props.rewrite(SWOFTY_PROP_TYRE_WALL, 900, reader()) == 0 && impulse(comp) == 1500,
+           "a set for the other kind leaves it");
+    setup(again, tecpro, 300);
+    expect(pt::parsed_activation(b, props, 0, at(again), reader(), name_of) && impulse(again) == 1500,
+           "a TecPro prop parsed after the set takes it at once");
+    expect(props.rewrite(SWOFTY_PROP_TECPRO, 0, reader()) == 2 && impulse(comp) == 200 && impulse(again) == 300,
+           "setting 0 puts each component's parsed value back");
+    *reinterpret_cast<float *>(again + pt::BREAKABLE_ACTIVATION) = 7;
+    expect(props.rewrite(SWOFTY_PROP_TECPRO, 1200, reader()) == 1 && impulse(again) == 7 && impulse(comp) == 1200,
+           "a component whose value changed under it (freed and again) is left alone");
+    setup(again, tecpro, 1200);
+    expect(props.rewrite(SWOFTY_PROP_TECPRO, 1300, reader()) == 1 && impulse(again) == 1200, "and stays forgotten");
+    props.clear();
+    expect(!props.count() && props.rewrite(SWOFTY_PROP_TECPRO, 1400, reader()) == 0 && impulse(comp) == 1300,
+           "a session change forgets every component");
 }
 
 static void test_vfx()
 {
-    alignas(16) static uint8_t car[pt::CAR_LISTENERS + pt::LISTENER_SLOTS * pt::LISTENER_STRIDE] = {};
-    alignas(16) static uint8_t mgr[0x600] = {}, module[0x140] = {}, other_mgr[0x10] = {};
-    const uintptr_t on_contact = 0x144705380, other = 0x140001000, ctx = reinterpret_cast<uintptr_t>(mgr);
-    uintptr_t module_at = reinterpret_cast<uintptr_t>(module);
-    std::memcpy(car + pt::CAR_MODULE, &module_at, 8);
-    std::memcpy(module + pt::MODULE_VFX, &ctx, 8);
-    auto slot = [&](uint32_t i) { return reinterpret_cast<uintptr_t *>(car + pt::CAR_LISTENERS + i * pt::LISTENER_STRIDE); };
-    slot(0)[0] = other;
-    slot(0)[1] = 0x1234;
-    slot(3)[0] = on_contact;
-    slot(3)[1] = ctx;
-    expect(pt::vfx_manager(reinterpret_cast<uintptr_t>(car), on_contact, reader()) == ctx,
-           "the manager is the module's and the effects listener's context");
-    uintptr_t elsewhere = reinterpret_cast<uintptr_t>(other_mgr);
-    std::memcpy(module + pt::MODULE_VFX, &elsewhere, 8);
-    expect(!pt::vfx_manager(reinterpret_cast<uintptr_t>(car), on_contact, reader()),
-           "a module and a listener that disagree give no manager");
-    std::memcpy(module + pt::MODULE_VFX, &ctx, 8);
-    expect(!pt::vfx_manager(reinterpret_cast<uintptr_t>(car), 0x140002000, reader()) && !pt::vfx_manager(0, on_contact, reader()),
-           "no listener, no manager");
+    alignas(16) static uint8_t mgr[0x600] = {}, module[0x140] = {};
+    const uintptr_t at = reinterpret_cast<uintptr_t>(mgr), module_at = reinterpret_cast<uintptr_t>(module);
+    expect(!pt::vfx_manager(module_at, reader()), "no manager before Initialise stores one");
+    std::memcpy(module + pt::MODULE_VFX, &at, 8);
+    expect(pt::vfx_manager(module_at, reader()) == at && !pt::vfx_manager(0, reader()), "the manager is the module's +0xe0");
     expect(pt::VFX_FIELDS[SWOFTY_COLLISION_VFX_SCRAPE_SPEED] == 0x5a0 &&
-               pt::VFX_FIELDS[SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN] == 0x5a4,
+               pt::VFX_FIELDS[SWOFTY_COLLISION_VFX_SCRAPE_COOLDOWN] == 0x5a4,
            "the thresholds sit at +0x5a0 and +0x5a4");
-    expect(pt::vfx_valid(SWOFTY_COLLISION_VFX_SCRAPE_SPEED, 3) && !pt::vfx_valid(SWOFTY_COLLISION_VFX_IMPACT_COOLDOWN, -1) &&
+    expect(pt::vfx_valid(SWOFTY_COLLISION_VFX_SCRAPE_SPEED, 3) && !pt::vfx_valid(SWOFTY_COLLISION_VFX_SCRAPE_COOLDOWN, -1) &&
                !pt::vfx_valid(SWOFTY_COLLISION_VFX_FIELD_COUNT, 1) && !pt::vfx_valid(SWOFTY_COLLISION_VFX_SCRAPE_SPEED, NAN),
            "threshold values are range checked");
 }
@@ -350,16 +366,31 @@ static int fake_breakable_set(uint32_t prop, uint32_t field, float v)
 }
 static int fake_vfx_get(uint32_t, float *) { return SWOFTY_ASSET_LATE; }
 static int fake_vfx_set(uint32_t, float) { return SWOFTY_ASSET_UNAVAILABLE; }
+static int fake_state(uint32_t part)
+{
+    return part == SWOFTY_PHYSICS_PART_COLLISION_VFX ? SWOFTY_ASSET_LATE
+           : part == SWOFTY_PHYSICS_PART_ROPES       ? SWOFTY_ASSET_UNAVAILABLE
+                                                     : SWOFTY_ASSET_OK;
+}
 
 static void test_sdk()
 {
     expect(!ph::available() && !ph::get(ph::material("BARR"), ph::MaterialField::friction) &&
                ph::set(ph::Prop::tecpro, ph::BreakableField::rope_length, 1) == ph::Result::unavailable,
            "no core table: unavailable");
-    SwoftyPhysicsOps ops{SWOFTY_PHYSICS_OPS_VERSION, fake_available,      fake_material_get,
-                         fake_material_set,          fake_material_reset, fake_breakable_get,
-                         fake_breakable_set,         fake_vfx_get,        fake_vfx_set};
+    SwoftyPhysicsOps ops{
+        SWOFTY_PHYSICS_OPS_VERSION, fake_available,     fake_material_get, fake_material_set, fake_material_reset,
+        fake_breakable_get,         fake_breakable_set, fake_vfx_get,      fake_vfx_set,      fake_state};
+    expect(ph::state(ph::Part::materials) == ph::Result::unavailable, "no core table: every part unavailable");
     ph::set_table(&ops);
+    expect(ph::state(ph::Part::materials) == ph::Result::ok && ph::state(ph::Part::collision_vfx) == ph::Result::late &&
+               ph::state(ph::Part::ropes) == ph::Result::unavailable,
+           "state tells a part that is on, one that is late and one that is off");
+    float out = 0;
+    expect(ph::get(ph::CollisionVfx::scrape_speed, out) == ph::Result::late &&
+               ph::get(ph::material("NONE"), ph::MaterialField::friction, out) == ph::Result::invalid &&
+               ph::get(ph::material("BARR"), ph::MaterialField::friction, out) == ph::Result::ok && near(out, 0.4f),
+           "the Result getters say why there is no value");
     auto friction = ph::get(ph::material("BARR"), ph::MaterialField::friction);
     expect(ph::available() && friction && near(*friction, 0.4f), "a material field reads through the table");
     expect(!ph::get(ph::material("NONE"), ph::MaterialField::friction), "an unknown code reads empty");
@@ -372,16 +403,24 @@ static void test_sdk()
            "a breakable write passes prop, field and value");
     expect(ph::get(ph::Prop::tecpro, ph::BreakableField::activation_impulse) == 200.0f, "a breakable value reads");
     expect(!ph::get(ph::CollisionVfx::scrape_speed) &&
-               ph::set(ph::CollisionVfx::impact_cooldown, 0.5f) == ph::Result::unavailable,
+               ph::set(ph::CollisionVfx::scrape_cooldown, 0.5f) == ph::Result::unavailable,
            "effect thresholds pass the core's answers");
     g_available = 0;
-    expect(!ph::available() && ph::set(ph::material("TECP"), ph::MaterialField::friction, 1) == ph::Result::unavailable,
+    expect(!ph::available() && ph::set(ph::material("TECP"), ph::MaterialField::friction, 1) == ph::Result::unavailable &&
+               ph::get(ph::Prop::tecpro, ph::BreakableField::rope_length, out) == ph::Result::unavailable,
            "a table whose parts are all off is unavailable");
+    g_available = 1;
+    SwoftyPhysicsOps v1 = ops;
+    v1.version = 1;
+    ph::set_table(&v1);
+    expect(ph::state(ph::Part::materials) == ph::Result::unavailable && ph::available(),
+           "a version 1 core has no state but still works");
     ph::set_table(nullptr);
 }
 
 int main()
 {
+    setvbuf(stdout, nullptr, _IONBF, 0);
     test_writes();
     test_library();
     test_library_chain();

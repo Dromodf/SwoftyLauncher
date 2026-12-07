@@ -1,3 +1,4 @@
+#include "core/hooks/hooks.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/loader/core_sets.hpp"
 #include "core/runtime/runtime.hpp"
@@ -7,8 +8,10 @@
 #include <swofty/mixin.hpp>
 
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <initializer_list>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -16,9 +19,10 @@
 #include "core/hooks/physics_tuning_logic.hpp"
 #include "core/live/live_car_logic.hpp"
 
-// Car contacts and physics tuning (SwoftyCoreContactOps, SwoftyCorePhysicsOps; car_contacts_logic.hpp,
-// physics_tuning_logic.hpp). One core set, offered once the code is ready, holds only the mixins whose KB rows are all
-// ready; every other part answers SWOFTY_ASSET_UNAVAILABLE and logs once what it needs.
+// Car contacts, impulses and per-hit damage scales (SwoftyCoreContactOps), and physics tuning (SwoftyCorePhysicsOps;
+// car_contacts_logic.hpp, physics_tuning_logic.hpp). One core set, offered once the code is ready, holds only the
+// mixins of the parts whose KB rows are all ready; every other part answers SWOFTY_ASSET_UNAVAILABLE and logs once
+// what it needs.
 
 namespace {
 
@@ -30,8 +34,7 @@ constexpr const char *SET = "physics operations";
 constexpr uint32_t MAX_CARS = 64;
 
 // A row is ready once it has an independent agree verify row (re/PROTOCOL.md section 5); `partial` is not ready.
-// Flip one here after the verify agent has recorded it. Names are the KB's items; the ones the KB has no row for yet
-// are named for what they hold.
+// Flip one here after the verify agent has recorded it.
 struct Row {
     const char *name;
     bool ready;
@@ -41,35 +44,104 @@ constexpr Row ROWS[] = {
     {"site_Car_ContactModify_Exit", true},
     {"g_Car_Contact_LastRecord", true},
     {"CarContactRecord.flags", true},
-    {"CarContactRecord.objects", false},
-    {"CarContactRecord.tags", false},
-    {"CarContactRecord.point", false},
+    {"CarContactRecord.objects", true},
+    {"CarContactRecord.tags", true},
+    {"CarContactRecord.point", true},
     {"CarContactRecord.normal", true},
     {"CarCollisionObject.body", true},
     {"CarCollisionObject.owner", true},
     {"NePhysBody.linear_velocity", true},
     {"NePhysBody.angular_velocity", true},
     {"NePhysBody.com_ptr", true},
-    {"NePhysBody.centre", false},
+    {"NePhysBody.centre", true},
+    {"NePhysBody.inverse_mass", true},
     {"NePhysBody.handle", true},
     {"Ne_PhysUpdateStage_FinishStepNotifyBodies", true},
     {"Ne_PhysBody_ApplyImpulse", true},
+    {"Car_Collision_Dispatch", true},
+    {"Car_BodyDamage_OnCollision", true},
+    {"Car_FrontWing_OnCollision", true},
+    {"Car_SuspensionDamage_OnCollision", true},
+    {"CarDamageSuspension.rear_left_damage", false},
+    {"CarDamageSuspension.rear_right_damage", false},
+    {"CarDamageSuspension.front_left_damage", false},
+    {"CarDamageSuspension.front_right_damage", false},
     {"Ne_PhysMaterial_CombinePair", true},
-    {"RacingVehiclesModule.library", false},
-    {"PhysicsMaterialLibrary.records", false},
-    {"PhysicsMaterialLibrary.shared_with_contacts", false},
-    {"PhysSolverContext.pair_cache", false},
-    {"PhysicsMaterialLibrary.mechanics_damage", false},
+    {"GameRacingVehicles.material_library", true},
+    {"GameRacingVehicles.mechanics_ext", true},
+    {"GameRacingVehicles.collision_vfx", false},
+    {"NePhysMaterialLibrary.world", true},
+    {"NePhysMaterialLibrary.ext_entries", true},
+    {"NePhysMaterialArray.base", true},
+    {"NePhysMaterialArray.count", true},
+    {"NePhysMaterialArray.stride", true},
+    {"NePhysInnerWorld.materials", false},
+    {"NePhysInnerWorld.workers", true},
+    {"NePhysInnerWorld.worker_count", true},
+    {"NePhysSolverWorkerCtx.cache_mat", true},
+    {"Car_Parse_SurfaceMaterial", true},
     {"site_Game_Breakable_RopeJointCreate_A", true},
     {"site_Game_Breakable_RopeJointCreate_B", true},
     {"site_Game_Breakable_ChainJointCreate", true},
-    {"PhysJointDesc.limits", false},
+    {"PhysJointDesc.rest_length", true},
+    {"PhysJointDesc.rope", true},
+    {"PhysJointDesc.linear_limit_min", true},
+    {"PhysJointDesc.linear_limit_max", true},
+    {"PhysJointDesc.rotation_limit_angle", true},
+    {"PhysJointDesc.rotation_spring_k", true},
+    {"PhysJointDesc.twist_limit_angle", true},
+    {"PhysJointDesc.twist_spring_k", true},
     {"Game_Breakable_ParseActivation", true},
-    {"Game_Breakable_ParseActivation.proto", false},
+    {"Game_RacingVehicles_Initialise", true},
     {"Car_CollisionVfx_OnContact", true},
-    {"RacingVehiclesModule.vfx_manager", false},
-    {"CarLive.collision_listeners", false},
+    {"CarCollisionVfx.scrape_threshold", true},
+    {"CarCollisionVfx.scrape_cooldown", true},
 };
+
+// The inverse inertia rows (body +0xd0..+0xf0) have no field row; Ne_PhysBody_ApplyImpulse's agree (V210004) reads
+// them as the world inverse inertia it applies, which is what the contact passes on.
+constexpr const char *CONTACT_ROWS[] = {
+    "site_Car_ContactModify_Exit", "g_Car_Contact_LastRecord", "CarContactRecord.flags",     "CarContactRecord.objects",
+    "CarContactRecord.tags",       "CarContactRecord.point",   "CarContactRecord.normal",    "CarCollisionObject.body",
+    "CarCollisionObject.owner",    "NePhysBody.handle",        "NePhysBody.linear_velocity", "NePhysBody.angular_velocity",
+    "NePhysBody.com_ptr",          "NePhysBody.centre",        "NePhysBody.inverse_mass",    "Ne_PhysBody_ApplyImpulse"};
+constexpr const char *IMPULSE_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse",
+                                        "NePhysBody.com_ptr", "NePhysBody.centre", "NePhysBody.handle"};
+constexpr const char *DAMAGE_HIT_ROWS[] = {
+    "Car_Collision_Dispatch",      "Car_BodyDamage_OnCollision", "Car_FrontWing_OnCollision",
+    "NePhysBody.com_ptr",          "NePhysBody.centre",          "NePhysBody.linear_velocity",
+    "NePhysBody.angular_velocity", "NePhysBody.inverse_mass",    "Ne_PhysBody_ApplyImpulse"};
+// The suspension's damage comes from the normal speed, so its scale applies to the four accumulators it adds to;
+// +0x138/+0x13c have rows without a verify row yet and +0x130/+0x134 none.
+constexpr const char *SUSPENSION_DAMAGE_ROWS[] = {
+    "Car_SuspensionDamage_OnCollision", "CarDamageSuspension.rear_left_damage", "CarDamageSuspension.rear_right_damage",
+    "CarDamageSuspension.front_left_damage", "CarDamageSuspension.front_right_damage"};
+// The last hop of the record chain, [inner +0x28], is partial only for want of a writer: ParseMaterials, the shape
+// init and the body filters all read the records through it, so a write there is what contacts read.
+constexpr const char *MATERIAL_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies",
+                                         "Ne_PhysMaterial_CombinePair",
+                                         "GameRacingVehicles.material_library",
+                                         "NePhysMaterialLibrary.world",
+                                         "NePhysMaterialArray.base",
+                                         "NePhysMaterialArray.count",
+                                         "NePhysMaterialArray.stride",
+                                         "NePhysInnerWorld.workers",
+                                         "NePhysInnerWorld.worker_count",
+                                         "NePhysSolverWorkerCtx.cache_mat",
+                                         "CarContactRecord.tags"};
+constexpr const char *DAMAGE_SCALE_ROWS[] = {"GameRacingVehicles.mechanics_ext", "NePhysMaterialLibrary.ext_entries",
+                                             "Car_Parse_SurfaceMaterial", "Car_BodyDamage_OnCollision"};
+constexpr const char *ROPE_ROWS[] = {"site_Game_Breakable_RopeJointCreate_A", "site_Game_Breakable_RopeJointCreate_B",
+                                     "PhysJointDesc.rest_length", "PhysJointDesc.rope"};
+constexpr const char *CHAIN_ROWS[] = {"site_Game_Breakable_ChainJointCreate", "PhysJointDesc.linear_limit_min",
+                                      "PhysJointDesc.linear_limit_max",       "PhysJointDesc.rotation_limit_angle",
+                                      "PhysJointDesc.rotation_spring_k",      "PhysJointDesc.twist_limit_angle",
+                                      "PhysJointDesc.twist_spring_k"};
+constexpr const char *ACTIVATION_ROWS[] = {"Game_Breakable_ParseActivation"};
+// The manager is Initialise's own store at param_1+0xe0 (V210040), not a read of [CarLive+0xd8]+0xe0, which is the
+// partial GameRacingVehicles.collision_vfx.
+constexpr const char *VFX_ROWS[] = {"Game_RacingVehicles_Initialise", "Car_CollisionVfx_OnContact",
+                                    "CarCollisionVfx.scrape_threshold", "CarCollisionVfx.scrape_cooldown"};
 
 bool ready(const char *name)
 {
@@ -104,11 +176,13 @@ auto reader()
     };
 }
 
-std::atomic<bool> g_contacts{false}, g_impulses{false}, g_materials{false}, g_damage{false}, g_ropes{false}, g_chain{false},
-    g_activation{false}, g_vfx{false};
-uintptr_t g_last_slot = 0, g_vehicle_table = 0, g_vehicle_count = 0, g_vfx_listener = 0;
+std::atomic<bool> g_contacts{false}, g_impulses{false}, g_damage_hits{false}, g_suspension_hits{false}, g_materials{false},
+    g_damage_scale{false}, g_ropes{false}, g_chain{false}, g_activation{false}, g_vfx{false};
+uintptr_t g_last_slot = 0, g_vehicle_table = 0, g_vehicle_count = 0;
+std::atomic<uintptr_t> g_module{0};
 
 constinit cc::Sinks g_sinks;
+constinit cc::DamageHandlers g_damage;
 constinit cc::ImpulseQueue<cc::QUEUE_SLOTS> g_queue;
 constinit pt::Breakables g_breakables;
 
@@ -154,11 +228,38 @@ uintptr_t car_in_slot(uint32_t car)
     return live;
 }
 
-using FinishStep = void(void *);
-FinishStep *g_finish_step = nullptr;
+void write_float(uintptr_t at, float v)
+{
+    if (at)
+        *reinterpret_cast<float *>(at) = v;
+}
+
+using DamageCallback = void(void *, void *);
+DamageCallback *g_body_damage = nullptr, *g_suspension_damage = nullptr;
+
+void body_damage(void *ctx, void *info)
+{
+    cc::scaled_damage(g_damage, reinterpret_cast<uintptr_t>(info), SWOFTY_DAMAGE_BODY, reader(), write_float,
+                      [&] { g_body_damage(ctx, info); });
+}
+
+void suspension_damage(void *ctx, void *info)
+{
+    cc::scaled_suspension(g_damage, reinterpret_cast<uintptr_t>(ctx), reinterpret_cast<uintptr_t>(info), reader(), write_float,
+                          [&] { g_suspension_damage(ctx, info); });
+}
+
+void wing_damage(void *wing, void *info, void (*game)(void *, void *))
+{
+    cc::scaled_damage(g_damage, reinterpret_cast<uintptr_t>(info), SWOFTY_DAMAGE_FRONT_WING, reader(), write_float,
+                      [&] { game(wing, info); });
+}
 
 std::atomic<bool> g_soft_written{false}, g_forget_pairs{false};
 std::atomic<uintptr_t> g_inner_world{0};
+
+using FinishStep = void(void *);
+FinishStep *g_finish_step = nullptr;
 
 void finish_step(void *stage)
 {
@@ -202,11 +303,66 @@ void chain_joint(SwoftyContext *c)
         pt::apply_chain(g_breakables, c->rdx);
 }
 
+using ParseActivation = int(void *, void *);
+ParseActivation *g_parse_activation = nullptr;
+thread_local char t_name[128];
+
+// The session's parsed barrier components. Parsing runs as a track loads and sets come from addon threads, never a
+// physics thread, so a lock is fine here.
+std::mutex g_parsed_lock;
+constinit pt::ParsedProps g_parsed;
+
+// The prop's name, copied while it reads.
+const char *prop_name(uintptr_t at)
+{
+    if (!at)
+        return nullptr;
+    size_t n = 0;
+    for (; n + 1 < sizeof t_name && mem::readable(at + n, 1); n++)
+        if (!(t_name[n] = *reinterpret_cast<const char *>(at + n)))
+            return t_name;
+    t_name[n] = 0;
+    return t_name;
+}
+
+int parse_activation(void *comp, void *props)
+{
+    int r = g_parse_activation(comp, props);
+    if (g_activation.load(std::memory_order_relaxed)) {
+        std::lock_guard<std::mutex> g(g_parsed_lock);
+        pt::parsed_activation(g_breakables, g_parsed, r, reinterpret_cast<uintptr_t>(comp), reader(), prop_name);
+    }
+    return r;
+}
+
+using Initialise = uintptr_t(void *);
+Initialise *g_initialise = nullptr;
+
+// What addons set, NaN for stock: Initialise builds a new manager with the stock values, so the set ones go back in.
+std::atomic<float> g_vfx_set[SWOFTY_COLLISION_VFX_FIELD_COUNT] = {NAN, NAN};
+
+uintptr_t initialise(void *module)
+{
+    uintptr_t r = g_initialise(module);
+    uintptr_t at = reinterpret_cast<uintptr_t>(module);
+    g_module.store(at, std::memory_order_release);
+    if (uintptr_t mgr = pt::vfx_manager(at, reader()))
+        for (uint32_t f = 0; f < SWOFTY_COLLISION_VFX_FIELD_COUNT; f++) {
+            float v = g_vfx_set[f].load(std::memory_order_relaxed);
+            if (!std::isnan(v) && mem::readable(mgr + pt::VFX_FIELDS[f], sizeof v))
+                *reinterpret_cast<float *>(mgr + pt::VFX_FIELDS[f]) = v;
+        }
+    return r;
+}
+
 pt::Stock g_stock;
 std::atomic<int> g_material_writer{0};
 
-uintptr_t car_module()
+// The racing vehicles module: the one Initialise built, else any car's [CarLive +0xd8].
+uintptr_t racing_module()
 {
+    if (uintptr_t m = g_module.load(std::memory_order_acquire))
+        return m;
     uint32_t n = 0;
     if (!g_vehicle_count || !mem::read(g_vehicle_count, n))
         return 0;
@@ -218,13 +374,12 @@ uintptr_t car_module()
     return 0;
 }
 
-// The library through any car on track: before a session has cars there is nothing to write to.
 int material_record(uint32_t code, uint32_t field, pt::Library &lib, uintptr_t &rec)
 {
     if (!g_materials.load(std::memory_order_relaxed) ||
-        (field == SWOFTY_MATERIAL_DAMAGE_SCALE && !g_damage.load(std::memory_order_relaxed)))
+        (field == SWOFTY_MATERIAL_DAMAGE_SCALE && !g_damage_scale.load(std::memory_order_relaxed)))
         return SWOFTY_ASSET_UNAVAILABLE;
-    uintptr_t module = car_module();
+    uintptr_t module = racing_module();
     if (!module || !pt::library_of(module, reader(), lib))
         return SWOFTY_ASSET_LATE;
     if (field < pt::MATERIAL_FIELD_COUNT && !pt::material_field_at(lib, lib.records, field))
@@ -262,12 +417,6 @@ int material_get(uint32_t code, uint32_t field, float *value)
         return SWOFTY_ASSET_INVALID;
     *value = m.f[field];
     return SWOFTY_ASSET_OK;
-}
-
-void write_float(uintptr_t at, float v)
-{
-    if (at)
-        *reinterpret_cast<float *>(at) = v;
 }
 
 int material_set(uint32_t code, uint32_t field, float value)
@@ -336,18 +485,18 @@ int breakable_set(uint32_t prop, uint32_t field, float value)
 {
     if (field < SWOFTY_BREAKABLE_FIELD_COUNT && !breakable_part_on(field))
         return SWOFTY_ASSET_UNAVAILABLE;
-    return g_breakables.set(prop, field, value);
+    int r = g_breakables.set(prop, field, value);
+    if (r == SWOFTY_ASSET_OK && field == SWOFTY_BREAKABLE_ACTIVATION_IMPULSE) {
+        std::lock_guard<std::mutex> g(g_parsed_lock);
+        g_parsed.rewrite(prop, value, reader());
+    }
+    return r;
 }
 
 uintptr_t vfx_manager()
 {
-    uint32_t n = 0;
-    if (!g_vehicle_count || !mem::read(g_vehicle_count, n))
-        return 0;
-    for (uint32_t i = 0; i < n && i < MAX_CARS; i++)
-        if (uintptr_t mgr = pt::vfx_manager(car_in_slot(i), g_vfx_listener, reader()))
-            return mgr;
-    return 0;
+    uintptr_t module = g_module.load(std::memory_order_acquire);
+    return module ? pt::vfx_manager(module, reader()) : 0;
 }
 
 int collision_vfx_get(uint32_t field, float *value)
@@ -368,6 +517,7 @@ int collision_vfx_set(uint32_t field, float value)
         return SWOFTY_ASSET_UNAVAILABLE;
     if (!pt::vfx_valid(field, value))
         return SWOFTY_ASSET_INVALID;
+    g_vfx_set[field].store(value, std::memory_order_relaxed);
     uintptr_t mgr = vfx_manager();
     if (!mgr || !mem::readable(mgr + pt::VFX_FIELDS[field], sizeof value))
         return SWOFTY_ASSET_LATE;
@@ -375,7 +525,60 @@ int collision_vfx_set(uint32_t field, float value)
     return SWOFTY_ASSET_OK;
 }
 
-int contacts_available() { return g_contacts.load(std::memory_order_relaxed) || g_impulses.load(std::memory_order_relaxed); }
+int on_or_off(const std::atomic<bool> &on)
+{
+    return on.load(std::memory_order_relaxed) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
+}
+
+int physics_state(uint32_t part)
+{
+    switch (part) {
+    case SWOFTY_PHYSICS_PART_MATERIALS:
+    case SWOFTY_PHYSICS_PART_DAMAGE_SCALE: {
+        uint32_t field = part == SWOFTY_PHYSICS_PART_MATERIALS ? 0 : SWOFTY_MATERIAL_DAMAGE_SCALE;
+        if (!g_materials.load(std::memory_order_relaxed) ||
+            (field == SWOFTY_MATERIAL_DAMAGE_SCALE && !g_damage_scale.load(std::memory_order_relaxed)))
+            return SWOFTY_ASSET_UNAVAILABLE;
+        pt::Library lib;
+        uintptr_t module = racing_module();
+        return module && pt::library_of(module, reader(), lib) && pt::material_field_at(lib, lib.records, field)
+                   ? SWOFTY_ASSET_OK
+                   : SWOFTY_ASSET_LATE;
+    }
+    case SWOFTY_PHYSICS_PART_ROPES:
+        return on_or_off(g_ropes);
+    case SWOFTY_PHYSICS_PART_CHAINS:
+        return on_or_off(g_chain);
+    case SWOFTY_PHYSICS_PART_ACTIVATION:
+        return on_or_off(g_activation);
+    case SWOFTY_PHYSICS_PART_COLLISION_VFX:
+        if (!g_vfx.load(std::memory_order_relaxed))
+            return SWOFTY_ASSET_UNAVAILABLE;
+        return vfx_manager() ? SWOFTY_ASSET_OK : SWOFTY_ASSET_LATE;
+    }
+    return SWOFTY_ASSET_INVALID;
+}
+
+int contact_state(uint32_t part)
+{
+    switch (part) {
+    case SWOFTY_CONTACT_PART_CONTACTS:
+        return on_or_off(g_contacts);
+    case SWOFTY_CONTACT_PART_IMPULSES:
+        return on_or_off(g_impulses);
+    case SWOFTY_CONTACT_PART_DAMAGE:
+        return on_or_off(g_damage_hits);
+    case SWOFTY_CONTACT_PART_SUSPENSION_DAMAGE:
+        return on_or_off(g_suspension_hits);
+    }
+    return SWOFTY_ASSET_INVALID;
+}
+
+int contacts_available()
+{
+    return g_contacts.load(std::memory_order_relaxed) || g_impulses.load(std::memory_order_relaxed) ||
+           g_damage_hits.load(std::memory_order_relaxed);
+}
 
 int subscribe(const char *owner, SwoftyWorldContactFn fn, void *ctx, uint32_t *token)
 {
@@ -403,6 +606,18 @@ int add_impulse(uint32_t car, const void *handle, const float *impulse, const fl
     return g_queue.push(v) ? int(SWOFTY_ASSET_OK) : int(SWOFTY_REFUSED);
 }
 
+int on_damage(const char *owner, SwoftyDamageScaleFn fn, void *ctx, uint32_t *token)
+{
+    if (!g_damage_hits.load(std::memory_order_relaxed))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    int r = g_damage.add(fn, ctx, token);
+    swofty::log("[physics] %s %s damage hits", owner ? owner : "?",
+                r == SWOFTY_ASSET_OK ? "scales" : "was refused (8 handlers already) for");
+    return r;
+}
+
+int off_damage(uint32_t token) { return g_damage.remove(token); }
+
 int physics_available()
 {
     return g_materials.load(std::memory_order_relaxed) || g_ropes.load(std::memory_order_relaxed) ||
@@ -410,34 +625,14 @@ int physics_available()
            g_vfx.load(std::memory_order_relaxed);
 }
 
-const SwoftyContactOps g_contact_ops{SWOFTY_CONTACT_OPS_VERSION, contacts_available, subscribe, unsubscribe, add_impulse};
+const SwoftyContactOps g_contact_ops{
+    SWOFTY_CONTACT_OPS_VERSION, contacts_available, subscribe, unsubscribe, add_impulse, contact_state, on_damage, off_damage};
 const SwoftyPhysicsOps g_physics_ops{
     SWOFTY_PHYSICS_OPS_VERSION, physics_available, material_get, material_set, material_reset, breakable_get, breakable_set,
-    collision_vfx_get,          collision_vfx_set};
+    collision_vfx_get,          collision_vfx_set, physics_state};
 
 bool g_offered = false;
 std::vector<std::atomic<bool> *> g_pending;
-
-constexpr const char *CONTACT_ROWS[] = {
-    "site_Car_ContactModify_Exit", "g_Car_Contact_LastRecord", "CarContactRecord.flags",     "CarContactRecord.objects",
-    "CarContactRecord.tags",       "CarContactRecord.point",   "CarContactRecord.normal",    "CarCollisionObject.body",
-    "CarCollisionObject.owner",    "NePhysBody.handle",        "NePhysBody.linear_velocity", "NePhysBody.angular_velocity",
-    "NePhysBody.com_ptr",          "NePhysBody.centre"};
-// The centre of mass is read here only for the 10 m sanity bound on a point ApplyImpulse itself measures from it.
-constexpr const char *IMPULSE_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies", "Ne_PhysBody_ApplyImpulse",
-                                        "NePhysBody.com_ptr", "NePhysBody.handle"};
-constexpr const char *MATERIAL_ROWS[] = {"Ne_PhysUpdateStage_FinishStepNotifyBodies",
-                                         "Ne_PhysMaterial_CombinePair",
-                                         "RacingVehiclesModule.library",
-                                         "PhysicsMaterialLibrary.records",
-                                         "PhysicsMaterialLibrary.shared_with_contacts",
-                                         "PhysSolverContext.pair_cache"};
-constexpr const char *DAMAGE_ROWS[] = {"PhysicsMaterialLibrary.mechanics_damage"};
-constexpr const char *ROPE_ROWS[] = {"site_Game_Breakable_RopeJointCreate_A", "site_Game_Breakable_RopeJointCreate_B"};
-constexpr const char *CHAIN_ROWS[] = {"site_Game_Breakable_ChainJointCreate", "PhysJointDesc.limits"};
-constexpr const char *ACTIVATION_ROWS[] = {"Game_Breakable_ParseActivation", "Game_Breakable_ParseActivation.proto"};
-constexpr const char *VFX_ROWS[] = {"Car_CollisionVfx_OnContact", "RacingVehiclesModule.vfx_manager",
-                                    "CarLive.collision_listeners"};
 
 }
 
@@ -454,8 +649,7 @@ static std::vector<CoreMixins> physics_mixins()
         g_vehicle_table = swofty::api->resolve("g_Sess_VehicleTable");
         g_vehicle_count = swofty::api->resolve("g_Sess_VehicleCount");
     } else
-        swofty::log(
-            "[physics] contacts, impulses and collision effect thresholds off: the vehicle table is not proven on this build");
+        swofty::log("[physics] contacts, impulses, damage hits and materials off: the vehicle table is not proven on this build");
     std::vector<SwoftyMixin> mixins;
     if (cars && part("world contacts", CONTACT_ROWS, {"site_Car_ContactModify_Exit", "g_Car_Contact_LastRecord"})) {
         g_last_slot = swofty::api->resolve("g_Car_Contact_LastRecord");
@@ -473,12 +667,25 @@ static std::vector<CoreMixins> physics_mixins()
     if (materials) {
         mixins.push_back({"Ne_PhysMaterial_CombinePair", SWOFTY_MIXIN_WRAP, 100, (void *)&combine_pair, (void **)&g_combine});
         g_pending.push_back(&g_materials);
-        if (part("material damage scale", DAMAGE_ROWS))
-            g_pending.push_back(&g_damage);
+        if (part("material damage scale", DAMAGE_SCALE_ROWS))
+            g_pending.push_back(&g_damage_scale);
     }
     if (impulses || materials)
         mixins.push_back(
             {"Ne_PhysUpdateStage_FinishStepNotifyBodies", SWOFTY_MIXIN_WRAP, 90, (void *)&finish_step, (void **)&g_finish_step});
+    if (cars && part("damage hits", DAMAGE_HIT_ROWS, {"Car_BodyDamage_OnCollision", "Car_FrontWing_OnCollision"})) {
+        if (swofty_core::hooks::keep_front_wing_hits(&wing_damage)) {
+            mixins.push_back(
+                {"Car_BodyDamage_OnCollision", SWOFTY_MIXIN_WRAP, 100, (void *)&body_damage, (void **)&g_body_damage});
+            g_pending.push_back(&g_damage_hits);
+            if (part("suspension damage hits", SUSPENSION_DAMAGE_ROWS, {"Car_SuspensionDamage_OnCollision"})) {
+                mixins.push_back({"Car_SuspensionDamage_OnCollision", SWOFTY_MIXIN_WRAP, 100, (void *)&suspension_damage,
+                                  (void **)&g_suspension_damage});
+                g_pending.push_back(&g_suspension_hits);
+            }
+        } else
+            swofty::log("[physics] damage hits off: car.damage's front wing detour is not available");
+    }
     if (part("breakable prop ropes", ROPE_ROWS,
              {"site_Game_Breakable_RopeJointCreate_A", "site_Game_Breakable_RopeJointCreate_B"})) {
         mixins.push_back({"site_Game_Breakable_RopeJointCreate_A", SWOFTY_MIXIN_SITE, 100, (void *)&rope_joint, nullptr});
@@ -489,11 +696,14 @@ static std::vector<CoreMixins> physics_mixins()
         mixins.push_back({"site_Game_Breakable_ChainJointCreate", SWOFTY_MIXIN_SITE, 100, (void *)&chain_joint, nullptr});
         g_pending.push_back(&g_chain);
     }
-    // physics_tuning::apply_activation waits for the prototype: which argument is the component, and when +0xe8 is set.
-    part("breakable prop activation impulse", ACTIVATION_ROWS, {"Game_Breakable_ParseActivation"});
-    if (cars && part("collision effect thresholds", VFX_ROWS, {"Car_CollisionVfx_OnContact"})) {
-        g_vfx_listener = swofty::api->resolve("Car_CollisionVfx_OnContact");
-        g_vfx = true;
+    if (part("breakable prop activation impulse", ACTIVATION_ROWS, {"Game_Breakable_ParseActivation"})) {
+        mixins.push_back(
+            {"Game_Breakable_ParseActivation", SWOFTY_MIXIN_WRAP, 100, (void *)&parse_activation, (void **)&g_parse_activation});
+        g_pending.push_back(&g_activation);
+    }
+    if (part("collision effect thresholds", VFX_ROWS, {"Game_RacingVehicles_Initialise", "Car_CollisionVfx_OnContact"})) {
+        mixins.push_back({"Game_RacingVehicles_Initialise", SWOFTY_MIXIN_WRAP, 100, (void *)&initialise, (void **)&g_initialise});
+        g_pending.push_back(&g_vfx);
     }
     if (!mixins.empty())
         out.push_back({SET, std::move(mixins)});
@@ -508,10 +718,22 @@ static void physics_commit()
     for (std::atomic<bool> *on : g_pending)
         on->store(live, std::memory_order_relaxed);
     g_pending.clear();
-    swofty::log("[physics] physics operations %s", live ? "armed" : "did not install (see the [core] lines)");
+    swofty::log("[physics] physics operations %s: contacts %d, impulses %d, damage hits %d, materials %d, damage scale "
+                "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d",
+                live ? "armed" : "did not install (see the [core] lines)", int(g_contacts.load()), int(g_impulses.load()),
+                int(g_damage_hits.load()), int(g_materials.load()), int(g_damage_scale.load()), int(g_ropes.load()),
+                int(g_chain.load()), int(g_activation.load()), int(g_vfx.load()), int(g_suspension_hits.load()));
 }
 
 static loader::FunctionSet physics_core_set{loader::CoreSetId::physics_ops, physics_mixins, physics_commit};
+
+void physics_ops_flow(uint32_t to, const char *name)
+{
+    if (to != 1 || !name || (std::strcmp(name, "StateUnloadSession") && std::strcmp(name, "StateLoadSession")))
+        return;
+    std::lock_guard<std::mutex> g(g_parsed_lock);
+    g_parsed.clear();
+}
 
 }
 

@@ -9,7 +9,7 @@
 #include <swofty_api.h>
 
 // Physics tuning (SwoftyPhysicsOps): the physics material records by code, the loose barrier props' activation impulse,
-// rope and chain joints, and the car collision effects' scrape speed and impact cooldown. Offsets are the KB build's,
+// rope and chain joints, and the car collision effects' scrape speed and scrape cooldown. Offsets are the KB build's,
 // from research/r1-contact-re.md and re/research/barriers_tecpro_tyres.md; the core turns each part on only when its
 // rows have an independent agree.
 
@@ -69,12 +69,13 @@ struct Library {
     uintptr_t damage = 0;
 };
 
-// From a car (research/r1-contact-re.md round 2): the racing vehicles module is [CarLive +0xd8]; its +0x120 is the
-// material library, +0x128 the MECHANICS extension's index and +0xe0 the collision effects manager. The library's
-// +0x10 is its extension entries (0x18 each, +0 the block's offset in a record) and +0x18 its parsed latch; the
-// records are [[[lib +0x28] +8] +0x28]: +8 base, +0x10 count (u32), +0x18 stride.
+// The racing vehicles module (GameRacingVehicles: Game_RacingVehicles_Initialise's object, also [CarLive +0xd8]):
+// +0x120 the material library, +0x128 the MECHANICS extension's index (-1 when its registration was refused), +0xe0
+// the collision effects manager. The library's +0x10 is its extension entries (0x18 each, +0 the block's offset in a
+// record); the records are [[[lib +0x28] +8] +0x28]: +8 base, +0x10 count (u32), +0x18 stride. The stride and the
+// block offsets are set at run time (stride = align16(extension bytes + 0x50)), so both are read, never assumed.
 constexpr uintptr_t CAR_MODULE = 0xd8, MODULE_VFX = 0xe0, MODULE_LIBRARY = 0x120, MODULE_MECHANICS = 0x128;
-constexpr uintptr_t LIB_EXTENSIONS = 0x10, LIB_PARSED = 0x18, LIB_WORLD = 0x28, WORLD_STORE = 0x8, STORE_ARRAY = 0x28,
+constexpr uintptr_t LIB_EXT_BYTES = 0x8, LIB_EXTENSIONS = 0x10, LIB_WORLD = 0x28, WORLD_STORE = 0x8, STORE_ARRAY = 0x28,
                     ARRAY_BASE = 0x8, ARRAY_COUNT = 0x10, ARRAY_STRIDE = 0x18, EXTENSION_STRIDE = 0x18, EXTENSIONS_FROM = 0x50,
                     MECHANICS_DAMAGE = 0x5c;
 
@@ -86,20 +87,22 @@ template <class Read> bool read_ptr(uintptr_t at, Read &&read, uintptr_t &out)
 
 template <class Read> bool library_of(uintptr_t module, Read &&read, Library &out)
 {
-    uintptr_t lib, world, store, arr, base, stride = 0, entries, block = 0;
-    uint32_t count = 0, mechanics = 0;
-    uint8_t parsed = 0;
-    if (!read_ptr(module + MODULE_LIBRARY, read, lib) || !read(lib + LIB_PARSED, &parsed, 1) || !parsed ||
-        !read_ptr(lib + LIB_WORLD, read, world) || !read_ptr(world + WORLD_STORE, read, store) ||
-        !read_ptr(store + STORE_ARRAY, read, arr) || !read_ptr(arr + ARRAY_BASE, read, base) ||
-        !read(arr + ARRAY_COUNT, &count, sizeof count) || !read(arr + ARRAY_STRIDE, &stride, sizeof stride))
+    uintptr_t lib, world, store, arr, base, stride = 0, entries, block = 0, ext_bytes = 0;
+    uint32_t count = 0;
+    int32_t mechanics = -1;
+    if (!read_ptr(module + MODULE_LIBRARY, read, lib) || !read_ptr(lib + LIB_WORLD, read, world) ||
+        !read_ptr(world + WORLD_STORE, read, store) || !read_ptr(store + STORE_ARRAY, read, arr) ||
+        !read_ptr(arr + ARRAY_BASE, read, base) || !read(arr + ARRAY_COUNT, &count, sizeof count) ||
+        !read(arr + ARRAY_STRIDE, &stride, sizeof stride) || !read(lib + LIB_EXT_BYTES, &ext_bytes, sizeof ext_bytes))
         return false;
-    if (!count || count > MAX_MATERIALS || stride < field_offset(CORE_FIELDS) || stride > 0x1000)
+    if (!count || count > MAX_MATERIALS || stride < field_offset(CORE_FIELDS) || stride > 0x1000 ||
+        stride != ((ext_bytes + EXTENSIONS_FROM + 15) & ~uintptr_t(15)))
         return false;
     out = {base, count, uint32_t(stride), 0};
-    if (read(module + MODULE_MECHANICS, &mechanics, sizeof mechanics) && mechanics < 8 &&
-        read_ptr(lib + LIB_EXTENSIONS, read, entries) && read(entries + mechanics * EXTENSION_STRIDE, &block, sizeof block) &&
-        block >= EXTENSIONS_FROM && block + MECHANICS_DAMAGE + 4 <= stride)
+    if (read(module + MODULE_MECHANICS, &mechanics, sizeof mechanics) && mechanics >= 0 && mechanics < 16 &&
+        read_ptr(lib + LIB_EXTENSIONS, read, entries) &&
+        read(entries + uintptr_t(mechanics) * EXTENSION_STRIDE, &block, sizeof block) && block >= EXTENSIONS_FROM &&
+        block + MECHANICS_DAMAGE + 4 <= stride)
         out.damage = block + MECHANICS_DAMAGE;
     return true;
 }
@@ -312,36 +315,101 @@ inline bool apply_chain(const Breakables &b, uintptr_t desc)
     return any;
 }
 
-// After Game_Breakable_ParseActivation: a TecPro or tyre wall prop (by the name at +0x28) gets the set impulse.
-template <class ReadName> bool apply_activation(const Breakables &b, uintptr_t comp, ReadName &&name_of)
+// A Breakables component's activation impulse (comp+0xe8) is written only by Game_Breakable_ParseActivation and read
+// by its contact callback on every contact, so a write after the parse holds for the component's life. Components
+// are built again at each session load (Restart Session keeps them), so the parsed TecPro and tyre wall components
+// are kept for the session and a later set reaches them. Plastic and polystyrene props copy the value into their geom
+// at setup and are not among them.
+struct ParsedProp {
+    uintptr_t comp = 0, name = 0;
+    int prop = -1;
+    float stock = 0, value = 0;
+};
+
+constexpr uint32_t MAX_PARSED_PROPS = 1024;
+
+class ParsedProps {
+public:
+    // Keeps one component; false when the session's list is full.
+    bool remember(const ParsedProp &p)
+    {
+        for (uint32_t i = 0; i < n_; i++)
+            if (p_[i].comp == p.comp) {
+                p_[i] = p;
+                return true;
+            }
+        if (n_ == MAX_PARSED_PROPS)
+            return false;
+        p_[n_++] = p;
+        return true;
+    }
+
+    // Writes value (0: each component's parsed value) into every kept component of a prop kind. A component is only
+    // written while it still holds the name pointer and the value it had when last written, so one freed and reused
+    // since is left alone and forgotten.
+    template <class Read> uint32_t rewrite(uint32_t prop, float value, Read &&read)
+    {
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < n_; i++) {
+            ParsedProp &p = p_[i];
+            if (p.prop != int(prop))
+                continue;
+            uintptr_t name = 0;
+            float now = 0;
+            if (!read(p.comp + BREAKABLE_NAME, &name, sizeof name) || name != p.name ||
+                !read(p.comp + BREAKABLE_ACTIVATION, &now, sizeof now) || std::memcmp(&now, &p.value, sizeof now)) {
+                p.prop = -1;
+                continue;
+            }
+            p.value = value != 0 ? value : p.stock;
+            *reinterpret_cast<float *>(p.comp + BREAKABLE_ACTIVATION) = p.value;
+            n++;
+        }
+        return n;
+    }
+
+    void clear() { n_ = 0; }
+    uint32_t count() const { return n_; }
+
+private:
+    ParsedProp p_[MAX_PARSED_PROPS];
+    uint32_t n_ = 0;
+};
+
+// After Game_Breakable_ParseActivation(comp, props) returned 0 (a non-zero return left the fields untouched): a
+// TecPro or tyre wall component (by the name at [comp+0x28]) takes the set impulse and is kept for later sets.
+// name_of(address) gives the name string at an address.
+template <class Read, class NameOf>
+bool parsed_activation(const Breakables &b, ParsedProps &props, int parsed, uintptr_t comp, Read &&read, NameOf &&name_of)
 {
-    int prop = prop_of_name(name_of(comp + BREAKABLE_NAME));
-    if (prop < 0 || !b.changed(uint32_t(prop), SWOFTY_BREAKABLE_ACTIVATION_IMPULSE))
+    uintptr_t name = 0;
+    float stock = 0;
+    if (parsed != 0 || !comp || !read_ptr(comp + BREAKABLE_NAME, read, name) ||
+        !read(comp + BREAKABLE_ACTIVATION, &stock, sizeof stock))
         return false;
-    *reinterpret_cast<float *>(comp + BREAKABLE_ACTIVATION) = b.get(uint32_t(prop), SWOFTY_BREAKABLE_ACTIVATION_IMPULSE);
+    int prop = prop_of_name(name_of(name));
+    if (prop < 0)
+        return false;
+    float value = stock;
+    if (b.changed(uint32_t(prop), SWOFTY_BREAKABLE_ACTIVATION_IMPULSE)) {
+        value = b.get(uint32_t(prop), SWOFTY_BREAKABLE_ACTIVATION_IMPULSE);
+        *reinterpret_cast<float *>(comp + BREAKABLE_ACTIVATION) = value;
+    }
+    props.remember({comp, name, prop, stock, value});
     return true;
 }
 
-// The car collision effects manager: [module +0xe0], also the ctx Car_CollisionVfx_OnContact is registered with in each
-// car's 15 collision listener slots {fn, ctx} at CarLive +0x9db8; the core takes it only when both agree. +0x5a0 is
-// the slide speed a scrape needs, +0x5a4 the impact cooldown (s); Game_RacingVehicles_Initialise sets them once from
-// constants (1.0, 0.2) when it builds the manager, and nothing else writes them.
-constexpr uintptr_t CAR_LISTENERS = 0x9db8, LISTENER_STRIDE = 0x10;
-constexpr uint32_t LISTENER_SLOTS = 15;
+// The car collision effects manager (CarCollisionVfx), [module +0xe0], taken from Game_RacingVehicles_Initialise's
+// object after it returns. +0x5a0 is the slide speed above which a scrape effect spawns, +0x5a4 the seconds between
+// one car's scrape effects; Initialise copies both from constants (1.0, 0.2) when it builds the manager, and nothing
+// else writes them.
 constexpr uintptr_t VFX_FIELDS[SWOFTY_COLLISION_VFX_FIELD_COUNT] = {0x5a0, 0x5a4};
 constexpr Range VFX_RANGES[SWOFTY_COLLISION_VFX_FIELD_COUNT] = {{0, 100}, {0, 10}};
 
-template <class Read> uintptr_t vfx_manager(uintptr_t car, uintptr_t on_contact, Read &&read)
+template <class Read> uintptr_t vfx_manager(uintptr_t module, Read &&read)
 {
-    uintptr_t module, mgr;
-    if (!car || !on_contact || !read_ptr(car + CAR_MODULE, read, module) || !read_ptr(module + MODULE_VFX, read, mgr))
-        return 0;
-    for (uint32_t i = 0; i < LISTENER_SLOTS; i++) {
-        uintptr_t slot = car + CAR_LISTENERS + uintptr_t(i) * LISTENER_STRIDE, fn = 0, ctx = 0;
-        if (read(slot, &fn, sizeof fn) && fn == on_contact && read(slot + 8, &ctx, sizeof ctx))
-            return ctx == mgr ? mgr : 0;
-    }
-    return 0;
+    uintptr_t mgr;
+    return module && read_ptr(module + MODULE_VFX, read, mgr) ? mgr : 0;
 }
 
 inline bool vfx_valid(uint32_t field, float value)

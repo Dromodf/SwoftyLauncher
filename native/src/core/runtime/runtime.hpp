@@ -279,6 +279,8 @@ void session_loader_flow(uint32_t to, const char *name);
 // is ready (part_pool.cpp).
 void part_pool_setup();
 void part_pool_flow(uint32_t to, const char *name);
+// Forgets the session's parsed barrier components as a session unloads or loads (hooks/physics_ops.cpp).
+void physics_ops_flow(uint32_t to, const char *name);
 // Finds the route record behind the load-stall report's front end boot route section (boot_route.cpp).
 void boot_route_setup();
 void tyre_models_tick();
