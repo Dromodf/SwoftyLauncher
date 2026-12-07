@@ -549,6 +549,22 @@ static void test_hud()
     expect(at(true, fv::SPECTATING, 0) == true, "spectating shows the spectator HUD");
     expect(!at(false, 0, 0) && s.hud_visible == 0 && s.hud_hidden_by == 0, "losing the flow clears the fields");
 
+    auto camera_at = [&](uint32_t kind, bool valid) {
+        fv::State v;
+        v.kind = kind;
+        v.valid = valid;
+        hud::apply_camera(s, v);
+        return swofty::live::camera(s);
+    };
+    expect(!camera_at(fv::UNKNOWN, false) && !(s.have & SWOFTY_LIVE_SHAVE_CAMERA), "no view state: the camera bit stays clear");
+    expect(camera_at(fv::COCKPIT, true) == uint8_t(SWOFTY_LIVE_CAMERA_COCKPIT) && swofty::live::camera_in_cockpit(s),
+           "the cockpit camera");
+    expect(camera_at(fv::CHASE_FAR, true) == uint8_t(SWOFTY_LIVE_CAMERA_CHASE_FAR) && !swofty::live::camera_in_cockpit(s),
+           "the far chase camera is not the cockpit");
+    expect(camera_at(fv::NOSE_ALT, true) == uint8_t(SWOFTY_LIVE_CAMERA_NOSE_ALT), "the alternative nose camera");
+    expect(!camera_at(fv::UNKNOWN, true) && s.camera == SWOFTY_LIVE_CAMERA_UNKNOWN, "a menu names no camera");
+    expect(!camera_at(fv::WING, false) && !swofty::live::camera_in_cockpit(s), "an invalid state clears it");
+
     hud::Bridge b;
     auto step = [&](uint32_t flags, uint32_t pause, uint64_t now) {
         hud::apply(s, b.step(hud::from_view(true, flags, pause), now));

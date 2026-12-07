@@ -1933,6 +1933,7 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_SHAVE_START_LIGHTS (1ull << 19)
 #define SWOFTY_LIVE_SHAVE_HUD (1ull << 20)
 #define SWOFTY_LIVE_SHAVE_MFD (1ull << 21)
+#define SWOFTY_LIVE_SHAVE_CAMERA (1ull << 22)
 
 #define SWOFTY_LIVE_NO_CAR 0xff
 #define SWOFTY_LIVE_SC_DEPLOYED 0
@@ -1947,6 +1948,19 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_HUD_PAUSED 16
 
 #define SWOFTY_LIVE_MFD_CLOSED 0xff
+
+#define SWOFTY_LIVE_CAMERA_UNKNOWN 0
+#define SWOFTY_LIVE_CAMERA_COCKPIT 1
+#define SWOFTY_LIVE_CAMERA_TCAM 2
+#define SWOFTY_LIVE_CAMERA_TCAM_OFFSET 3
+#define SWOFTY_LIVE_CAMERA_CHASE_NEAR 4
+#define SWOFTY_LIVE_CAMERA_CHASE_FAR 5
+#define SWOFTY_LIVE_CAMERA_OTHER 6
+#define SWOFTY_LIVE_CAMERA_TRACKSIDE 7
+#define SWOFTY_LIVE_CAMERA_REVERSE_POD 8
+#define SWOFTY_LIVE_CAMERA_NOSE 9
+#define SWOFTY_LIVE_CAMERA_NOSE_ALT 10
+#define SWOFTY_LIVE_CAMERA_WING 11
 
 #define SWOFTY_LIVE_MODE_UNKNOWN 0
 #define SWOFTY_LIVE_MODE_GRAND_PRIX 1
@@ -2013,7 +2027,11 @@ typedef struct SwoftyLiveSession {
        the game's UDP Car Telemetry packet (m_mfdPanelIndex), so it needs the game's UDP telemetry output on. It takes
        the first byte of what was pad2[2]. */
     uint8_t mfd_panel;
-    uint8_t pad2;
+    /* The camera the game shows (SWOFTY_LIVE_SHAVE_CAMERA): SWOFTY_LIVE_CAMERA_*, the player's on-board camera while
+       driving (cockpit, T-cam, chase, nose, wing), else what the view state classifies (a trackside or replay
+       camera). From the camera the game sets on its first viewport (the [view] kind=... log lines). It takes what
+       was pad2. */
+    uint8_t camera;
     uint32_t reserved[1];
 } SwoftyLiveSession;
 

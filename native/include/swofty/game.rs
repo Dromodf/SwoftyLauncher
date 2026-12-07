@@ -4558,6 +4558,7 @@ pub type Game_Apply_PresetTeamName_t = unsafe extern "C" fn(game_mode: *mut c_vo
 pub type Game_Apply_PresetTimeOfDay_t = unsafe extern "C" fn(game_mode: *mut c_void, prefix: *const c_char);
 pub type Game_Apply_PresetTrackName_t = unsafe extern "C" fn(game_mode: *mut c_void, prefix: *const c_char);
 pub type Game_Apply_PresetWeather_t = unsafe extern "C" fn(game_mode: *mut c_void, prefix: *const c_char);
+pub type Game_AudioF1Car_Setup_t = unsafe extern "C" fn(car_audio: *mut c_void, init: *mut c_void) -> c_int;
 pub type Game_BaseGameModeSetupDataContract_UpdateSelectedTrackContextual_t =
     unsafe extern "C" fn(contract: *mut c_void);
 pub type Game_Build_CustomisationCatalogue_t = unsafe extern "C" fn(catalogue: *mut c_void);
@@ -9123,6 +9124,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_AudioF1Car_Setup: Binding = Binding {
+        id: "Game_AudioF1Car_Setup",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_AutoResetToTrack_FireDeferred: Binding = Binding {
         id: "Game_AutoResetToTrack_FireDeferred",
         kind: "func",
@@ -9205,6 +9211,11 @@ pub mod bindings {
     };
     pub const Game_CameraHelicopter_Reset: Binding = Binding {
         id: "Game_CameraHelicopter_Reset",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_Camera_SetForViewport: Binding = Binding {
+        id: "Game_Camera_SetForViewport",
         kind: "func",
         status: Status::Experimental,
     };
@@ -12960,6 +12971,11 @@ pub mod bindings {
     };
     pub const Game_ReplayBuffer_WriteStats: Binding = Binding {
         id: "Game_ReplayBuffer_WriteStats",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_ReplayCamera_SetFocusVehicle: Binding = Binding {
+        id: "Game_ReplayCamera_SetFocusVehicle",
         kind: "func",
         status: Status::Experimental,
     };

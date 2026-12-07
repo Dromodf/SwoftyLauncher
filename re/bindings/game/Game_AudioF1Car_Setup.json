@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1409f4fa0.c",
    "notes": "V4387 vtable 0x145666d20 slot +0x18 confirmed; audio.audio_car_data.%s. and bundle_name strings present; vtable/indirect"
+  },
+  {
+   "date": "2026-12-04",
+   "verifier": "HypeZ85",
+   "kind": "func",
+   "item": "Game_AudioF1Car_Setup",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1409f4ff0-0x1409f9c26 on steam-26566308;xref:0x145668d38",
+   "notes": "gh:HypeZ85 Re-read on Steam (KB+0x50, vtable cell 0x145668d38 = KB 0x145666d38): rcx = car audio object, rdx = init; switchName looked up by vcall +8 on init+0xf0, then +0xe8, then +0xe0; its Wwise id stored at car_audio+0x1058; the label formats 'audio.audio_car_data.%s.' and the fields read include bundle_name, detonations_category, safety_car, cabin_radio, left_right_panning and the wing/windscreen/engine/exhaust offsets. Matches the prototype and the notes."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "HypeZ85",
+   "date": "2026-12-04",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1409f4ff0",
+    "target": "0x1409f4ff0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "3033fde91cecfb16d3f6acf93735c5c876f21ca29372cb14fdb38c7df21da4c7"
+  }
+ ]
 }

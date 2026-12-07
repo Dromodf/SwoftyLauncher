@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1406ae650.c;xref:0x1406ae141",
    "notes": "V8001 name and concrete claims match decomp"
+  },
+  {
+   "date": "2026-12-04",
+   "verifier": "HypeZ85",
+   "kind": "func",
+   "item": "Game_ReplayCamera_SetFocusVehicle",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1406ae690-0x1406ae944 on steam-26566308;xref:0x1406ae181,0x142c082a7,0x1406aee50",
+   "notes": "gh:HypeZ85 Re-read on Steam (KB+0x40): (cam rcx, vehicle index dl, mode r8b, component r9); stores mode at cam+0x15; index 0xff returns unless cam+0x29, else sets bit cam+0xc in [cam+0x48]+0x60 (stride 0x14) for the old index and loads preset 'spectator_default_1'; mode 0 tail-jumps to Game_ReplayCamera_ApplyFocusVehicle_Crossfade(cam, idx); mode 1 uses r9 (looked up when 0) then the NamedCamera variant. Matches the notes."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "HypeZ85",
+   "date": "2026-12-04",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1406ae690",
+    "target": "0x1406ae690"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "861e02781219b6fa1e6e941302814961999d6c425742a9f1551c0cb365d3bc07"
+  }
+ ]
 }
