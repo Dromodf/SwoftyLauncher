@@ -4092,12 +4092,8 @@ pub type Ai_TrackLine_FindSideMarkerInCorner_t = unsafe extern "C" fn(
     spline_data: *mut c_void,
     route_idx: c_int,
 );
-pub type Ai_Unk_140662de0_t = unsafe extern "C" fn(
-    self_: *mut c_void,
-    rec: *mut AiCarRecord,
-    unused: *mut c_void,
-    span: *mut c_void,
-);
+pub type Ai_Unk_140662de0_t =
+    unsafe extern "C" fn(self_: *mut c_void, rec: *mut AiCarRecord, unused: *mut c_void, span: *mut c_void);
 pub type Ai_Update_DriverTick_t = unsafe extern "C" fn(ai_driver: *mut c_void, dt: f32, ai_ctx: *mut c_void);
 pub type Ai_Update_VehicleDriver_t = unsafe extern "C" fn(ctl: *mut u8, ctx: *mut c_void);
 pub type Ai_Write_AdaptiveAiSessionRecord_t =
