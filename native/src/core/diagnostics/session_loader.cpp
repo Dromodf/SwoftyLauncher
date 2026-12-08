@@ -173,6 +173,7 @@ size_t session_loader_report(char *out, size_t cap, void (*name)(char *out, size
     std::snprintf(s.world_proof, sizeof s.world_proof, "%s", world_proof_line);
     s.image_base = image ? uint64_t(reinterpret_cast<uintptr_t>(image)) : 0;
     s.world_proven = s.world_proven && s.image_base && sl::world_task_vtables(runtime::running_build(), s.world_vtable);
+    s.world_loose = !s.world_proven && s.unload_proven && s.image_base != 0;
     if (s.world_proven)
         for (uint64_t &v : s.world_vtable)
             v += s.image_base;
@@ -183,7 +184,8 @@ size_t session_loader_report(char *out, size_t cap, void (*name)(char *out, size
 
 void session_loader_flow(uint32_t to, const char *name)
 {
-    if (to != 1 || !name || std::strcmp(name, "StateUnloadSession") || off.load() || !world_decoded.load())
+    bool loose = !world_decoded.load() && unload_decoded.load();
+    if (to != 1 || !name || std::strcmp(name, "StateUnloadSession") || off.load() || !(world_decoded.load() || loose))
         return;
     uint64_t now = GetTickCount64(), last = entering_ms.load();
     if (last && now - last < 1000)
@@ -191,8 +193,8 @@ void session_loader_flow(uint32_t to, const char *name)
     entering_ms.store(now);
     HMODULE image = GetModuleHandleA(nullptr);
     uint64_t base = image ? uint64_t(reinterpret_cast<uintptr_t>(image)) : 0;
-    uint64_t vt[2];
-    if (!base || !sl::world_task_vtables(runtime::running_build(), vt)) {
+    uint64_t vt[2] = {};
+    if (!base || (!loose && !sl::world_task_vtables(runtime::running_build(), vt))) {
         swofty::log("[stall] unload entering: world tasks not decoded on this build");
         return;
     }
@@ -204,7 +206,7 @@ void session_loader_flow(uint32_t to, const char *name)
         swofty::log("[stall] unload entering: no session loader seen yet");
         return;
     }
-    sl::capture_worlds(read_game, loader, base, vt, entering_set);
+    sl::capture_worlds(read_game, loader, base, vt, entering_set, loose);
     if (!entering_set.read) {
         swofty::log("[stall] unload entering: loader 0x%llx +0x200 module list not readable", (unsigned long long)loader);
         return;
