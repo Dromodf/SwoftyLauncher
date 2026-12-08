@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144678300.c;xref:0x144677747",
    "notes": "V6742 +0x2534,+0x67c,+0x32c..+0x338, call 0x144676a80 verified"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144678300",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144678300.c",
+   "notes": "V13083 blind re-read of the cached decomp: combines masses/COMs (weighted averages), builds inertia tensor with exp2f and plank shape, writes matrices to +0x170..0x1cc; update mass/inertia"
   }
  ],
  "proofs": []

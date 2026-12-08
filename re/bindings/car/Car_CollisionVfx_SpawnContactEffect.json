@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144705fc0.c;xref:0x14470471e",
    "notes": "V3727 name, offsets and callers match decompile"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144705fc0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144705fc0.c",
+   "notes": "V13085 blind re-read of the cached decomp: stores contact effect data into double-buffered struct, transforms matrices and calls EmitContactParticle; spawn contact effect"
   }
  ],
  "proofs": []

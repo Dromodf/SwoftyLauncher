@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144631a50.c;xref:0x14462fa85",
    "notes": "V6797 Mode 3/7 plus per-wheel bits <<3..6 from +0x9e4..+0x9e7 confirmed; hypothesis."
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144631a50",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144631a50.c",
+   "notes": "V13076 blind re-read of the cached decomp: builds wheel visibility bitmask from four wheel states (bits 3..6) and queues Car_Chassis_QueueWheelRenderUpdate; update wheel visibility"
   }
  ],
  "proofs": []

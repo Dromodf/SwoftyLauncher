@@ -480,6 +480,11 @@ inline constexpr address<"Car_Assets_CreateSystemForPerformanceMode"> Car_Assets
 inline constexpr address<"Car_BrakeEcu_ApplyBias"> Car_BrakeEcu_ApplyBias{}; // L2 experimental
 inline constexpr address<"Car_Build_VtfComponents"> Car_Build_VtfComponents{}; // L2 experimental
 inline constexpr address<"Car_Chassis_Build"> Car_Chassis_Build{}; // L3 stable
+using Car_Chassis_UpdateMassInertia_t = void(void *chassis);
+inline constexpr fn<"Car_Chassis_UpdateMassInertia", Car_Chassis_UpdateMassInertia_t> Car_Chassis_UpdateMassInertia{}; // L2 experimental
+inline constexpr address<"Car_Chassis_UpdateWheelVisibility"> Car_Chassis_UpdateWheelVisibility{}; // L2 experimental
+inline constexpr address<"Car_CollisionVfx_SpawnContactEffect"> Car_CollisionVfx_SpawnContactEffect{}; // L2 experimental
+inline constexpr address<"Car_Collision_UpdateHullFilter"> Car_Collision_UpdateHullFilter{}; // L2 experimental
 using Car_Create_DetachablePart_t = void *(void *part_manager, void **cb, uint32_t *name_id, int32_t *params, float k);
 inline constexpr fn<"Car_Create_DetachablePart", Car_Create_DetachablePart_t> Car_Create_DetachablePart{}; // L2 experimental
 inline constexpr address<"Car_Deformation_AcquireParticles"> Car_Deformation_AcquireParticles{}; // L2 experimental
@@ -549,6 +554,7 @@ inline constexpr fn<"Car_Tyre_SetWearFactor", Car_Tyre_SetWearFactor_t> Car_Tyre
 inline constexpr address<"Car_Tyre_Step"> Car_Tyre_Step{}; // L2 experimental
 inline constexpr address<"Car_Tyre_UpdateWear"> Car_Tyre_UpdateWear{}; // L2 experimental
 inline constexpr address<"Car_TyresPitstopComplete_ForCarPair"> Car_TyresPitstopComplete_ForCarPair{}; // L2 experimental
+inline constexpr address<"Car_Tyres_ApplySetToCar"> Car_Tyres_ApplySetToCar{}; // L2 experimental
 inline constexpr address<"Car_Tyres_ApplyStateToCarPair"> Car_Tyres_ApplyStateToCarPair{}; // L2 experimental
 inline constexpr address<"Car_Tyres_CompletePitstopForCarList"> Car_Tyres_CompletePitstopForCarList{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_ApplyToVehicle"> Car_Upgrades_ApplyToVehicle{}; // L3 experimental

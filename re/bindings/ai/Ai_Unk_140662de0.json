@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/140662de0.c",
    "notes": "V4721 string/behaviour in decomp matches name; vtable/indirect"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140662de0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140662de0.c",
+   "notes": "V13012 blind re-read of the cached decomp: neutral Unk: AI interval handling (calls AddBlockedInterval, AddWeightedRange, MergeInsert); description consistent"
   }
  ],
  "proofs": []

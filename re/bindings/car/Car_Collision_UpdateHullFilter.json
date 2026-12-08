@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/14464dbe0.c;xref:0x14464c65d",
    "notes": "V6799 Filter statics 0x146ce8994/8998 selected from car fields, UpdateBodyBroadphase/CommitBody confirmed."
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14464dbe0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14464dbe0.c",
+   "notes": "V13079 blind re-read of the cached decomp: sets disabled-bit and collision filter byte +0x164 on body set per mode flags (uses globals 146ce8994/8998) and updates broadphase; hull filter update"
   }
  ],
  "proofs": []
