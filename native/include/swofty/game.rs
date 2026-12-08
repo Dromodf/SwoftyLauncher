@@ -8951,6 +8951,21 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const FeInput_Add_PlayerProvider: Binding = Binding {
+        id: "FeInput_Add_PlayerProvider",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const FeInput_RemoveAll_PlayerProviders: Binding = Binding {
+        id: "FeInput_RemoveAll_PlayerProviders",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const FeInput_Remove_PlayerProvider: Binding = Binding {
+        id: "FeInput_Remove_PlayerProvider",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const FeTile_Add_EraTile: Binding = Binding {
         id: "FeTile_Add_EraTile",
         kind: "func",
@@ -20623,6 +20638,21 @@ pub mod bindings {
     };
     pub const Sess_WinnerSequence_Update: Binding = Binding {
         id: "Sess_WinnerSequence_Update",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Snd_AudioF1Car_Update_StateFlagEvents: Binding = Binding {
+        id: "Snd_AudioF1Car_Update_StateFlagEvents",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Snd_Job_AllocAndCreate: Binding = Binding {
+        id: "Snd_Job_AllocAndCreate",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Snd_Job_ScheduleWithDependency: Binding = Binding {
+        id: "Snd_Job_ScheduleWithDependency",
         kind: "func",
         status: Status::Experimental,
     };
