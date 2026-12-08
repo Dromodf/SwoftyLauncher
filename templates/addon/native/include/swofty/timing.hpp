@@ -478,9 +478,11 @@ private:
     std::array<RowLeaves, max_rows> row_{};
 };
 
-// Live adapter. A field the live layer does not give (its have bit clear, or no source yet) is left empty:
-// names (code), lap total, lap and sector times, best laps and the purple and green flags stay at their
-// defaults; the tower shows the gap of those as unavailable.
+// Live adapter. A field the live layer does not give (its have bit clear, or no
+// source yet) is left empty: lap total, lap and sector times, best laps and the
+// purple and green flags stay at their defaults; the tower shows the gap of
+// those as unavailable. The code is live::name_code (empty for a human-driven
+// car).
 
 inline Session::Flag header_flag(const live::Session &s)
 {
@@ -541,6 +543,9 @@ inline void from_live(const live::Car &c, Car &out, std::string_view team_key = 
         out.stop_go = c.stop_go;
     }
     std::snprintf(out.team_key, sizeof out.team_key, "%.*s", int(team_key.size()), team_key.data());
+    if (auto code = live::name_code(c.vehicle);
+        code && code->size() < sizeof out.code)
+      std::memcpy(out.code, code->c_str(), code->size() + 1);
 }
 
 // Reads the live session and classification and updates the tower; false (and the tower cleared to off) while the
