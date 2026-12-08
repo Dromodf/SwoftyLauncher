@@ -123,6 +123,21 @@ mod tests {
                 );
             }
         }
+        let group = "career.my_team_sponsors.MyTeamSponsorsDataGroup_N";
+        assert!(has(group, "+my_team_sponsors.secondary_sponsor"));
+        assert!(has(group, "+my_team_sponsors.title_sponsor"));
+        assert!(has(group, "+team_primary_sponsors.team_primary_sponsor"));
+        for kind in ["secondary_sponsor", "title_sponsor"] {
+            let sponsor = format!("{group}.my_team_sponsors.{kind}_N");
+            assert!(has(&sponsor, "sponsor_type"), "{kind}");
+            assert!(has(&sponsor, "+sponsor_loyalty_track"), "{kind}");
+            let track = format!("{sponsor}.sponsor_loyalty_track_N");
+            assert!(has(&track, "+sponsor_loyalty_level"), "{kind}");
+            assert!(
+                has(&format!("{track}.sponsor_loyalty_level_N"), "decal"),
+                "{kind}"
+            );
+        }
         let presets = "car_setup.presets.vehicle_package_setups_N";
         let setups = keys.get(presets).unwrap();
         assert_eq!(
