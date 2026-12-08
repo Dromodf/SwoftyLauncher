@@ -19,7 +19,10 @@ struct Row {
 
 inline uint32_t team_of(uint32_t key) { return key >> 16; }
 
-inline bool race_seat(const Row &r) { return r.team != NO_TEAM && (r.position == NO_POSITION || r.position <= LAST_RACE_POSITION); }
+inline bool race_seat(const Row &r)
+{
+    return r.team != NO_TEAM && (r.position == NO_POSITION || r.position <= LAST_RACE_POSITION);
+}
 
 inline bool has_race_seat(const std::vector<Row> &rows, uint32_t team)
 {

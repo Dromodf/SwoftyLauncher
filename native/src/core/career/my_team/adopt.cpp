@@ -1347,8 +1347,9 @@ private:
         if (adopt_offered)
             swofty::log("[myteam] adopt %s", guards::install_state(armed, "armed: a My Team career can run a real grid team"));
         if (assign_slot_offered)
-            swofty::log("[myteam] season move guard %s",
-                        guards::install_state(move_armed, "armed: a driver market move onto a team with no race seat is skipped"));
+            swofty::log(
+                "[myteam] season move guard %s",
+                guards::install_state(move_armed, "armed: a driver market move onto a team with no race seat is skipped"));
     }
 };
 
