@@ -371,11 +371,17 @@ bool line_up(uintptr_t setup, uint32_t team, uint32_t teammate)
             return false;
         for (auto &r : now)
             if (live::human(r.rec) == human && al::same_driver(live::driver_of(r.rec), driver) &&
-                (al::same_team(r.rec.team_stat_id, team) || (!human && plan.recruit >= 0 && live::teamless(r.rec))))
+                (al::same_team(r.rec.team_stat_id, team) ||
+                 (!human && plan.recruit >= 0 && (live::teamless(r.rec) || al::same_driver(driver, plan.keep)))))
                 return out = r, true;
         return false;
     };
-    if (plan.recruit >= 0)
+    if (plan.seated_elsewhere)
+        swofty::log("[myteam] adopt: %s is seated on %s; he moves to the adopted team as the teammate and his old seat is "
+                    "left for the season's line-up",
+                    label(live::stat_of(plan.keep), false).c_str(),
+                    label(live::stat_of(rows[size_t(plan.recruit)].rec.team_stat_id), true).c_str());
+    else if (plan.recruit >= 0)
         swofty::log("[myteam] adopt: the game seated the player in %s's place; he is brought back as the teammate",
                     label(live::stat_of(plan.keep), false).c_str());
     else if (teammate != al::NONE && !al::same_driver(plan.keep, teammate))
@@ -392,7 +398,7 @@ bool line_up(uintptr_t setup, uint32_t team, uint32_t teammate)
         live::Row r;
         if (al::none(d) || !row_of(d, human, r))
             continue;
-        int pos = live::position_of(r.rec);
+        int pos = !human && plan.seated_elsewhere ? -1 : live::position_of(r.rec);
         uint16_t field = al::other_seat(r.rec.team_position, pos, player_pos);
         if (human)
             player_pos = pos;
