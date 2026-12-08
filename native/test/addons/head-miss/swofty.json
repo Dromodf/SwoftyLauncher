@@ -20,7 +20,7 @@
     },
     {
       "id": "swofty.swofty-seasons-2009",
-      "version": ">=1.0.2"
+      "version": ">=1.0.0"
     }
   ],
   "load_after": [
