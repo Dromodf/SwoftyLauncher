@@ -99,7 +99,11 @@ std::vector<pu::Seat> seats_of(uintptr_t e)
     return out;
 }
 
-std::string last_report;
+std::string &last_report()
+{
+    static std::string text;
+    return text;
+}
 
 void say(const std::string &text) { swofty::log("[career] %s", text.c_str()); }
 
@@ -143,7 +147,7 @@ PowerUnits follow_power_units(const char *why)
         report = pu::summary_line(why, done, missing.size(), write);
     if (!missing.empty())
         report += (report.empty() ? "" : "\n") + pu::diagnostics_line(why, seats, now, missing, drivers, teams);
-    if (!report.empty() && report != last_report) {
+    if (!report.empty() && report != last_report()) {
         size_t at = 0;
         while (at <= report.size()) {
             size_t nl = report.find('\n', at);
@@ -153,7 +157,7 @@ PowerUnits follow_power_units(const char *why)
             at = nl + 1;
         }
     }
-    last_report = report;
+    last_report() = report;
     return res;
 }
 
