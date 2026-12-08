@@ -1,5 +1,7 @@
 #include "core/diagnostics/session_loader.hpp"
 #include "core/diagnostics/session_loader_logic.hpp"
+#include "core/diagnostics/unload_unstick_logic.hpp"
+#include "core/guards/env.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/runtime.hpp"
@@ -11,10 +13,12 @@
 #include <swofty/mixin.hpp>
 
 #include <atomic>
+#include <memory>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <thread>
 
 // Entry probes for the load-stall report's session loader section (session_loader_logic.hpp). Trace-only mid hooks at
 // the first instruction of Game_StreamingAssetLoadTask_Update, which the loader's tick runs every frame while the
@@ -26,6 +30,7 @@
 namespace {
 
 namespace sl = runtime::session_loader;
+namespace uu = runtime::unload_unstick;
 namespace bp = runtime::build_proof;
 
 constexpr const char *UPDATE = "Game_StreamingAssetLoadTask_Update";
@@ -110,6 +115,64 @@ sl::Seen seen_of(const Probe &p)
 }
 
 constinit sl::Snapshot snapshot{};
+constinit std::atomic<bool> unstick_running{false};
+constinit std::atomic<bool> unstick_off{false};
+
+constexpr uint64_t kUnstickPollMs = 500;
+constexpr uint64_t kUnstickGiveUpMs = 180000;
+
+void unstick_watch(uint64_t loader, uint64_t base, uint64_t vt0, uint64_t vt1)
+{
+    const uint64_t vt[2] = {vt0, vt1};
+    uint64_t began = GetTickCount64(), in_five = 0;
+    bool seen_five = false;
+    auto set = std::make_unique<sl::WorldSet>();
+    for (;;) {
+        Sleep(DWORD(kUnstickPollMs));
+        uint64_t now = GetTickCount64();
+        uint32_t state = 0;
+        if (now - began > kUnstickGiveUpMs || !sl::fetch(read_game, loader + sl::kState, state))
+            break;
+        if (state != 5) {
+            if (seen_five)
+                break;
+            continue;
+        }
+        if (!seen_five) {
+            seen_five = true;
+            in_five = now;
+        }
+        uint64_t waited = now - in_five;
+        if (waited < uu::kWaitMs)
+            continue;
+        sl::capture_worlds(read_game, loader, base, vt, *set);
+        uu::Verdict v = uu::decide(*set, waited);
+        if (!v.act)
+            continue;
+        for (size_t i = 0; i < set->got; i++) {
+            if (!v.clear[i])
+                continue;
+            const sl::WorldTask &t = set->task[i];
+            uint8_t busy = 0;
+            if (!sl::fetch(read_game, t.object + sl::kTaskBusy, busy) || busy != 1 ||
+                !swofty::mem::readable(uintptr_t(t.object + sl::kTaskBusy), 1))
+                continue;
+            *reinterpret_cast<volatile uint8_t *>(t.object + sl::kTaskBusy) = 0;
+            char text[640];
+            uu::line(t, waited, text, sizeof text);
+            swofty::log("%s", text);
+        }
+        break;
+    }
+    unstick_running.store(false);
+}
+
+void unstick_start(uint64_t loader, uint64_t base, const uint64_t (&vt)[2])
+{
+    if (unstick_off.load() || unstick_running.exchange(true))
+        return;
+    std::thread(unstick_watch, loader, base, vt[0], vt[1]).detach();
+}
 
 }
 
@@ -128,6 +191,12 @@ void session_loader_setup()
         off.store(true);
         swofty::log("[stall] session loader probes off (SWOFTY_SESSION_LOADER_PROBE=%s)", v);
         return;
+    }
+    char u[16] = {};
+    DWORD un = GetEnvironmentVariableA("SWOFTY_UNLOAD_UNSTICK_GUARD", u, sizeof u);
+    if (un && un < sizeof u && swofty_core::guards::switch_off(u)) {
+        unstick_off.store(true);
+        swofty::log("[unload] unstick guard off (SWOFTY_UNLOAD_UNSTICK_GUARD=%s)", u);
     }
     std::string why;
     bool a = place(update_probe, update_hook, UPDATE, on_update, why);
@@ -204,6 +273,7 @@ void session_loader_flow(uint32_t to, const char *name)
         swofty::log("[stall] unload entering: no session loader seen yet");
         return;
     }
+    unstick_start(loader, base, vt);
     sl::capture_worlds(read_game, loader, base, vt, entering_set);
     if (!entering_set.read) {
         swofty::log("[stall] unload entering: loader 0x%llx +0x200 module list not readable", (unsigned long long)loader);
