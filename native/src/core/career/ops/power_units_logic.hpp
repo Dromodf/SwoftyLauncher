@@ -80,7 +80,7 @@ inline std::vector<Move> plan(const std::vector<Seat> &seats, const std::vector<
     return out;
 }
 
-inline std::vector<Record> apply(std::vector<Record> records, const std::vector<Move> &moves)
+inline std::vector<Record> rekeyed(std::vector<Record> records, const std::vector<Move> &moves)
 {
     for (auto &m : moves)
         records[m.record].driver = m.driver;

@@ -31,7 +31,7 @@ int main()
         std::vector<Seat> s = {seat(1, 10), seat(2, 20)};
         std::vector<Record> r = {rec(1, 20), rec(2, 10)};
         auto m = plan(s, r);
-        auto after = apply(r, m);
+        auto after = rekeyed(r, m);
         CHECK(m.size() == 2);
         CHECK(same_key(after[0].driver, key(2) | 1) && same_key(after[1].driver, key(1) | 1));
         CHECK(unpowered(s, after).empty());
@@ -41,7 +41,7 @@ int main()
         std::vector<Seat> s = {seat(1, 10), seat(3, 20)};
         std::vector<Record> r = {rec(1, 20), rec(2, 10)};
         auto m = plan(s, r);
-        CHECK(m.size() == 2 && unpowered(s, apply(r, m)).empty());
+        CHECK(m.size() == 2 && unpowered(s, rekeyed(r, m)).empty());
     }
     {
         std::vector<Seat> s = {seat(1, 10), seat(2, 10), seat(3, 10, false)};
