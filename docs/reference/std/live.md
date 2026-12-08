@@ -488,6 +488,11 @@ How a car finds its portrait:
   `GridRundownRight`, where `<driver>` is `preloaded_drivers`, `custom_drivers` or `network_drivers` at the driver's
   index. The leaf holds `eaid://game_rtt_tex_NNNN.srv` or `_srgb.srv`; the reference is the render target's name without
   the view suffix. The answer is kept for a second per car.
+- **By elimination.** A car whose driver leaf holds no portrait (a driver the player created for a career has none
+  there) takes the one 600 x 800 portrait of the race load that no other car names, when every other car names its own.
+  The game renders the grid's portraits in one burst, so only portraits captured within 10 seconds of the others count.
+  The car keeps that portrait until the session unloads. Two such cars (two created drivers) get none. The core logs
+  once per car which step of the driver leaf's path found nothing and what the elimination decided.
 - **The pixels.** Armed, the core follows the D3D12 names of the game's render target pool (`eaid://game_rtt_tex_NNNN`)
   and copies a target to a readback buffer when the game moves it from being written to being read by shaders, while a
   session loads or runs or when it is 600 x 800 or 400 x 400. It keeps up to 40 portraits, R8G8B8A8 or B8G8R8A8 at most
