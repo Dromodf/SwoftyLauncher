@@ -235,6 +235,47 @@ int main()
     CHECK(discoverable(sponsors, 3.0f, {22}).empty() && discoverable(sponsors, 4.0f, {}).empty(),
           "a tier the team has all of, or one with no sponsor, has none to discover");
 
+    const uint32_t forceindia = 30u << 16, created = (0x2au << 16) | 1u, real_row = 0u, no_row = NO_KEY;
+    KitState adopted_live;
+    adopted_live.live_read = adopted_live.live_existing = true;
+    adopted_live.live_team = forceindia;
+    adopted_live.latched = true;
+    adopted_live.latched_team = forceindia;
+    adopted_live.row_read = true;
+    adopted_live.human_customisation = real_row;
+    CHECK(kit_skip(adopted_live, forceindia) == KitSkip::adopted, "the adopted team's livery pass is skipped by the live read");
+    CHECK(kit_skip(adopted_live, created) == KitSkip::none,
+          "another team's pass in an adopted career runs when the player's row holds a customisation");
+    KitState building = adopted_live;
+    building.building = true;
+    building.live_read = false;
+    CHECK(kit_skip(building, created) == KitSkip::building, "any team's pass is skipped while an adopted career is created");
+    KitState transition = adopted_live;
+    transition.live_read = false;
+    transition.live_existing = false;
+    CHECK(kit_skip(transition, forceindia) == KitSkip::latched,
+          "the latched adoption skips the adopted team's pass when the live read fails");
+    CHECK(kit_skip(transition, created) == KitSkip::none, "the latched adoption does not skip another team's pass");
+    transition.row_read = false;
+    CHECK(kit_skip(transition, created) == KitSkip::unread,
+          "an adopted career whose player's row does not read skips a pass for any team");
+    KitState season2 = adopted_live;
+    season2.human_customisation = no_row;
+    CHECK(kit_skip(season2, created) == KitSkip::no_customisation && kit_skip(season2, forceindia) == KitSkip::adopted,
+          "a row with no customisation skips the pass whatever key the game passes");
+    KitState stock;
+    stock.live_read = true;
+    stock.live_team = created;
+    stock.row_read = true;
+    stock.human_customisation = real_row;
+    CHECK(kit_skip(stock, created) == KitSkip::none, "a stock My Team career with a customisation keeps the game's own pass");
+    KitState stock_unread = stock;
+    stock_unread.row_read = false;
+    CHECK(kit_skip(stock_unread, created) == KitSkip::none, "a stock career whose row does not read keeps the game's pass");
+    stock.human_customisation = no_row;
+    CHECK(kit_skip(stock, created) == KitSkip::no_customisation,
+          "a stock career row with none customisation would fault, so it is skipped");
+
     if (failures)
         printf("%d failure(s)\n", failures);
     else

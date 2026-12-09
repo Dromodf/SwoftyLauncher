@@ -201,6 +201,8 @@ std::atomic<int64_t> waived_sum{0};
 std::atomic<uint32_t> catch_up_team{0}, catch_up_tries{0};
 std::atomic<uint32_t> building{0};
 std::atomic<bool> armed{false};
+std::atomic<bool> kit_latched{false};
+std::atomic<uint32_t> kit_team{0};
 std::atomic<uint32_t> substitute{0};
 uint32_t substitute_entry[4] = {};
 
@@ -1101,24 +1103,73 @@ void apply_txn(void *account, void *txn)
                 team_tag(waive_team.load()).c_str(), amount);
 }
 
-bool adopted_key(uint32_t key)
+al::KitState kit_state(uint32_t b)
 {
+    al::KitState k;
+    k.building = b != 0;
+    k.latched = kit_latched.load();
+    k.latched_team = kit_team.load();
     SwoftyMyTeamInfo info{};
     info.size = sizeof info;
-    return team(&info) == SWOFTY_ASSET_OK && (info.flags & SWOFTY_MY_TEAM_EXISTING) &&
-           al::same_team(al::team_key(info.team_stat) | info.team_kind, key);
+    k.live_read = team(&info) == SWOFTY_ASSET_OK;
+    if (k.live_read) {
+        k.live_existing = (info.flags & SWOFTY_MY_TEAM_EXISTING) != 0;
+        k.live_team = al::team_key(info.team_stat) | info.team_kind;
+    }
+    uintptr_t e = live::entity();
+    std::vector<live::Row> rows;
+    if (e && live::entrant_rows(e, rows))
+        for (auto &r : rows)
+            if (live::human(r.rec)) {
+                k.row_read = true;
+                k.human_customisation = r.rec.vehicle_customisation;
+                break;
+            }
+    return k;
+}
+
+void latch_kit(const SwoftyMyTeamInfo &info)
+{
+    uint32_t key = al::team_key(info.team_stat) | info.team_kind;
+    kit_team = key;
+    kit_latched = true;
 }
 
 void driver_kit(void *self, uint32_t key)
 {
     uint32_t b = building.load();
-    if (!armed.load() || (!b && !adopted_key(key)))
+    if (!armed.load())
+        return orig_driver_kit(self, key);
+    al::KitState k = kit_state(b);
+    al::KitSkip skip = al::kit_skip(k, key);
+    if (skip == al::KitSkip::none)
         return orig_driver_kit(self, key);
     static std::atomic<uint32_t> told{0};
-    if (told.exchange(key) != key)
+    if (told.exchange(key) == key)
+        return;
+    switch (skip) {
+    case al::KitSkip::building:
+        swofty::log("[myteam] adopt: %s keeps its drivers' own kit; the My Team livery pass that rewrites the driver "
+                    "customisations of team %08x is skipped while its career is created",
+                    team_tag(b ? b : key).c_str(), key);
+        break;
+    case al::KitSkip::no_customisation:
+        swofty::log("[myteam] adopt: the My Team livery pass for team %08x is skipped: the player's row holds no vehicle "
+                    "customisation (%08x), which the pass reads and faults on",
+                    key, k.human_customisation);
+        break;
+    case al::KitSkip::unread:
+        swofty::log("[myteam] adopt: the My Team livery pass for team %08x is skipped: the player's row does not read in "
+                    "the adopted career of team %08x",
+                    key, k.live_read && k.live_existing ? k.live_team : k.latched_team);
+        break;
+    default:
         swofty::log("[myteam] adopt: %s keeps its drivers' own kit; the My Team livery pass that rewrites the driver "
                     "customisations of team %08x is skipped%s",
-                    team_tag(b ? b : key).c_str(), key, b ? " while its career is created" : "");
+                    team_tag(key).c_str(), key,
+                    skip == al::KitSkip::latched ? " (the live read failed, the adoption latched at load)" : "");
+        break;
+    }
 }
 
 void create_own(void *setup, void *data)
@@ -1355,6 +1406,7 @@ void career_loaded()
                     "moved to it), so the My Team world stays",
                     info.team_label);
     if (info.flags & SWOFTY_MY_TEAM_EXISTING) {
+        latch_kit(info);
         if (!created)
             trim_world(career::ui::loaded_setup_component(), info.team_label);
         catch_up_at_load(live::entity(), al::team_key(info.team_stat) | info.team_kind);
@@ -1380,11 +1432,19 @@ bool editor_route(const std::string &route)
     return true;
 }
 
-void hub_entered() { close_waiver("Team HQ opened"); }
+void hub_entered()
+{
+    close_waiver("Team HQ opened");
+    SwoftyMyTeamInfo info{};
+    info.size = sizeof info;
+    if (armed.load() && team(&info) == SWOFTY_ASSET_OK && (info.flags & SWOFTY_MY_TEAM_EXISTING))
+        latch_kit(info);
+}
 
 void career_unloaded()
 {
     close_waiver("the career unloaded");
+    kit_latched = false;
     catch_up_team = 0;
     std::lock_guard<std::mutex> g(lock);
     if (state.pending && !state.path.empty()) {

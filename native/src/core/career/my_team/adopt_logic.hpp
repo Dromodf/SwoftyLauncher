@@ -233,6 +233,39 @@ inline bool waived(uint8_t type, uintptr_t account, uintptr_t from, uintptr_t to
     return type == DRIVER_SIGNING_BONUS && from && account >= from && account < to;
 }
 
+// The sponsor's livery pass (Career_MyTeam_ApplyLiveryDriverCustomisations) reads the human row's vehicle customisation
+// and faults on one that is none. It is skipped while an adopted career is created (building), for the adopted team's key
+// by the live read, for that key by the answer latched when the adoption was known while the live read fails (the season
+// transition rebuilds the rows), for any key in an adopted career whose human row cannot be read, and for any career whose
+// human row holds no customisation.
+enum class KitSkip { none, building, adopted, latched, unread, no_customisation };
+
+struct KitState {
+    bool building = false;
+    bool live_read = false;
+    bool live_existing = false;
+    uint32_t live_team = NO_KEY;
+    bool latched = false;
+    uint32_t latched_team = NO_KEY;
+    bool row_read = false;
+    uint32_t human_customisation = NO_KEY;
+};
+
+inline KitSkip kit_skip(const KitState &s, uint32_t key)
+{
+    if (s.building)
+        return KitSkip::building;
+    if (s.live_read && s.live_existing && same_team(s.live_team, key))
+        return KitSkip::adopted;
+    if (!s.live_read && s.latched && same_team(s.latched_team, key))
+        return KitSkip::latched;
+    if (!s.row_read && (s.latched || (s.live_read && s.live_existing)))
+        return KitSkip::unread;
+    if (s.row_read && none(s.human_customisation))
+        return KitSkip::no_customisation;
+    return KitSkip::none;
+}
+
 constexpr uint32_t CATCH_UP_TRIES = 7;
 constexpr uint8_t TITLE_SLOT = 0;
 constexpr uint8_t CORPORATE_INCOME = 2, SPONSOR_PAYMENT = 4, RUNNING_COST = 11, DRIVER_SALARY = 17;
