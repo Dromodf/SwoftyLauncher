@@ -1044,6 +1044,9 @@ inline constexpr address<"Game_OnlineSubsystemTaskOnServiceBase_Ctor"> Game_Onli
 inline constexpr address<"Game_OnlineSystemEADPAsyncTask_Update"> Game_OnlineSystemEADPAsyncTask_Update{}; // L2 experimental
 inline constexpr address<"Game_OnlineSystemGetFriendRequestListTask_OnPlayerCards"> Game_OnlineSystemGetFriendRequestListTask_OnPlayerCards{}; // L2 experimental
 inline constexpr address<"Game_OnlineSystemGetFriendRequestListTask_Update"> Game_OnlineSystemGetFriendRequestListTask_Update{}; // L2 experimental
+inline constexpr address<"Game_OptionBinding_Detach"> Game_OptionBinding_Detach{}; // L2 experimental
+using Game_OptionRestriction_Register_t = void(void *restriction);
+inline constexpr fn<"Game_OptionRestriction_Register", Game_OptionRestriction_Register_t> Game_OptionRestriction_Register{}; // L2 experimental
 inline constexpr address<"Game_OptionsColourCorrectionVM_OnScreenActivated"> Game_OptionsColourCorrectionVM_OnScreenActivated{}; // L2 experimental
 inline constexpr address<"Game_OptionsCrossplayVM_OnScreenActivated"> Game_OptionsCrossplayVM_OnScreenActivated{}; // L2 experimental
 using Game_OptionsStore_FindOption_t = uint64_t(void *map, const char **name);

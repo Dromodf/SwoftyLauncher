@@ -236,6 +236,7 @@ UNITS = [
     Unit('node_ref', 'ui::set_ref node handle link and release unit test', 'zig'),
     Unit('save_splice', 'Save splice unit test', 'zig'),
     Unit('career_saves', 'Career saves index unit test', 'zig'),
+    Unit('online_career', 'Online career gate and shared career id unit test', 'zig'),
     Unit('plain_saves', 'Plain save store unit test', 'zig'),
     Unit('bag_scan', 'Bag scan and read stream unit test', 'zig'),
     Unit('entitlements', 'Entitlement check unit test', 'zig'),

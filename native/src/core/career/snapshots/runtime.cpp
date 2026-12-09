@@ -64,7 +64,7 @@ uint64_t seen_id = 0, seen_guid = 0;
 bool seen = false;
 std::string committed_key, committed_id;
 unsigned committed_mode = 0;
-bool committed_provisional = false;
+bool committed_provisional = false, committed_online = false;
 unsigned provisional_count = 0;
 
 snap::Book &book() { return *the_book; }
@@ -136,22 +136,8 @@ bool current_slot(uintptr_t manager, uint64_t &id, uint64_t &guid)
            swofty::mem::read(cur + 8, guid);
 }
 
-void refresh_slot()
+bool rename_career(const std::string &from, const std::string &to)
 {
-    std::string from, to;
-    {
-        std::lock_guard g(slot_mu);
-        uint64_t id = 0, guid = 0;
-        if (committed_id.empty() || (committed_id == committed_key && !committed_provisional) ||
-            !current_slot(slot_manager, id, guid))
-            return;
-        to = slot_career_id(loaded_data_group(), committed_mode, id, guid);
-        if (to == committed_id)
-            return;
-        from = committed_id;
-        committed_id = to;
-        committed_provisional = false;
-    }
     {
         std::lock_guard g(clock_mu);
         the_clock.rename(from, to);
@@ -163,6 +149,26 @@ void refresh_slot()
             f.career->id = to;
     });
     runtime::career_saves_renamed(from, to);
+    return moved;
+}
+
+void refresh_slot()
+{
+    std::string from, to;
+    {
+        std::lock_guard g(slot_mu);
+        uint64_t id = 0, guid = 0;
+        if (!sn::rekeys_at_save(committed_id, committed_key, committed_provisional, committed_online) ||
+            !current_slot(slot_manager, id, guid))
+            return;
+        to = slot_career_id(loaded_data_group(), committed_mode, id, guid);
+        if (to == committed_id)
+            return;
+        from = committed_id;
+        committed_id = to;
+        committed_provisional = false;
+    }
+    bool moved = rename_career(from, to);
     swofty::log("[registry] career %s: its save slot now reads %s at this save%s", from.c_str(), to.c_str(),
                 moved ? "; its entry moved with it" : "");
 }
@@ -176,7 +182,8 @@ std::string owner_of_data_group(const std::string &data_group)
     if (owner.empty())
         for (auto &id : st.list("career.mode", "")) {
             reg::Record r = st.get("career.mode", id);
-            if (r.status == reg::Status::ok && r.value["data_group"].as_string() == data_group) {
+            if (r.status == reg::Status::ok && r.value["data_group"].as_string() == data_group &&
+                r.value["kind"].as_string() != "online_career") {
                 owner = id.substr(0, id.find('/'));
                 break;
             }
@@ -288,7 +295,8 @@ snap::format::Freeze freeze_of(const std::string &data_group)
     reg::Store &st = reg::store();
     for (auto &id : st.list("career.mode", "")) {
         reg::Record r = st.get("career.mode", id);
-        if (r.status == reg::Status::ok && !data_group.empty() && r.value["data_group"].as_string() == data_group)
+        if (r.status == reg::Status::ok && !data_group.empty() && r.value["data_group"].as_string() == data_group &&
+            r.value["kind"].as_string() != "online_career")
             return r.value["freeze"].as_string() == "at_creation" ? snap::format::Freeze::at_creation
                                                                   : snap::format::Freeze::per_season;
     }
@@ -300,7 +308,7 @@ int on_loaded(void *, SwoftyHookCall *)
     std::string career = facts_career(), legacy;
     {
         std::lock_guard g(slot_mu);
-        if (career == committed_id && committed_key != committed_id)
+        if (career == committed_id && committed_key != committed_id && !committed_online)
             legacy = committed_key;
     }
     if (!legacy.empty() && book().rename(legacy, career))
@@ -484,11 +492,34 @@ void snapshots_slot_selected(uintptr_t manager, uint64_t slot_id, uint64_t slot_
     seen = true;
 }
 
-std::string snapshots_career_loaded(const char *key, unsigned mode)
+void snapshots_career_new()
+{
+    std::lock_guard g(clock_mu);
+    the_clock.starting(true);
+}
+
+std::string snapshots_career_loaded(const char *key, unsigned mode, bool room, const std::string &shared)
 {
     std::string k = key ? key : "";
     std::string group = loaded_data_group();
     std::lock_guard g(slot_mu);
+    committed_online = room;
+    if (room) {
+        committed_key = k;
+        committed_mode = mode;
+        committed_provisional = shared.empty();
+        seen = false;
+        committed_id = career::online::career_id(group, shared.empty() ? "new" + std::to_string(++provisional_count) : shared);
+        if (shared.empty())
+            swofty::log("[registry] career id %s: the room's new career has no shared id yet; it runs under this provisional "
+                        "id until the game names it (the career tracker's key '%s')",
+                        committed_id.c_str(), k.c_str());
+        else
+            swofty::log("[registry] career id %s (the room's career %s, keyed by its shared id rather than its save slot; "
+                        "the career tracker's key '%s')",
+                        committed_id.c_str(), shared.c_str(), k.c_str());
+        return committed_id;
+    }
     uint64_t id = seen_id, guid = seen_guid, cur_id = 0, cur_guid = 0;
     bool have = seen;
     if (have && current_slot(slot_manager, cur_id, cur_guid))
@@ -518,6 +549,24 @@ std::string snapshots_career_loaded(const char *key, unsigned mode)
                     "read at its first save)",
                     k.c_str());
     return committed_id;
+}
+
+void snapshots_career_rekey(const std::string &shared)
+{
+    std::string from, to, group = loaded_data_group();
+    {
+        std::lock_guard g(slot_mu);
+        if (shared.empty() || committed_id.empty() || (committed_online && !committed_provisional))
+            return;
+        from = committed_id;
+        to = committed_id = committed_online ? committed_id.substr(0, committed_id.rfind(':') + 1) + shared
+                                             : career::online::career_id(group, shared);
+        committed_online = true;
+        committed_provisional = false;
+    }
+    bool moved = rename_career(from, to);
+    swofty::log("[registry] career %s: the game named the room's career %s; the career is now %s%s", from.c_str(), shared.c_str(),
+                to.c_str(), moved ? "; its entry moved with it" : "");
 }
 
 void snapshots_career_alias(const std::string &from, const std::string &to)

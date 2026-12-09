@@ -4907,6 +4907,7 @@ pub type Game_OnlineLogInTask_Init_t = unsafe extern "C" fn(
     serviceProvider: *mut c_void,
     componentMap: *mut c_void,
 ) -> c_int;
+pub type Game_OptionRestriction_Register_t = unsafe extern "C" fn(restriction: *mut c_void);
 pub type Game_OptionsStore_FindOption_t =
     unsafe extern "C" fn(map: *mut c_void, name: *mut *const c_char) -> u64;
 pub type Game_PauseAvailabilityVM_OnActivate_t = unsafe extern "C" fn(vm: *mut c_void);
@@ -12737,6 +12738,16 @@ pub mod bindings {
     };
     pub const Game_OnlineSystemGetFriendRequestListTask_Update: Binding = Binding {
         id: "Game_OnlineSystemGetFriendRequestListTask_Update",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_OptionBinding_Detach: Binding = Binding {
+        id: "Game_OptionBinding_Detach",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_OptionRestriction_Register: Binding = Binding {
+        id: "Game_OptionRestriction_Register",
         kind: "func",
         status: Status::Experimental,
     };

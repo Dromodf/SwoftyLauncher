@@ -413,7 +413,8 @@ const car_profile::OwnerContent &owned(const std::string &owner)
             for (const std::string &id : store.list(registry, owner + "/")) {
                 auto rec = store.get(registry, id);
                 const swofty::json::Value &group = rec.value["data_group"];
-                if (rec.status == swofty_core::registry::Status::ok && group.is_string() && !group.as_string().empty())
+                if (rec.status == swofty_core::registry::Status::ok && group.is_string() && !group.as_string().empty() &&
+                    rec.value["kind"].as_string() != "online_career")
                     o.groups.emplace_back(group.as_string());
             }
     }
