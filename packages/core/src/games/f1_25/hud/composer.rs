@@ -12,7 +12,7 @@ use super::stock_edit::{self, StockNodes};
 use super::template::StockTags;
 use super::textures::Res;
 use super::{Built, Input, Output, ScreenBase, TemplateBase, err};
-use super::{dials, editor, scene, screen_build, screens, template, textures, units};
+use super::{dials, editor, scene, screen_build, screens, template, textures, units, walk};
 use crate::Result;
 use crate::ui::node::{NodeExt, ObjExt};
 use std::collections::{BTreeMap, BTreeSet};
@@ -528,17 +528,23 @@ pub fn compose_with(
                 .map_or("", |t| t.view_model.as_str()),
         ));
     }
+    let template_bytes = compose_bytes(&template)?;
+    out.template_bytes = template_bytes.len();
     out.archives.push(Built {
         file: "hud_template.erp".into(),
         erps: dials::TEMPLATE_ERPS.iter().map(|s| (*s).to_owned()).collect(),
         bytes: archive(
             stock,
-            vec![(dials::TEMPLATE.to_owned(), "UIDF", vec![template.to_bytes()?])],
+            vec![(dials::TEMPLATE.to_owned(), "UIDF", vec![template_bytes])],
             packer,
         )?,
     });
     if spectator_used {
-        let mut res = vec![(dials::SPECTATOR.to_owned(), "UIDF", vec![spectator.to_bytes()?])];
+        let mut res = vec![(
+            dials::SPECTATOR.to_owned(),
+            "UIDF",
+            vec![compose_bytes(&spectator)?],
+        )];
         res.extend(screens_out.spectator_scene.iter().cloned());
         out.archives.push(Built {
             file: "hud_spectator.erp".into(),
@@ -761,8 +767,30 @@ pub fn clip_resources(
     Ok(())
 }
 
+/// The refusal of a composed UI file past [`walk::PKG_LIMIT`], which the game reads wrapped to its start.
+fn check_size(name: &str, kind: &str, frags: &[Vec<u8>]) -> Result<()> {
+    let bytes = frags.iter().map(Vec::len).max().unwrap_or(0);
+    match kind == "UIDF" && bytes > walk::PKG_LIMIT {
+        true => Err(conflict::Conflict::error(
+            name,
+            conflict::Kind::Package {
+                bytes,
+                parts: Vec::new(),
+                off: Vec::new(),
+            },
+        )),
+        false => Ok(()),
+    }
+}
+fn compose_bytes(pkg: &Pkg) -> Result<Vec<u8>> {
+    Ok(crate::erp::ui_bytes(pkg)?)
+}
+
 /// A ready archive of `resources`, each laid out like the stock resource it is made after.
 pub fn archive(stock: &dyn Stock, resources: Vec<Res>, packer: &Packer) -> Result<Vec<u8>> {
+    for (name, kind, frags) in &resources {
+        check_size(name, kind, frags)?;
+    }
     let (header, version) = stock.header()?;
     let mut out = Vec::with_capacity(resources.len());
     let mut seen = std::collections::BTreeSet::new();
@@ -779,4 +807,45 @@ pub fn archive(stock: &dyn Stock, resources: Vec<Res>, packer: &Packer) -> Resul
         resources: out,
     };
     Ok(erp.to_bytes()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use swofty_formats::pkg::{Arr, Node, Obj, Val};
+
+    use super::*;
+
+    fn rows(n: usize) -> Pkg {
+        let row = || Node::Obj(Obj::new(vec![(Val::str("type"), Node::Val(Val::u32(7)))]));
+        Pkg {
+            name: *b"rows",
+            root: Node::Obj(Obj::new(vec![(
+                Val::str("Rows"),
+                Node::Arr(Arr::new((0..n).map(|_| row()).collect())),
+            )])),
+            vca: Vec::new(),
+            layout: None,
+        }
+    }
+
+    #[test]
+    fn a_file_over_the_limit_unshared_and_under_it_shared_is_not_refused() {
+        let pkg = rows(400_000);
+        let plain = pkg.to_bytes().unwrap();
+        let shared = compose_bytes(&pkg).unwrap();
+        assert!(plain.len() > walk::PKG_LIMIT, "{}", plain.len());
+        assert!(shared.len() < walk::PKG_LIMIT, "{}", shared.len());
+        assert_eq!(shared, pkg.to_bytes_shared().unwrap());
+        assert!(check_size(dials::TEMPLATE, "UIDF", &[plain]).is_err());
+        assert!(check_size(dials::TEMPLATE, "UIDF", &[shared]).is_ok());
+    }
+
+    #[test]
+    fn a_file_under_the_limit_is_written_as_it_always_was() {
+        let pkg = rows(1_000);
+        let plain = pkg.to_bytes().unwrap();
+        assert!(plain.len() < walk::PKG_LIMIT);
+        assert_ne!(plain, pkg.to_bytes_shared().unwrap());
+        assert_eq!(compose_bytes(&pkg).unwrap(), plain);
+    }
 }
