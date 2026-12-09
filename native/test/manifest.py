@@ -116,6 +116,7 @@ UNITS = [
     Unit('my_team_adopt', 'My Team adoption line-up plan unit test'),
     Unit('my_team_switch', 'My Team Team Principal move unit test'),
     Unit('myteam_partrates', 'My Team part rates guard unit test'),
+    Unit('driver_head_miss', 'Driver head guard unit test'),
     Unit('team_move_sort', 'AI team-move sort guard unit test'),
     Unit('myteam_vehicle_guard', 'My Team vehicle base guard unit test'),
     Unit('myteam_vehicle_heal', 'My Team vehicle heal unit test'),
@@ -249,6 +250,7 @@ UNITS = [
     Unit('iat_scan', 'Protected exe pointer table scan unit test', 'zig'),
     Unit('udp_telemetry', 'UDP telemetry feed fill unit test', 'zig'),
     Unit('view_flow', 'View flow node unit test', 'zig'),
+    Unit('stock_lens', 'Camera-scoped stock lens suppression request unit test'),
     Unit('pause_edge', 'Pause edge unit test', 'zig'),
     Unit('telemetry_feed', 'Telemetry feed unit test', 'zig'),
     Unit('save_diag', 'Save diagnostics log formatting unit test', 'zig'),
@@ -291,7 +293,7 @@ CONTENT = [
                                   CONTENT_FLAGS + [SDK]),
                           CONTENT_IDS, CONTENT_ENGINE]),
     *[Program(test, [Objects([f'test/content/{test}.cpp'], CONTENT_FLAGS + [SDK]), CONTENT_IDS, CONTENT_ENGINE])
-      for test in ('vehicle_tower_test', 'package_id_test', 'id_pool_test', 'wear_test', 'box_world_test', 'option_tags_test')],
+      for test in ('vehicle_tower_test', 'package_id_test', 'id_pool_test', 'wear_test', 'box_world_test', 'option_tags_test', 'kept_id_test')],
     Program('appliers.windows.o', [Objects(['src/core/apply/content/appliers.cpp'], CONTENT_WINDOWS, WINDOWS)], 'obj'),
     Program('logos.windows.o', [Objects(['src/core/apply/content/logos.cpp'], CONTENT_WINDOWS, WINDOWS)], 'obj'),
     Program('bc7_test', [Objects(['test/content/bc7_test.cpp'], CONTENT_FLAGS + ['-ffp-contract=off'])]),
@@ -321,7 +323,8 @@ CAREER_OPS_FLAGS = ['-Isrc', '-std=c++23', '-O1', '-Wall', '-Wextra', '-Werror',
 SDK_OPS_FLAGS = ['-std=c++23', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness',
                  '-Wno-missing-designated-field-initializers', SDK]
 CAREER_OPS = [Program(t, [Objects([f'test/career_ops/{t}.cpp'], CAREER_OPS_FLAGS)])
-              for t in ('lineup_plan_test', 'teams_plan_test', 'ops_logic_test', 'finalise_chunks_test', 'my_team_plan_test')] + [
+              for t in ('lineup_plan_test', 'teams_plan_test', 'ops_logic_test', 'finalise_chunks_test', 'my_team_plan_test',
+               'power_units_test')] + [
     Program(f'{t}{ext}', [Objects([f'test/career_ops/{t}.cpp'], SDK_OPS_FLAGS, target)])
     for t in ('sdk_ops_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test', 'sdk_ops_v7_test', 'sdk_ops_v8_test')
     for ext, target in (('', LINUX), ('.exe', WINDOWS))]
@@ -408,7 +411,7 @@ SCRIPTS = [
            ['bash', 'native/test/run_content_test.sh', '{out}'], programs=CONTENT),
     Script('bind', 'Binding resolver Wine test', ['bash', 'native/test/run_bind_test.sh'], wine=True),
     Script('career_ops', 'Career operations planner and SDK calls host test', each(
-        'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
+        'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'power_units_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
         'sdk_ops_v7_test', 'sdk_ops_v8_test'), cwd='test', programs=CAREER_OPS),
     Script('json', 'swofty::json unit test', ['bash', 'native/test/run_json_test.sh', '{out}'], programs=JSON),
     Script('build_gate', 'Loader build gate unit test', ['bash', 'native/test/run_build_gate_test.sh']),
