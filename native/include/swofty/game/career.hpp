@@ -1182,6 +1182,8 @@ inline constexpr address<"Career_Confirm_FacilityUpgradePurchase"> Career_Confir
 using Career_Construct_RnDDeptCard_t = void *(void *card, void *ctx, void *builder, void *allocator, const char *name, const char *icon, uint8_t dept);
 inline constexpr fn<"Career_Construct_RnDDeptCard", Career_Construct_RnDDeptCard_t> Career_Construct_RnDDeptCard{}; // L2 experimental
 inline constexpr address<"Career_ContractHubVM_OnActivate"> Career_ContractHubVM_OnActivate{}; // L2 experimental
+using Career_ContractHub_CreateSlotCardView_t = void(void *vm);
+inline constexpr fn<"Career_ContractHub_CreateSlotCardView", Career_ContractHub_CreateSlotCardView_t> Career_ContractHub_CreateSlotCardView{}; // L2 experimental
 using Career_ContractIntro_OnEnter_t = uint64_t(void *state);
 inline constexpr fn<"Career_ContractIntro_OnEnter", Career_ContractIntro_OnEnter_t> Career_ContractIntro_OnEnter{}; // L2 experimental
 using Career_ContractIntro_OnUpdate_t = uint32_t *(void *state, uint32_t *link);
@@ -1194,6 +1196,8 @@ using Career_ContractNegotiationsHost_RegisterMessageHandlers_Alloc_t = void(voi
 inline constexpr fn<"Career_ContractNegotiationsHost_RegisterMessageHandlers_Alloc", Career_ContractNegotiationsHost_RegisterMessageHandlers_Alloc_t> Career_ContractNegotiationsHost_RegisterMessageHandlers_Alloc{}; // L2 experimental
 using Career_ContractNegotiationsView_BindStatRows_t = void(void *view);
 inline constexpr fn<"Career_ContractNegotiationsView_BindStatRows", Career_ContractNegotiationsView_BindStatRows_t> Career_ContractNegotiationsView_BindStatRows{}; // L2 experimental
+using Career_ContractNegotiationsView_ResetFlagsAndQueueOp_t = void(void *view, uint8_t notify);
+inline constexpr fn<"Career_ContractNegotiationsView_ResetFlagsAndQueueOp", Career_ContractNegotiationsView_ResetFlagsAndQueueOp_t> Career_ContractNegotiationsView_ResetFlagsAndQueueOp{}; // L2 experimental
 using Career_ContractOutro_ClearFlowHandlers_t = void(void *state);
 inline constexpr fn<"Career_ContractOutro_ClearFlowHandlers", Career_ContractOutro_ClearFlowHandlers_t> Career_ContractOutro_ClearFlowHandlers{}; // L2 experimental
 using Career_ContractOutro_Destruct_t = void **(void **self, int free_flag);
@@ -1232,6 +1236,8 @@ inline constexpr address<"Career_CostCap_WriteSaveData"> Career_CostCap_WriteSav
 inline constexpr address<"Career_Create_ResourcePointsContext"> Career_Create_ResourcePointsContext{}; // L2 experimental
 using Career_Create_SeasonWeekend_t = void *(void *season, uint64_t index, uint8_t track, const char *name);
 inline constexpr fn<"Career_Create_SeasonWeekend", Career_Create_SeasonWeekend_t> Career_Create_SeasonWeekend{}; // L2 experimental
+using Career_Create_TimelineActivityBlock_t = void *(void *self, void *out_shared, uint32_t arg, uint32_t index, void *parent_shared);
+inline constexpr fn<"Career_Create_TimelineActivityBlock", Career_Create_TimelineActivityBlock_t> Career_Create_TimelineActivityBlock{}; // L2 experimental
 inline constexpr address<"Career_DamageBudgetRefund_ReadSaveData"> Career_DamageBudgetRefund_ReadSaveData{}; // L2 experimental
 inline constexpr address<"Career_DamageBudgetRefund_WriteSaveData"> Career_DamageBudgetRefund_WriteSaveData{}; // L2 experimental
 using Career_Decide_ContractNegotiation_t = uint32_t *(void *state, uint32_t *link);
@@ -1253,8 +1259,14 @@ using Career_DeptEvents_DayTick_t = void(void *events, char flag);
 inline constexpr fn<"Career_DeptEvents_DayTick", Career_DeptEvents_DayTick_t> Career_DeptEvents_DayTick{}; // L2 experimental
 using Career_Deserialise_ClaimedFlag_t = uint32_t(void *obj, void *json_value);
 inline constexpr fn<"Career_Deserialise_ClaimedFlag", Career_Deserialise_ClaimedFlag_t> Career_Deserialise_ClaimedFlag{}; // L2 experimental
+using Career_Deserialise_SharedTeamModifiers_t = uint32_t(void *self, void *propBag);
+inline constexpr fn<"Career_Deserialise_SharedTeamModifiers", Career_Deserialise_SharedTeamModifiers_t> Career_Deserialise_SharedTeamModifiers{}; // L2 experimental
+using Career_Deserialise_TeamModifiers_t = uint32_t(void *self, void *propBag);
+inline constexpr fn<"Career_Deserialise_TeamModifiers", Career_Deserialise_TeamModifiers_t> Career_Deserialise_TeamModifiers{}; // L2 experimental
 using Career_Despawn_UpgradeList_A_t = void(void *self);
 inline constexpr fn<"Career_Despawn_UpgradeList_A", Career_Despawn_UpgradeList_A_t> Career_Despawn_UpgradeList_A{}; // L2 experimental
+using Career_Destroy_DepartmentEventIconsView_t = void(void *view);
+inline constexpr fn<"Career_Destroy_DepartmentEventIconsView", Career_Destroy_DepartmentEventIconsView_t> Career_Destroy_DepartmentEventIconsView{}; // L2 experimental
 inline constexpr address<"Career_DevelopmentPerksVM_BuildAcclaim"> Career_DevelopmentPerksVM_BuildAcclaim{}; // L2 experimental
 using Career_DriverAcademies_MapFindOrAdd_t = void(void *map, DriverAcademyMapSlot *slot, const uint16_t *key);
 inline constexpr fn<"Career_DriverAcademies_MapFindOrAdd", Career_DriverAcademies_MapFindOrAdd_t> Career_DriverAcademies_MapFindOrAdd{}; // L2 experimental
@@ -1280,6 +1292,10 @@ using Career_Exit_RnDToCareerHub_t = void(void *self, uint32_t a2);
 inline constexpr fn<"Career_Exit_RnDToCareerHub", Career_Exit_RnDToCareerHub_t> Career_Exit_RnDToCareerHub{}; // L2 experimental
 inline constexpr address<"Career_Facilities_ReadSaveData"> Career_Facilities_ReadSaveData{}; // L2 experimental
 inline constexpr address<"Career_Facilities_WriteSaveData"> Career_Facilities_WriteSaveData{}; // L2 experimental
+using Career_Fill_CustomisationDecalSlots_A_t = void(void *self, void *source, void *slot_array);
+inline constexpr fn<"Career_Fill_CustomisationDecalSlots_A", Career_Fill_CustomisationDecalSlots_A_t> Career_Fill_CustomisationDecalSlots_A{}; // L2 experimental
+using Career_Fill_CustomisationDecalSlots_B_t = void(void *self, void *source, void *slot_array);
+inline constexpr fn<"Career_Fill_CustomisationDecalSlots_B", Career_Fill_CustomisationDecalSlots_B_t> Career_Fill_CustomisationDecalSlots_B{}; // L2 experimental
 inline constexpr address<"Career_Find_CareerSaveByPredicate"> Career_Find_CareerSaveByPredicate{}; // L2 experimental
 inline constexpr address<"Career_Find_EntryByStatKey_388"> Career_Find_EntryByStatKey_388{}; // L2 experimental
 inline constexpr address<"Career_Find_FacilityTopLevelByKey"> Career_Find_FacilityTopLevelByKey{}; // L2 experimental
@@ -1294,10 +1310,14 @@ using Career_Format_MoraleDepartmentEffectText_t = void(void *effect, void *out_
 inline constexpr fn<"Career_Format_MoraleDepartmentEffectText", Career_Format_MoraleDepartmentEffectText_t> Career_Format_MoraleDepartmentEffectText{}; // L2 experimental
 using Career_Format_RnDDaysRemaining_t = uint64_t *(int64_t *self, uint64_t *a2, int a3);
 inline constexpr fn<"Career_Format_RnDDaysRemaining", Career_Format_RnDDaysRemaining_t> Career_Format_RnDDaysRemaining{}; // L2 experimental
+using Career_Forward_Str128Message_ToBus_t = void(void *self, const void *msg);
+inline constexpr fn<"Career_Forward_Str128Message_ToBus", Career_Forward_Str128Message_ToBus_t> Career_Forward_Str128Message_ToBus{}; // L2 experimental
 inline constexpr address<"Career_GameValue_GetBankBalance"> Career_GameValue_GetBankBalance{}; // L2 experimental
 inline constexpr address<"Career_GameValue_GetNetWeeklyIncome"> Career_GameValue_GetNetWeeklyIncome{}; // L2 experimental
 inline constexpr address<"Career_GameValue_GetUpgradesFailedDuringTimeAdvance"> Career_GameValue_GetUpgradesFailedDuringTimeAdvance{}; // L2 experimental
 inline constexpr address<"Career_GameValue_GetUpgradesResearchedDuringTimeAdvance"> Career_GameValue_GetUpgradesResearchedDuringTimeAdvance{}; // L2 experimental
+using Career_Get_ActivityCategoryLabel_t = void *(void *self, void *out_str, uint8_t kind);
+inline constexpr fn<"Career_Get_ActivityCategoryLabel", Career_Get_ActivityCategoryLabel_t> Career_Get_ActivityCategoryLabel{}; // L2 experimental
 inline constexpr address<"Career_Get_ActivityRecordByIndex"> Career_Get_ActivityRecordByIndex{}; // L2 experimental
 using Career_Get_BackgroundOutcomeField_t = uint32_t(void *row_name);
 inline constexpr fn<"Career_Get_BackgroundOutcomeField", Career_Get_BackgroundOutcomeField_t> Career_Get_BackgroundOutcomeField{}; // L2 experimental
@@ -1383,6 +1403,8 @@ inline constexpr address<"Career_MyTeamActivities_SetPanelFlagNodes"> Career_MyT
 inline constexpr address<"Career_MyTeamActivities_UpdateSlot"> Career_MyTeamActivities_UpdateSlot{}; // L2 experimental
 inline constexpr address<"Career_MyTeamActivities_UpdateSlotButtons"> Career_MyTeamActivities_UpdateSlotButtons{}; // L2 experimental
 inline constexpr address<"Career_MyTeamCareerConfirm_SetupTutorial"> Career_MyTeamCareerConfirm_SetupTutorial{}; // L2 experimental
+using Career_MyTeamContract_Get_SelectedTalksEntry_t = void *(void *vm, void *out_shared_ptr);
+inline constexpr fn<"Career_MyTeamContract_Get_SelectedTalksEntry", Career_MyTeamContract_Get_SelectedTalksEntry_t> Career_MyTeamContract_Get_SelectedTalksEntry{}; // L2 experimental
 using Career_MyTeamContract_OnDriverSelected_t = void(void *screen, void **event);
 inline constexpr fn<"Career_MyTeamContract_OnDriverSelected", Career_MyTeamContract_OnDriverSelected_t> Career_MyTeamContract_OnDriverSelected{}; // L2 experimental
 using Career_MyTeamContract_OnSendContractPressed_t = void(void *screen, void **event);
@@ -1522,6 +1544,8 @@ using Career_Rebuild_SeasonStandings_t = void(void *season, void *order_a, void 
 inline constexpr fn<"Career_Rebuild_SeasonStandings", Career_Rebuild_SeasonStandings_t> Career_Rebuild_SeasonStandings{}; // L2 experimental
 using Career_Record_DriverMove_t = void(void *renewal, uint32_t driver, uint32_t old_team, uint32_t new_team, uint8_t reason);
 inline constexpr fn<"Career_Record_DriverMove", Career_Record_DriverMove_t> Career_Record_DriverMove{}; // L2 experimental
+using Career_Refresh_ContractHubDepartmentRow_t = void(void *vm);
+inline constexpr fn<"Career_Refresh_ContractHubDepartmentRow", Career_Refresh_ContractHubDepartmentRow_t> Career_Refresh_ContractHubDepartmentRow{}; // L2 experimental
 using Career_Refresh_RnDDeptMode_t = void(uintptr_t *holder, uint32_t mode);
 inline constexpr fn<"Career_Refresh_RnDDeptMode", Career_Refresh_RnDDeptMode_t> Career_Refresh_RnDDeptMode{}; // L2 experimental
 using Career_Refresh_UpgradeAvailability_t = void(void *upgrades, uint16_t day);
@@ -1556,6 +1580,10 @@ inline constexpr address<"Career_RenownWeight_WriteFields"> Career_RenownWeight_
 inline constexpr address<"Career_Report_RndPointsFilter"> Career_Report_RndPointsFilter{}; // L2 experimental
 inline constexpr address<"Career_ResourcePointsAward_ReadSaveData"> Career_ResourcePointsAward_ReadSaveData{}; // L2 experimental
 inline constexpr address<"Career_ResourcePointsAward_WriteSaveData"> Career_ResourcePointsAward_WriteSaveData{}; // L2 experimental
+using Career_ResourcePoints_ApplyShuffledGains_Capped_t = void(void *ctx, uint64_t *gain_list);
+inline constexpr fn<"Career_ResourcePoints_ApplyShuffledGains_Capped", Career_ResourcePoints_ApplyShuffledGains_Capped_t> Career_ResourcePoints_ApplyShuffledGains_Capped{}; // L2 experimental
+using Career_ResourcePoints_GetDriverExperienceScalar_t = float(void **ctx);
+inline constexpr fn<"Career_ResourcePoints_GetDriverExperienceScalar", Career_ResourcePoints_GetDriverExperienceScalar_t> Career_ResourcePoints_GetDriverExperienceScalar{}; // L2 experimental
 using Career_ResourcePoints_OnAwardToKeyMessage_t = uint64_t(void *rp, void *msg);
 inline constexpr fn<"Career_ResourcePoints_OnAwardToKeyMessage", Career_ResourcePoints_OnAwardToKeyMessage_t> Career_ResourcePoints_OnAwardToKeyMessage{}; // L2 experimental
 using Career_ResourcePoints_OnAwardToMemberMessage_t = uint64_t(void *rp, void *msg);
@@ -1570,6 +1598,8 @@ using Career_ResourcePoints_OnTeamWalletDeltaMessage_t = uint64_t(void *rp, void
 inline constexpr fn<"Career_ResourcePoints_OnTeamWalletDeltaMessage", Career_ResourcePoints_OnTeamWalletDeltaMessage_t> Career_ResourcePoints_OnTeamWalletDeltaMessage{}; // L2 experimental
 using Career_ResourcePoints_OnUnlockFlagMessage_t = uint64_t(void *rp, void *msg);
 inline constexpr fn<"Career_ResourcePoints_OnUnlockFlagMessage", Career_ResourcePoints_OnUnlockFlagMessage_t> Career_ResourcePoints_OnUnlockFlagMessage{}; // L2 experimental
+using Career_ResourcePoints_SumPassiveObjectiveGains_t = int32_t(void **ctx, void *gain_list);
+inline constexpr fn<"Career_ResourcePoints_SumPassiveObjectiveGains", Career_ResourcePoints_SumPassiveObjectiveGains_t> Career_ResourcePoints_SumPassiveObjectiveGains{}; // L2 experimental
 inline constexpr address<"Career_ResourcePoints_UnsubscribeMessages"> Career_ResourcePoints_UnsubscribeMessages{}; // L2 experimental
 inline constexpr address<"Career_RewardsScreen_BuildAcclaimAwarded"> Career_RewardsScreen_BuildAcclaimAwarded{}; // L2 experimental
 inline constexpr address<"Career_SaveBlobCurve_CopyAssign"> Career_SaveBlobCurve_CopyAssign{}; // L2 experimental
@@ -1623,11 +1653,17 @@ inline constexpr fn<"Career_SponsorData_CopyConstruct", Career_SponsorData_CopyC
 inline constexpr address<"Career_SponsorGoal_GetScaledRewardD4"> Career_SponsorGoal_GetScaledRewardD4{}; // L2 experimental
 inline constexpr address<"Career_SponsorLevelNotificationVM_Init"> Career_SponsorLevelNotificationVM_Init{}; // L2 experimental
 inline constexpr address<"Career_SponsorRenewalCounterofferVM_OnActivate"> Career_SponsorRenewalCounterofferVM_OnActivate{}; // L2 experimental
+using Career_SponsorRenewalCounteroffer_DestroyBindings_t = void(void *bindings);
+inline constexpr fn<"Career_SponsorRenewalCounteroffer_DestroyBindings", Career_SponsorRenewalCounteroffer_DestroyBindings_t> Career_SponsorRenewalCounteroffer_DestroyBindings{}; // L2 experimental
 inline constexpr address<"Career_SponsorRenewalDetailsVM_Build"> Career_SponsorRenewalDetailsVM_Build{}; // L2 experimental
 inline constexpr address<"Career_SponsorUpdateVM_Build"> Career_SponsorUpdateVM_Build{}; // L2 experimental
 inline constexpr address<"Career_SponsorUpdateVM_OnAction"> Career_SponsorUpdateVM_OnAction{}; // L2 experimental
+using Career_SponsorVM_BuildFourIndexedItems_t = void(void *vm);
+inline constexpr fn<"Career_SponsorVM_BuildFourIndexedItems", Career_SponsorVM_BuildFourIndexedItems_t> Career_SponsorVM_BuildFourIndexedItems{}; // L2 experimental
 inline constexpr address<"Career_Sponsor_GetModifierMultiplierForTeam"> Career_Sponsor_GetModifierMultiplierForTeam{}; // L2 experimental
 inline constexpr address<"Career_SponsorsHqCard_GetText"> Career_SponsorsHqCard_GetText{}; // L2 experimental
+using Career_SponsorsVM_DestroySponsorBindings_t = void(void *bindings);
+inline constexpr fn<"Career_SponsorsVM_DestroySponsorBindings", Career_SponsorsVM_DestroySponsorBindings_t> Career_SponsorsVM_DestroySponsorBindings{}; // L2 experimental
 inline constexpr address<"Career_SponsorsVM_OnCommandRaised"> Career_SponsorsVM_OnCommandRaised{}; // L2 experimental
 inline constexpr address<"Career_SponsorsVM_Refresh"> Career_SponsorsVM_Refresh{}; // L2 experimental
 using Career_Sponsors_AppendRecordField_t = void(void **vec, void *rec);
@@ -1663,6 +1699,8 @@ inline constexpr address<"Career_TeamHqAdvance_RestartTimer"> Career_TeamHqAdvan
 inline constexpr address<"Career_TeamHqAdvance_SetAdvanceRequested"> Career_TeamHqAdvance_SetAdvanceRequested{}; // L2 experimental
 inline constexpr address<"Career_TeamHqContainerVM_OnAction"> Career_TeamHqContainerVM_OnAction{}; // L2 experimental
 inline constexpr address<"Career_TeamHqContainerVM_OnScreenActivated"> Career_TeamHqContainerVM_OnScreenActivated{}; // L2 experimental
+using Career_TeamHqContainerVM_SelectFallbackTab_t = uint64_t(void *vm);
+inline constexpr fn<"Career_TeamHqContainerVM_SelectFallbackTab", Career_TeamHqContainerVM_SelectFallbackTab_t> Career_TeamHqContainerVM_SelectFallbackTab{}; // L2 experimental
 using Career_TeamHqContractsVM_ClearRows_t = void(void *vm);
 inline constexpr fn<"Career_TeamHqContractsVM_ClearRows", Career_TeamHqContractsVM_ClearRows_t> Career_TeamHqContractsVM_ClearRows{}; // L2 experimental
 using Career_TeamHqContractsVM_OnActivate_t = void(void *vm);
@@ -1688,6 +1726,8 @@ inline constexpr address<"Career_TeamHqFacilities_ReadSaveData"> Career_TeamHqFa
 inline constexpr address<"Career_TeamHqFacilities_UpdateCameraAndPlayerControl"> Career_TeamHqFacilities_UpdateCameraAndPlayerControl{}; // L2 experimental
 inline constexpr address<"Career_TeamHqFacilities_WriteSaveData"> Career_TeamHqFacilities_WriteSaveData{}; // L2 experimental
 inline constexpr address<"Career_TeamHqHub_BuildHomeButtons"> Career_TeamHqHub_BuildHomeButtons{}; // L2 experimental
+using Career_TeamHqLaptopVM_IsItemActionAllowed_t = bool(void *vm, void *item_key);
+inline constexpr fn<"Career_TeamHqLaptopVM_IsItemActionAllowed", Career_TeamHqLaptopVM_IsItemActionAllowed_t> Career_TeamHqLaptopVM_IsItemActionAllowed{}; // L2 experimental
 inline constexpr address<"Career_TeamHqLaptopVM_OnAction"> Career_TeamHqLaptopVM_OnAction{}; // L2 experimental
 inline constexpr address<"Career_TeamHqLaptopVM_OnDeactivate"> Career_TeamHqLaptopVM_OnDeactivate{}; // L2 experimental
 inline constexpr address<"Career_TeamHqMyTeamVM_ClearStopping"> Career_TeamHqMyTeamVM_ClearStopping{}; // L2 experimental
@@ -1705,6 +1745,8 @@ inline constexpr fn<"Career_TeamHqMyTeamVM_OnMenuTransition", Career_TeamHqMyTea
 inline constexpr address<"Career_TeamHqMyTeamVM_OnTimer"> Career_TeamHqMyTeamVM_OnTimer{}; // L2 experimental
 using Career_TeamHqMyTeamVM_OpenContractNegotiations_t = uint64_t(void *vm);
 inline constexpr fn<"Career_TeamHqMyTeamVM_OpenContractNegotiations", Career_TeamHqMyTeamVM_OpenContractNegotiations_t> Career_TeamHqMyTeamVM_OpenContractNegotiations{}; // L2 experimental
+using Career_TeamHqMyTeamVM_RefreshTab5c006bf2Status_t = void(void *vm);
+inline constexpr fn<"Career_TeamHqMyTeamVM_RefreshTab5c006bf2Status", Career_TeamHqMyTeamVM_RefreshTab5c006bf2Status_t> Career_TeamHqMyTeamVM_RefreshTab5c006bf2Status{}; // L2 experimental
 inline constexpr address<"Career_TeamHqMyTeamVM_SignalStartAdvancing"> Career_TeamHqMyTeamVM_SignalStartAdvancing{}; // L2 experimental
 inline constexpr address<"Career_TeamHqMyTeamVM_StopAdvancing"> Career_TeamHqMyTeamVM_StopAdvancing{}; // L2 experimental
 inline constexpr address<"Career_TeamHqMyTeamVM_Update"> Career_TeamHqMyTeamVM_Update{}; // L2 experimental
@@ -1773,6 +1815,8 @@ using Career_Write_UpgradesAndAdaptPercent_t = int(void *self, int64_t *a2);
 inline constexpr fn<"Career_Write_UpgradesAndAdaptPercent", Career_Write_UpgradesAndAdaptPercent_t> Career_Write_UpgradesAndAdaptPercent{}; // L2 experimental
 using Career_Write_UpgradesList_t = int(void *self, int64_t *a2);
 inline constexpr fn<"Career_Write_UpgradesList", Career_Write_UpgradesList_t> Career_Write_UpgradesList{}; // L2 experimental
+using Career_YoungDriversVM_AddDriverRow_t = void(void *list_vm, void *entry);
+inline constexpr fn<"Career_YoungDriversVM_AddDriverRow", Career_YoungDriversVM_AddDriverRow_t> Career_YoungDriversVM_AddDriverRow{}; // L2 experimental
 inline constexpr data<"g_Career_FlowLinkContinue", uint32_t> g_Career_FlowLinkContinue{}; // L2 experimental
 inline constexpr data<"g_Career_RnDOverviewSelectedDept", uint8_t> g_Career_RnDOverviewSelectedDept{}; // L2 experimental
 inline constexpr data<"g_Career_UpgradeLifecycle", uint8_t> g_Career_UpgradeLifecycle{}; // L2 experimental
