@@ -1173,7 +1173,7 @@ struct Engine {
             std::string sv(v.as_string());
             bool ok;
             if (k == "mode")
-                ok = ctx.mode == sv;
+                ok = ctx.mode == sv || (sv == "driver_career" && ctx.mode == "online_career");
             else if (k == "content")
                 ok = std::find(ctx.content.begin(), ctx.content.end(), sv) != ctx.content.end();
             else if (k == "content_exact")
