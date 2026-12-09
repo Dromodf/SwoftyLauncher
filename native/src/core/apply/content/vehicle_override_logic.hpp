@@ -61,12 +61,14 @@ inline bool when_matches(const When &w, const Session &s)
 
 // Why the overrides do not run in this game mode, or empty when they do: Grand Prix, and the two careers while the
 // save splice fires career.saving (so a save never stores an override). Time Trial fills its cars elsewhere; online
-// modes (an "unknown" mode, as facts::mode_of maps every *_online label) and a shared session would desync the other
+// modes (online_career, and "unknown" for every other *_online label) and a shared session would desync the other
 // players' copies; the other modes are not checked.
 inline std::string mode_refusal(const std::string &mode, bool room, const std::string &save_blocked)
 {
     if (room)
         return "this is a shared session (room): a car only this game swaps would differ from the other players' cars";
+    if (mode == "online_career")
+        return "an online career: a car only this game swaps would differ from the other players' copies";
     if (mode == "time_trial")
         return "Time Trial fills its cars from whole lists of its own (Sess_TimeTrialMode_FillDescriptor)";
     if (mode == "grand_prix")

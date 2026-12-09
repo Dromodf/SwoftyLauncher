@@ -80,7 +80,9 @@ static void mode_tests()
            "a career without career.saving is refused");
     expect(!vo::mode_refusal("time_trial", false, "").empty(), "Time Trial is refused");
     expect(!vo::mode_refusal("unknown", false, "").empty() && !vo::mode_refusal("", false, "").empty(),
-           "an unknown mode (every online mode maps to it) is refused");
+           "an unknown mode (every other online mode maps to it) is refused");
+    expect(vo::mode_refusal("online_career", false, "").find("online career") != std::string::npos,
+           "an online career is refused outside a room too");
     expect(!vo::mode_refusal("grand_prix", true, "").empty(), "a shared session (room) is refused");
     expect(!vo::mode_refusal("f1_world", false, "").empty() && !vo::mode_refusal("split_screen", false, "").empty(),
            "the other modes are refused");
