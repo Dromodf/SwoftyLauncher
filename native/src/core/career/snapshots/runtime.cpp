@@ -15,6 +15,7 @@
 #include "core/hooks/core_events.hpp"
 #include "core/hooks/hooks.hpp"
 #include "core/registry/table.hpp"
+#include "core/runtime/settings.hpp"
 #include "core/career/save_splice_logic.hpp"
 #include "core/career/snapshots/clock.hpp"
 #include "core/career/snapshots/snapshots.hpp"
@@ -258,12 +259,25 @@ bool championship_season(int &index, std::string &not_ready)
     return true;
 }
 
+bool content_holds_last(const std::string &data_group)
+{
+    reg::Store &st = reg::store();
+    for (auto &id : st.list("career.content", "")) {
+        reg::Record r = st.get("career.content", id);
+        if (r.status == reg::Status::ok && r.value["data_group"].as_string() == data_group)
+            return r.value["after_last"].as_string() != "end";
+    }
+    return true;
+}
+
 sn::Season season_now(bool read_game)
 {
     sn::Season s;
     s.career = facts_career();
     s.data_group = facts_context().data_group;
     s.owner = owner_of_data_group(s.data_group);
+    s.data_only = !s.owner.empty() && settings_addon_native(s.owner.c_str()) == 0;
+    s.hold_last = s.data_only && content_holds_last(s.data_group);
     if (read_game && !s.career.empty())
         s.ready = championship_season(s.index, s.not_ready);
     return s;
@@ -342,6 +356,10 @@ int on_hub(void *, SwoftyHookCall *)
     }
     say(m.lines);
     season_start(m);
+    if (s.data_only)
+        runtime::career_calendar_apply(s.data_group, "Team HQ");
+    if (m.fire && s.data_only)
+        runtime::career_apply_data_ratings(s.data_group, m.year);
     return 0;
 }
 

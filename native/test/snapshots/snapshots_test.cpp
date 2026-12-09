@@ -596,6 +596,35 @@ static void clock_tests()
         expect(sn::is_provisional(sn::provisional_id("x.driver_career", 3)) && !sn::is_provisional(sn::career_id("x", 3, 0xaa)),
                "provisional ids are told apart from slot ids");
     }
+    {
+        sn::Clock data;
+        sn::Season d{"sy-1", "f1_career_2025", "tails.data-only", 0, true, "", true, true};
+        m = data.hub(d, stock);
+        expect(m.fire && m.year == 2025 && m.index == 0 && said(m, "which tails.data-only owns with no native module"),
+               "a career whose owner has no native module takes its year from the records");
+        m = data.hub(d, stock);
+        expect(!m.fire && m.dated, "and starts it once");
+        d.index = 1;
+        m = data.hub(d, stock);
+        expect(!m.fire && m.dated && m.year == 2025 && m.index == 1,
+               "a later season keeps the last year when the content holds the last year");
+        d.index = 7;
+        m = data.hub(d, stock);
+        expect(m.dated && m.year == 2025, "however late the season");
+        sn::Season ends = d;
+        ends.hold_last = false;
+        ends.index = 1;
+        sn::Clock end_clock;
+        m = end_clock.hub(ends, stock);
+        expect(!m.fire && !m.dated && said(m, "past the 1 career.season record(s)"), "after_last end holds no year past the records");
+        r = data.report("tails.data-only", d, 2025, stock, m);
+        expect(r == sn::Report::refused && said(m, "has no native module"), "a data-only owner's report is refused");
+        sn::Season native{"sy-2", "f1_career_2025", "tails.data-only", 0, true, "", false, true};
+        sn::Clock waits;
+        m = waits.hub(native, stock);
+        expect(!m.fire && said(m, "takes its year from tails.data-only's career::report_season"),
+               "an owner with a native module still reports its own years");
+    }
     r = clock.report("swofty.progressive", p, 1900, pg, m);
     expect(r == sn::Report::invalid, "a year out of range is invalid");
     r = clock.report("swofty.progressive", p, 2016, pg, m);

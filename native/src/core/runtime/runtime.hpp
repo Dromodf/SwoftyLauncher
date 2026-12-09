@@ -100,6 +100,20 @@ void assets_setup();
 void resources_setup();
 void gamedb_setup();
 void dbread_setup();
+// One cell of a game database row written in place after the database loaded: an integer record keeps its class, a text
+// record takes the new text.
+struct GamedbCell {
+    std::string field;
+    bool is_int = false;
+    int64_t i = 0;
+    std::string text;
+};
+bool gamedb_write_row(const std::string &table, const std::string &label, const std::vector<GamedbCell> &cells, std::string &why);
+// A data career's calendar (career/calendar.cpp): writes the content's calendar into the shared setup mode's track list.
+// apply is idempotent per data group; pressed rewrites it when the tile is pressed.
+bool career_calendar_apply(const std::string &data_group, const char *why);
+void career_calendar_pressed(const std::string &data_group);
+bool gamedb_read_row(const std::string &table, const std::string &label, const std::string &field, GamedbCell &out);
 void overlay_setup();
 void events_setup();
 bool events_flow_armed();
@@ -246,6 +260,9 @@ void snapshots_start(bool splice_live);
 int snapshots_report_season(const std::string &caller, int year, int season_index);
 // The loaded career's id as the career snapshots know it (empty with none loaded); safe from any thread.
 std::string snapshots_career_now();
+// A data-only career's season start: sets the drivers' ratings from the career.driver_ratings records of the season of
+// data_group and year (career/ops/career_ops.cpp). SWOFTY_ASSET_OK, _LATE off the flow thread, _INVALID when a driver was refused.
+int career_apply_data_ratings(const std::string &data_group, int year);
 
 // Dropped scores (standings_drop.cpp): while the loaded career is filed under data_group, the drivers' championship counts
 // each driver's best N results; 0 counts every result.
