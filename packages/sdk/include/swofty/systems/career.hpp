@@ -27,8 +27,8 @@
 
 namespace swofty::career {
 
-enum class Kind { driver_career, my_team };
-SWOFTY_ENUM(Kind, driver_career, my_team)
+enum class Kind { driver_career, my_team, online_career };
+SWOFTY_ENUM(Kind, driver_career, my_team, online_career)
 enum class Freeze { per_season, at_creation };
 SWOFTY_ENUM(Freeze, per_season, at_creation)
 enum class AfterLast { market, hold, end };
@@ -38,17 +38,25 @@ SWOFTY_ENUM(ChangeKind, swap, stand_in, move, replace)
 enum class Careers { driver, my_team, both };
 SWOFTY_ENUM(Careers, driver, my_team, both)
 
+// An online_career record (1.1) adds its game mode row `row` (career_<n>_online): a copy of the online row `from`
+// (empty: career_25_online) under its explicit stat_id, saved in save_container (empty: the row's name), running the
+// championship, event list and setup modes of the offline driver career row `like`; with `needs`, only on a game that
+// owns that content. It names no career data of its own.
 struct ModeRecord {
-    static constexpr Version version{1, 0};
+    static constexpr Version version{1, 1};
     std::string data_group;
     std::string save_container;
     Text title;
     Kind kind = Kind::driver_career;
     Freeze freeze = Freeze::per_season;
     StatId stat_id = StatId::automatic;
+    std::string row;
+    std::string from;
+    std::string like;
+    std::string needs;
     json::Value extra;
 };
-SWOFTY_RECORD(ModeRecord, data_group, save_container, title, kind, freeze, stat_id)
+SWOFTY_RECORD(ModeRecord, data_group, save_container, title, kind, freeze, stat_id, row, from, like, needs)
 inline Registry<ModeRecord> modes{"career.mode", {.applies = Applies::boot}};
 
 struct Requirement {

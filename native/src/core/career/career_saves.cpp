@@ -140,7 +140,8 @@ std::string owner_of(const std::string &data_group)
         reg::Store &st = reg::store();
         for (auto &id : st.list("career.mode", "")) {
             reg::Record r = st.get("career.mode", id);
-            if (r.status == reg::Status::ok && r.value["data_group"].as_string() == data_group) {
+            if (r.status == reg::Status::ok && r.value["data_group"].as_string() == data_group &&
+                r.value["kind"].as_string() != "online_career") {
                 owner = id.substr(0, id.find('/'));
                 break;
             }
