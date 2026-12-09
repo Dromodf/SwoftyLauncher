@@ -27,7 +27,7 @@ impl Shell {
             .section_head(title, p)
             .child(div().flex_1())
             .when(width >= 900., |d| d.child(self.game_status(p)));
-        let error = self.rooms.error.clone().filter(|_| self.rooms.dialog.is_none());
+        let error = self.rooms.error_on(Page::Multiplayer);
         // In a co-op room the page offers no room of its own: the strip says where the player is.
         let elsewhere = self.room_home().is_some_and(|home| home != Page::Multiplayer);
         v_flex()

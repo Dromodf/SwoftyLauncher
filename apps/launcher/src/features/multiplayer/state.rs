@@ -21,8 +21,8 @@ use swofty_i18n::{tr, trf};
 use super::career::Careers;
 use super::fix::RoomFix;
 use super::model::{
-    Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, is_coop_room, kept_form, leaves_on_exit,
-    room_fit, room_focus, room_tiles,
+    Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, is_coop_room, kept_form,
+    leaves_on_exit, room_fit, room_focus, room_tiles,
 };
 use super::preview::{self, RoomPreview};
 use super::room_game::RoomGame;
@@ -253,8 +253,22 @@ impl Multiplayer {
         self.session.is_some() || self.preview.is_some()
     }
 
-    pub(crate) fn form_open(&self) -> bool {
-        self.dialog.is_some()
+    /// Whether `page` shows the rooms popup and the reason a room didn't open: the page that asked for the
+    /// room, not the other rooms page.
+    pub(crate) fn form_on(&self, page: Page) -> bool {
+        let asked = self.starting.is_some() || self.error.is_some();
+        form_on(page, self.from_coop, asked)
+    }
+
+    pub(crate) fn form_open(&self, page: Page) -> bool {
+        self.dialog.is_some() && self.form_on(page)
+    }
+
+    /// The reason a room didn't open, under the cards of the page that asked for it while no popup says it.
+    pub(super) fn error_on(&self, page: Page) -> Option<String> {
+        self.error
+            .clone()
+            .filter(|_| self.dialog.is_none() && self.form_on(page))
     }
 
     /// Reads the player's careers again at once, as they press Refresh.

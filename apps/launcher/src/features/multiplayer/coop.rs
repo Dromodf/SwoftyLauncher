@@ -33,7 +33,7 @@ impl Shell {
             .when(width >= 900., |d| d.child(self.game_status(p)));
         // In a race room the page offers no room of its own: the strip says where the player is.
         let elsewhere = self.room_home().is_some_and(|home| home != Page::Coop);
-        let error = self.rooms.error.clone().filter(|_| self.rooms.dialog.is_none());
+        let error = self.rooms.error_on(Page::Coop);
         let refused = careers.refused.as_deref().map(capitalised);
         // A read or a delete that failed with careers listed says why under them.
         let failed = match listing {

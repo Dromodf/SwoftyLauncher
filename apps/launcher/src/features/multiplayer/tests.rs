@@ -1392,16 +1392,19 @@ mod career {
     use std::time::Instant;
 
     use swofty_core::online::multiplayer::types::{
-        CAREER_PLAYERS, Career, MemberStage, Phase, RoomInfo, RoomMode, RoomSummary, SessionState, StepState,
+        CAREER_PLAYERS, Career, GameStatus, MemberStage, Phase, RoomInfo, RoomMode, RoomSummary,
+        SessionState, StepState,
     };
 
     use super::super::career::{
-        CAREERS_EVERY, CAREERS_RETRY, CareerCard, CareerNow, Careers, Listing, Offer, Pick, career_code_hint,
-        career_doing, career_member_word, career_meta, career_steps, career_title, career_wait_lines,
-        coop_about, coop_room_name, delete_question, delete_warning, outdated_lines, pickable,
+        CAREERS_EVERY, CAREERS_RETRY, CareerCard, CareerNow, Careers, Listing, Offer, Part, Pick,
+        career_by_hand, career_code_hint, career_doing, career_member_word, career_meta, career_steps,
+        career_title, career_wait_lines, coop_about, coop_room_name, delete_question, delete_warning,
+        outdated_lines, pickable,
     };
     use super::super::model::{
-        StepCard, back_word, followed, is_coop_room, kept_form, race_settings, strip_words,
+        StepCard, after_access_change, back_word, followed, form_on, is_coop_room, kept_form, race_settings,
+        strip_words,
     };
     use super::super::state::{RoomDialog, listed_rooms};
     use super::super::tracker::{Here, races};
@@ -1600,6 +1603,31 @@ mod career {
             kept_form(None::<RoomDialog>, failed.clone(), false),
             (None, failed),
             "a start that had no popup keeps its error under the page's actions"
+        );
+    }
+
+    #[test]
+    fn a_room_that_didnt_open_says_so_only_on_the_page_that_asked_for_it() {
+        let (mp, coop) = (Page::Multiplayer, Page::Coop);
+        for here in [mp, coop] {
+            for from_coop in [false, true] {
+                assert!(
+                    form_on(here, from_coop, false),
+                    "a popup nothing was asked of is on the page that opened it"
+                );
+            }
+        }
+        // New career on the Co-op page, without F1 25: the error is the Co-op page's.
+        assert!(form_on(coop, true, true));
+        assert!(
+            !form_on(mp, true, true),
+            "the Multiplayer page asked for nothing, so it shows no error and no popup"
+        );
+        // Create room or Join with code on the Multiplayer page, while it is being opened or once it failed.
+        assert!(form_on(mp, false, true));
+        assert!(
+            !form_on(coop, false, true),
+            "the Co-op page doesn't show the Multiplayer page's join popup or its error"
         );
     }
 
@@ -1829,6 +1857,32 @@ mod career {
     }
 
     #[test]
+    fn losing_a_page_while_looking_at_its_room_follows_the_room() {
+        let (mp, coop, tt) = (Page::Multiplayer, Page::Coop, Page::Online);
+        // Co-op access goes while the player looks at their co-op room: it lives under Multiplayer now.
+        assert!(after_access_change((true, false), coop, (Some(coop), Some(mp)), false) == mp);
+        assert!(
+            after_access_change((true, false), coop, (Some(coop), Some(mp)), true) == tt,
+            "a player who stepped out to the careers has no room on the screen to follow"
+        );
+        assert!(
+            after_access_change((true, false), coop, (None, None), false) == tt,
+            "without a room, off to Time Trial"
+        );
+        assert!(
+            after_access_change((false, false), coop, (Some(coop), Some(mp)), false) == tt,
+            "with neither page the room has nowhere to show"
+        );
+        // And the other way round: multiplayer access goes while the player looks at a race room.
+        assert!(after_access_change((false, true), mp, (Some(mp), Some(coop)), false) == coop);
+        assert!(
+            after_access_change((true, false), mp, (Some(mp), Some(mp)), false) == mp,
+            "a page that is still the player's stays"
+        );
+        assert!(after_access_change((true, false), Page::News, (Some(coop), Some(mp)), false) == Page::News);
+    }
+
+    #[test]
     fn the_other_rooms_page_says_where_the_room_is_and_opens_it() {
         let (mp, coop) = (Page::Multiplayer, Page::Coop);
         assert_eq!(
@@ -1945,11 +1999,52 @@ mod career {
     }
 
     #[test]
+    fn a_read_that_a_delete_outran_doesnt_bring_the_career_back() {
+        let both = || {
+            vec![
+                career("1", &[("u1", "Ana")]),
+                career("2", &[("u1", "Ana"), ("u2", "Max")]),
+            ]
+        };
+        let mut c = listed(both());
+        // A read goes out, then the delete is answered before it.
+        c.polling = true;
+        assert!(c.begin_delete("2"));
+        c.deleted("2", Ok(()));
+        let read_at = Instant::now();
+        c.took(Ok(both()), read_at);
+        assert!(c.find("2").is_none(), "the read may be from before the delete");
+        assert!(!c.polling);
+        assert!(c.due(read_at), "so the list is read again at once");
+        c.polling = true;
+        c.took(Ok(vec![career("1", &[("u1", "Ana")])]), read_at);
+        assert_eq!(c.list.len(), 1, "a read sent after the delete is taken");
+        assert!(!c.due(read_at));
+
+        // With no read out, the next read is taken as it comes.
+        let mut c = listed(both());
+        assert!(c.begin_delete("2"));
+        c.deleted("2", Ok(()));
+        c.took(Ok(vec![career("1", &[("u1", "Ana")])]), Instant::now());
+        assert_eq!(c.list.len(), 1);
+        // A refused delete leaves a read that is out alone.
+        let mut c = listed(both());
+        c.polling = true;
+        assert!(c.begin_delete("2"));
+        c.deleted(
+            "2",
+            Err("only the player who started the career can delete it".into()),
+        );
+        c.took(Ok(both()), Instant::now());
+        assert!(c.find("2").is_some());
+    }
+
+    #[test]
     fn a_career_rooms_steps_tell_the_host_and_the_partner_what_to_do_in_the_game() {
         let titles = |host: bool, now: &CareerNow| -> Vec<String> {
             career_steps(host, now).into_iter().map(|s| s.title).collect()
         };
-        let last = |host: bool, now: &CareerNow| career_steps(host, now).remove(2).detail;
+        let last = |host: bool, now: &CareerNow| career_steps(host, now).remove(1).detail;
         let new = CareerNow::of(None, true);
         let created = CareerNow::of(Some("4411"), true);
         let saved = CareerNow::of(Some("4411"), false);
@@ -1962,23 +2057,50 @@ mod career {
             (None, Some("4411"), Some("4411"))
         );
 
-        let open = ["Wait for F1 25", "Open Two Player Career"];
-        assert_eq!(titles(true, &new), [open[0], open[1], "Create the career"]);
-        assert_eq!(titles(true, &created), [open[0], open[1], "Continue the career"]);
-        assert_eq!(titles(true, &saved), [open[0], open[1], "Continue the career"]);
-        assert_eq!(titles(false, &new), [open[0], open[1], "Join the host's career"]);
+        let wait = "Wait for F1 25";
+        let card = "Press the career's card";
+        assert_eq!(titles(true, &new), [wait, "Create the career"]);
+        assert_eq!(titles(true, &created), [wait, card]);
+        assert_eq!(titles(true, &saved), [wait, card]);
+        assert_eq!(titles(false, &new), [wait, card]);
+        assert_eq!(titles(false, &saved), [wait, card]);
+        let opens = |host: bool, now: &CareerNow| career_steps(host, now).remove(0).detail;
         assert_eq!(
-            titles(false, &saved),
-            [open[0], open[1], "Join the host's career"]
+            opens(true, &new),
+            "It starts for the room and opens the new career wizard by itself."
         );
+        assert!(opens(true, &saved).contains("opens Two Player Career by itself, with this career selected"));
         assert_eq!(
-            career_steps(true, &new)[1].detail,
-            "On the main menu, open Career, then Two Player Career."
+            opens(false, &saved),
+            "It starts for the room and opens Two Player Career by itself."
+        );
+        assert!(
+            opens(false, &new).contains("once the host has created the career"),
+            "a partner's game has nothing to open before that"
         );
         assert!(last(true, &new).contains("wait in its lobby until your partner joins"));
         assert!(last(true, &saved).contains("wait in its lobby until your partner joins"));
-        assert!(last(false, &new).contains("once the host has created it"));
-        assert!(last(false, &saved).contains("while the host waits in its lobby"));
+        assert_eq!(last(false, &new), "Then make your driver if F1 25 asks.");
+        assert_eq!(last(false, &saved), last(false, &new));
+        for (host, now) in [(true, &new), (true, &saved), (false, &new), (false, &saved)] {
+            let said: Vec<String> = career_steps(host, now)
+                .into_iter()
+                .flat_map(|s| [s.title, s.detail])
+                .collect();
+            assert!(
+                !said.join(" ").contains("main menu"),
+                "the game opens the mode, so no step sends the player to it: {said:?}"
+            );
+        }
+        assert_eq!(
+            career_by_hand(),
+            "If F1 25 stays on its main menu, open Career > Two Player Career.",
+            "what to do when the game didn't open it"
+        );
+        assert_eq!(Part::of(true, false), Part::Creates);
+        assert_eq!(Part::of(true, true), Part::Continues);
+        assert_eq!(Part::of(false, false), Part::Joins);
+        assert_eq!(Part::of(false, true), Part::Joins);
 
         assert_eq!(new.title(), "New career");
         assert_eq!(created.title(), "New career");
@@ -2002,8 +2124,13 @@ mod career {
         let card = CareerCard::of(&state, &careers, now).unwrap();
         assert_eq!(card.title, "New career");
         assert_eq!(card.lines, ["Not created yet"]);
-        assert_eq!(card.steps.len(), 3);
-        assert_eq!(card.steps[2].title, "Create the career");
+        assert_eq!(card.steps.len(), 2);
+        assert_eq!(card.steps[1].title, "Create the career");
+        assert_eq!(
+            card.note,
+            Some(career_by_hand()),
+            "with what to do if the game doesn't open the mode"
+        );
 
         state.room = Some(career_room(Some("4411")));
         careers.saw(&state);
@@ -2020,12 +2147,12 @@ mod career {
                 "With Max \u{00b7} Save 12 \u{00b7} Played 1 hour ago"
             ]
         );
-        assert_eq!(card.steps[2].title, "Continue the career");
+        assert_eq!(card.steps[1].title, "Press the career's card");
 
         state.phase = Phase::InLobby;
         let playing = CareerCard::of(&state, &careers, now).unwrap();
         assert!(
-            playing.steps.is_empty(),
+            playing.steps.is_empty() && playing.note.is_none(),
             "nothing is left to do once the game is in the career"
         );
 
@@ -2037,10 +2164,10 @@ mod career {
             s.steps = vec![step("game", game), step("lobby", lobby)];
             CareerCard::of(&s, &careers, now).unwrap()
         };
-        assert_eq!(at("active", "pending").steps.len(), 3, "F1 25 is still starting");
+        assert_eq!(at("active", "pending").steps.len(), 2, "F1 25 is still starting");
         for lobby in ["active", "done", "active", "failed"] {
             let card = at("done", lobby);
-            assert!(card.steps.is_empty(), "{lobby}");
+            assert!(card.steps.is_empty() && card.note.is_none(), "{lobby}");
             assert_eq!(card.title, "New career", "{lobby}");
             assert_eq!(card.lines.len(), 2, "{lobby}: the career stays told");
         }
@@ -2060,7 +2187,7 @@ mod career {
             card.lines,
             ["With Ana \u{00b7} Save 12 \u{00b7} Played 1 hour ago"]
         );
-        assert_eq!(card.steps[2].title, "Join the host's career");
+        assert_eq!(card.steps[1].title, "Press the career's card");
         careers.took(Ok(Vec::new()), Instant::now());
         assert_eq!(
             CareerCard::of(&partner, &careers, now).unwrap().lines,
@@ -2140,37 +2267,141 @@ mod career {
         assert!(races(&state, &Here::default()));
     }
 
+    /// What the game reports about itself: on `screen`, in the room's session or not, and under its boot cover.
+    fn game(screen: &str, in_session: bool, cover: bool) -> GameStatus {
+        serde_json::from_value(serde_json::json!({
+            "screen": screen, "in_session": in_session, "role": "none",
+            "cover": cover.then(|| serde_json::json!({"step": "boot", "percent": 40})),
+        }))
+        .unwrap()
+    }
+
+    /// A career room's state with its lobby step on, and its game as `game` reports it.
+    fn at_lobby(host: bool, career_id: Option<&str>, game: Option<GameStatus>) -> SessionState {
+        let mut state = in_career_room(Phase::WaitingForGame("wait".into()), host, career_id);
+        state.steps = vec![step("game", "done"), step("lobby", "active")];
+        state.game = game;
+        state
+    }
+
     #[test]
     fn a_career_rooms_wait_gets_the_lines_that_go_with_it() {
+        let menu = || Some(game("main_menu", false, false));
+        let lines = |state: &SessionState, wait: &str, back: bool| {
+            career_wait_lines("lobby", Some(wait), state, back)
+        };
+        let lobby = "Wait in the career's lobby until your partner joins.";
+        let by_hand = career_by_hand();
         let create = "Open Two Player Career in F1 25 and create the career";
+        let host_new = at_lobby(true, None, menu());
+        let wizard = "F1 25 opens the new career wizard by itself: create the career there.";
+        assert_eq!(lines(&host_new, create, false), [wizard, lobby, by_hand]);
+        assert_eq!(
+            lines(
+                &host_new,
+                "Use the wizard F1 25 opened to create the career",
+                false
+            ),
+            [wizard, lobby, by_hand],
+            "told by where the game is, so a session module that words its wait anew gets the same lines"
+        );
+        assert_eq!(
+            lines(
+                &at_lobby(true, None, Some(game("other", false, false))),
+                create,
+                false
+            ),
+            [wizard, lobby, by_hand],
+            "also once the game opened the mode"
+        );
+        let host_saved = at_lobby(true, Some("4411"), menu());
+        let continues = "Open Two Player Career in F1 25 and continue the career";
+        assert_eq!(
+            lines(&host_saved, continues, false),
+            [
+                "F1 25 opens Two Player Career by itself, with this career selected: press its card.",
+                lobby,
+                by_hand
+            ]
+        );
+        let partner = at_lobby(false, Some("4411"), menu());
         let join = "Open Two Player Career in F1 25 and join Ana's career";
-        let under = "Two Player Career is under Career.";
         assert_eq!(
-            career_wait_lines("lobby", create, true),
-            [under, "Wait in the career's lobby until your partner joins."]
+            lines(&partner, join, false),
+            [
+                "F1 25 opens Two Player Career by itself: press the career's card, then make your driver if F1 25 asks.",
+                by_hand
+            ]
         );
+
+        let under = "Two Player Career is under Career: press the career's card there.";
         assert_eq!(
-            career_wait_lines("lobby", &create.to_lowercase(), true).len(),
-            2,
-            "as the session writes it"
+            lines(
+                &at_lobby(true, Some("4411"), Some(game("other", false, false))),
+                continues,
+                true
+            ),
+            [under, lobby],
+            "a game that was in the career opens nothing again, and its main menu would leave the room"
         );
+        assert_eq!(lines(&partner, join, true), [under]);
         assert_eq!(
-            career_wait_lines("lobby", join, false),
-            [under, "Create your driver if F1 25 asks."]
+            lines(&host_new, create, true),
+            [
+                "Two Player Career is under Career: create the career there.",
+                lobby
+            ]
         );
-        let after = ["You join the career in F1 25 after that."];
-        assert_eq!(
-            career_wait_lines("lobby", "Waiting for Ana to open the lobby", false),
-            after
-        );
-        assert_eq!(
-            career_wait_lines("lobby", "waiting for Ana to create the career.", false),
-            after
-        );
-        assert!(career_wait_lines("lobby", "Setting F1 25 up for the career room", true).is_empty());
-        assert!(career_wait_lines("lobby", "Getting F1 25 ready for the career", true).is_empty());
+
+        for wait in [
+            "Waiting for Ana to open the lobby",
+            "waiting for Ana to create the career.",
+        ] {
+            let partner_new = at_lobby(false, None, menu());
+            assert_eq!(
+                lines(&partner_new, wait, false),
+                ["F1 25 opens Two Player Career by itself after that."],
+                "{wait}"
+            );
+            assert_eq!(
+                lines(&partner_new, wait, true),
+                ["You join the career in F1 25 after that."],
+                "{wait}"
+            );
+        }
+
+        assert!(lines(&host_new, "Setting F1 25 up for the career room", false).is_empty());
         assert!(
-            career_wait_lines("build", "Waiting for Ana to open the lobby", false).is_empty(),
+            career_wait_lines("lobby", None, &host_new, false).is_empty(),
+            "no wait of its own"
+        );
+        for (game, why) in [
+            (None, "the game isn't up"),
+            (
+                Some(game("main_menu", false, true)),
+                "under the game's boot cover",
+            ),
+            (Some(game("other", true, false)), "in the room's session"),
+        ] {
+            assert!(
+                lines(&at_lobby(true, None, game), create, false).is_empty(),
+                "{why}"
+            );
+        }
+        let mut entered = host_new.clone();
+        entered.steps[1] = step("lobby", "done");
+        assert!(
+            lines(&entered, create, false).is_empty(),
+            "a lobby step that is done"
+        );
+        assert!(
+            career_wait_lines(
+                "build",
+                Some("Waiting for Ana to open the lobby"),
+                &partner,
+                false
+            )
+            .is_empty(),
             "the list of what to do in F1 25 still shows under a wait before the game starts"
         );
 
@@ -2240,9 +2471,10 @@ mod career {
             vec![race],
             "one a room server lists all the same is left out"
         );
+        let hint = career_code_hint();
         assert!(
-            career_code_hint().contains("you open Career, then Two Player Career"),
-            "the Co-op page's join popup says what the game does"
+            hint.contains("opens Two Player Career by itself") && hint.contains("Press the career's card"),
+            "the Co-op page's join popup says what the game does and what is left to the player: {hint}"
         );
         let about = coop_about().join(" ");
         for said in ["Two Player Career", "private", "invite code", "both need F1 25"] {

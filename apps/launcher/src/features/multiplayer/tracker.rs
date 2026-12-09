@@ -23,6 +23,8 @@ pub(crate) struct Here {
     pub(crate) held: bool,
     /// The last launch ask the launcher took up.
     pub(crate) taken: u32,
+    /// The room's game has been in the room's session, so on its menus again it came out of it.
+    pub(crate) entered: bool,
 }
 
 impl Here {
@@ -260,7 +262,8 @@ fn focus(
                 &[title.as_str(), subtitle],
             );
             if is_career(state) {
-                let more = career_wait_lines(&row.id, &title, state.host);
+                let wait = row.detail.as_deref().filter(|d| !restated(d));
+                let more = career_wait_lines(&row.id, wait, state, here.entered);
                 lines.extend(more.into_iter().map(str::to_owned));
             }
             if here.restart_due(state) {

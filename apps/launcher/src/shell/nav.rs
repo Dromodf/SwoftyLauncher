@@ -45,9 +45,10 @@ impl Shell {
         self.db.list_motion.cancel();
     }
 
-    /// Follows access to the rooms or to Co-op being given or taken away: off the page that went with it.
+    /// Follows access to the rooms or to Co-op being given or taken away: off the page that went with it, to
+    /// the page the room the player was looking at there lives under now, else to Time Trial.
     pub(crate) fn follow_online_access(&mut self, cx: &mut Context<Self>) {
-        let page = after_access(self.nav_mp(), self.nav_coop(), self.navigation.page);
+        let page = self.page_after_access();
         if page != self.navigation.page {
             self.open_page(page, cx);
         }

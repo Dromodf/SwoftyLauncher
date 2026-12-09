@@ -128,7 +128,7 @@ impl Shell {
             None => {
                 let width = self.online_main_width();
                 let column = self.room_column(width, p, cx);
-                self.rooms_frame("online-rooms", column, width, p, cx)
+                self.rooms_frame(Page::Multiplayer, column, width, p, cx)
             }
         };
         v_flex()
@@ -153,7 +153,7 @@ impl Shell {
             None => {
                 let width = self.online_main_width();
                 let column = self.coop_column(width, p, cx);
-                self.rooms_frame("online-coop", column, width, p, cx)
+                self.rooms_frame(Page::Coop, column, width, p, cx)
             }
         };
         v_flex()
@@ -163,17 +163,21 @@ impl Shell {
             .into_any_element()
     }
 
-    /// A rooms page's frame: its main `column` with the ad under it, and the Time Trial card above a short
-    /// global ranking in the rail.
+    /// The frame of the rooms page `page`: its main `column` with the ad under it, and the Time Trial card above
+    /// a short global ranking in the rail.
     fn rooms_frame(
         &mut self,
-        id: &'static str,
+        page: Page,
         column: AnyElement,
         width: f32,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let ad = self.page_ad(self.rooms.form_open(), width, p);
+        let id = match page {
+            Page::Coop => "online-coop",
+            _ => "online-rooms",
+        };
+        let ad = self.page_ad(self.rooms.form_open(page), width, p);
         let card = self.trial_card(p, cx);
         Online::rank_ensure(self, "all", cx);
         let ranking = self.rank_compact("all", tr("GLOBAL RANKING"), RAIL_RANKS, p, cx);

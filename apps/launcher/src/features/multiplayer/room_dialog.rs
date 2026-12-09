@@ -27,7 +27,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         let page = self.navigation.page;
-        if !matches!(page, Page::Multiplayer | Page::Coop) || self.room_on(page) {
+        let rooms = matches!(page, Page::Multiplayer | Page::Coop);
+        if !rooms || self.room_on(page) || !self.rooms.form_on(page) {
             return None;
         }
         let card = match self.rooms.dialog.clone()? {

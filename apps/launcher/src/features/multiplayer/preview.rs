@@ -101,6 +101,7 @@ fn here_of(v: &Value) -> Here {
             .and_then(Value::as_u64)
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0),
+        entered: flag("entered"),
     }
 }
 
@@ -129,6 +130,7 @@ pub(super) const FIXTURES: &[&str] = &[
     "career-playing",
     "career-back",
     "module-outdated",
+    "join-refused",
 ];
 
 const IDS: [&str; 8] = [
@@ -276,9 +278,39 @@ fn career(name: &str) -> Option<Value> {
             d["state"]["launch"] = launch(1, false);
             json!({"running": true, "launching": true, "taken": 1})
         }
-        _ => json!({"running": true, "taken": 1}),
+        _ => json!({"running": true, "taken": 1, "entered": name == "career-back"}),
+    };
+    // What the game reports once it is up: on its main menu, in its own screens once it has left the career,
+    // or in the room's session.
+    let role = if host { "host" } else { "client" };
+    d["state"]["game"] = match (name, step) {
+        (_, "build" | "game") => Value::Null,
+        ("career-playing", _) => json!({"screen": "other", "in_session": true, "role": role}),
+        ("career-back", _) => json!({"screen": "other", "in_session": false, "role": "none"}),
+        _ => json!({"screen": "main_menu", "in_session": false, "role": "none"}),
     };
     Some(d)
+}
+
+/// A room the room server turned the join away from with the sentence `why`, as the session module reports a
+/// refusal it has no code of its own for: the room step failed with the server's sentence.
+fn refused(why: &str) -> Value {
+    let text = format!("{}.", crate::ui::format::capitalised(why));
+    let mut d = answer(
+        "failed",
+        Some(why),
+        false,
+        steps("room", "failed", None),
+        "starting",
+    );
+    d["state"]["room"] = Value::Null;
+    d["state"]["self_member"] = Value::Null;
+    d["state"]["members"] = json!([]);
+    d["steps"][at("room")]["problem"] = json!({"code": "request_refused", "text": text, "retry": false});
+    d["problem"] = problem(&text, false);
+    d["finished"] = json!(true);
+    d["launcher"] = json!({"coop": true});
+    d
 }
 
 /// The answer a fixture names. Each one is a state the module sends, with what the launcher knows beside it.
@@ -428,24 +460,10 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
         }
         // An older session module at a career room: the server turns the create or the join away.
         "module-outdated" => {
-            let text = "This room needs a newer session module; restart the launcher to update it.";
-            let mut d = answer(
-                "failed",
-                Some("this room needs a newer session module; restart the launcher to update it"),
-                false,
-                steps("room", "failed", None),
-                "starting",
-            );
-            d["state"]["room"] = Value::Null;
-            d["state"]["self_member"] = Value::Null;
-            d["state"]["members"] = json!([]);
-            d["steps"][at("room")]["problem"] =
-                json!({"code": "request_refused", "text": text, "retry": false});
-            d["problem"] = problem(text, false);
-            d["finished"] = json!(true);
-            d["launcher"] = json!({"coop": true});
-            d
+            refused("this room needs a newer session module; restart the launcher to update it")
         }
+        // A career room joined by its code from an account without Co-op access.
+        "join-refused" => refused("your Discord account does not have Co-op access"),
         name => career(name)?,
     };
     if doc.get("launcher").is_none() {

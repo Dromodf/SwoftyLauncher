@@ -339,6 +339,16 @@ fn each_state_renders_one_story() {
             play: None,
             players: false,
         },
+        Row {
+            name: "join-refused",
+            current: Some("room"),
+            title: Some("Your Discord account does not have Co-op access."),
+            warned: false,
+            closed: true,
+            acts: &[],
+            play: None,
+            players: false,
+        },
     ];
     assert_eq!(table.len(), FIXTURES.len(), "a row per fixture");
     for row in table {
@@ -408,50 +418,115 @@ fn career_story(name: &str) -> (String, Vec<String>) {
 
 #[test]
 fn a_career_rooms_wait_is_its_live_status_with_what_the_session_leaves_out() {
-    let under = "Two Player Career is under Career.";
     let lobby = "Wait in the career's lobby until your partner joins.";
+    let by_hand = "If F1 25 stays on its main menu, open Career > Two Player Career.";
+    let story = |title: &str, lines: &[&str]| {
+        (
+            title.to_owned(),
+            lines.iter().map(|l| (*l).to_owned()).collect::<Vec<String>>(),
+        )
+    };
     assert_eq!(
         career_story("career-host"),
-        (
-            "Open Two Player Career in F1 25 and create the career".to_owned(),
-            vec![under.to_owned(), lobby.to_owned()]
+        story(
+            "Open Two Player Career in F1 25 and create the career",
+            &[
+                "F1 25 opens the new career wizard by itself: create the career there.",
+                lobby,
+                by_hand
+            ]
         )
     );
     assert_eq!(
         career_story("career-continue"),
-        (
-            "Open Two Player Career in F1 25 and continue the career".to_owned(),
-            vec![under.to_owned(), lobby.to_owned()]
+        story(
+            "Open Two Player Career in F1 25 and continue the career",
+            &[
+                "F1 25 opens Two Player Career by itself, with this career selected: press its card.",
+                lobby,
+                by_hand
+            ]
         )
     );
     assert_eq!(
         career_story("career-partner"),
-        (
-            "Open Two Player Career in F1 25 and join Ana's career".to_owned(),
-            vec![under.to_owned(), "Create your driver if F1 25 asks.".to_owned()]
+        story(
+            "Open Two Player Career in F1 25 and join Ana's career",
+            &[
+                "F1 25 opens Two Player Career by itself: press the career's card, then make your driver if F1 25 asks.",
+                by_hand
+            ]
         )
     );
     assert_eq!(
+        career_story("career-back"),
+        story(
+            "Open Two Player Career in F1 25 and continue the career",
+            &[
+                "Two Player Career is under Career: press the career's card there.",
+                lobby
+            ]
+        ),
+        "a game that was in the career opens nothing again"
+    );
+    assert_eq!(
         career_story("career-partner-new"),
-        (
-            "Waiting for Ana to create the career".to_owned(),
-            vec!["You join the career in F1 25 after that.".to_owned()]
+        story(
+            "Waiting for Ana to create the career",
+            &["F1 25 opens Two Player Career by itself after that."]
         )
     );
     assert_eq!(
         career_story("career-partner-waiting"),
-        ("Waiting for Ana to open the lobby".to_owned(), Vec::new()),
+        story("Waiting for Ana to open the lobby", &[]),
         "before the partner's game starts, on the step that starts it"
     );
     assert_eq!(
         career_story("career-setup"),
-        ("Setting F1 25 up for the career room".to_owned(), Vec::new())
+        story("Setting F1 25 up for the career room", &[])
     );
     for name in FIXTURES.iter().filter(|n| n.starts_with("career-")) {
         let (state, here) = named(name);
-        let all = texts(&page(&state, here)).join(" | ");
-        assert!(!all.contains("main menu"), "{name}: {all}");
-        assert!(!all.contains("LAN"), "{name}: {all}");
+        let p = page(&state, here);
+        let all = texts(&p);
+        let menu: Vec<&String> = all.iter().filter(|t| t.contains("main menu")).collect();
+        assert!(
+            menu.iter().all(|t| *t == by_hand),
+            "{name}: only the line for a game that stays there speaks of the main menu: {all:?}"
+        );
+        assert!(
+            menu.is_empty() || !here.entered,
+            "{name}: never once the game has been in the career, as its main menu leaves the room"
+        );
+        assert!(!all.join(" | ").contains("LAN"), "{name}: {all:?}");
+    }
+}
+
+#[test]
+fn a_join_the_room_server_turned_away_says_its_sentence_on_the_failed_step() {
+    let (mut state, here) = named("join-refused");
+    for why in [
+        "Your Discord account does not have Co-op access.",
+        "This career is already open in another room.",
+        "This room continues a career that already has two players.",
+        "This room needs a newer session module; restart the launcher to update it.",
+    ] {
+        let room = state.steps.iter_mut().find(|s| s.id == "room").unwrap();
+        room.problem.as_mut().unwrap().text = why.to_owned();
+        let p = page(&state, here);
+        assert_eq!(p.subtitle, Some("You didn't join the room"));
+        let focus = p.tracker.focus.as_ref().unwrap();
+        assert_eq!(focus.mark, Mark::Failed, "{why}");
+        assert_eq!(
+            focus.title.as_deref(),
+            Some(why),
+            "the room server's own sentence"
+        );
+        assert_eq!(
+            texts(&p).iter().filter(|t| same_words(t, why)).count(),
+            1,
+            "said once, on the step"
+        );
     }
 }
 

@@ -43,6 +43,7 @@ impl Shell {
                 .pt(px(4.))
                 .child(label(tr("WHAT TO DO IN F1 25"), p))
                 .children(card.steps.iter().enumerate().map(|(i, s)| join_step(i + 1, s, p)))
+                .children(card.note.map(|n| line(n.to_owned())))
         });
         Some(
             v_flex()

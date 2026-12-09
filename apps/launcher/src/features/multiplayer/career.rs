@@ -9,7 +9,7 @@ use swofty_core::online::multiplayer::types::{
 };
 use swofty_i18n::{tr, trf};
 
-use super::model::JoinStep;
+use super::model::{JoinStep, repeats};
 
 /// How often the saved careers are read again while the page shows.
 pub(super) const CAREERS_EVERY: Duration = Duration::from_secs(30);
@@ -63,6 +63,8 @@ pub(crate) struct Careers {
     /// Why the last read or delete failed.
     pub(super) error: Option<String>,
     pub(super) polling: bool,
+    /// The read that is out was asked for before a career was deleted, so its answer may still list it.
+    pub(super) outrun: bool,
     pub(super) at: Option<Instant>,
     /// The career being deleted.
     pub(super) deleting: Option<String>,
@@ -150,9 +152,14 @@ impl Careers {
     }
 
     /// Takes a read of the saved careers. An error before any list was read stands where the list would; one
-    /// after it keeps the list shown and says why.
+    /// after it keeps the list shown and says why. A read a delete has outrun is dropped and asked again, as
+    /// it may list the career that is gone.
     pub(super) fn took(&mut self, result: Result<Vec<Career>, String>, now: Instant) {
         self.polling = false;
+        if std::mem::take(&mut self.outrun) {
+            self.refresh();
+            return;
+        }
         self.at = Some(now);
         match result {
             Ok(list) => {
@@ -229,13 +236,15 @@ impl Careers {
         true
     }
 
-    /// Takes the answer to a delete: the career leaves the list, or the server's refusal shows over the careers
-    /// until the player asks for something else, whatever the next read answers.
+    /// Takes the answer to a delete: the career leaves the list, also for a read that is still out, or the
+    /// server's refusal shows over the careers until the player asks for something else, whatever the next
+    /// read answers.
     pub(super) fn deleted(&mut self, id: &str, result: Result<(), String>) {
         self.deleting = None;
         match result {
             Ok(()) => {
                 self.list.retain(|c| c.career_id != id);
+                self.outrun = self.polling;
                 self.refresh();
             }
             Err(e) => self.refused = Some(e),
@@ -430,49 +439,86 @@ impl CareerNow {
     }
 }
 
+/// What a career room's player does in F1 25's Two Player Career: the host creates the room's career or
+/// continues it, and the partner joins it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    Creates,
+    Continues,
+    Joins,
+}
+
+impl Part {
+    /// `created` is that the room has its career.
+    pub(crate) fn of(host: bool, created: bool) -> Self {
+        match (host, created) {
+            (true, false) => Self::Creates,
+            (true, true) => Self::Continues,
+            (false, _) => Self::Joins,
+        }
+    }
+}
+
+/// What to do when F1 25 didn't open Two Player Career by itself: it stays on its main menu then, where the
+/// player opens the mode.
+pub(crate) fn career_by_hand() -> &'static str {
+    tr("If F1 25 stays on its main menu, open Career > Two Player Career.")
+}
+
 /// What a player does in F1 25 once a career room has started it, as the room page lists it while the game is
-/// on its way: the host creates or continues the career and waits in its lobby, and the partner joins it
-/// there. Once the game is up the session's wait says it ([`career_doing`]).
+/// on its way. The game opens Two Player Career by itself: the new career wizard for a host whose room has no
+/// career yet, and the careers with the room's one for anyone else, a partner's once the room has its career.
+/// Once the game is up the session's wait says it ([`career_doing`]).
 pub(crate) fn career_steps(host: bool, now: &CareerNow) -> Vec<JoinStep> {
     let step = |title: &str, detail: &str| JoinStep {
         title: title.to_owned(),
         detail: detail.to_owned(),
     };
-    let last = match (host, now) {
-        (true, CareerNow::New) => step(
-            tr("Create the career"),
-            tr("Then wait in its lobby until your partner joins."),
-        ),
-        (true, _) => step(
-            tr("Continue the career"),
-            tr("Pick it, then wait in its lobby until your partner joins."),
-        ),
-        (false, CareerNow::New) => step(
-            tr("Join the host's career"),
-            tr("It shows up once the host has created it. Create your driver if F1 25 asks."),
-        ),
-        (false, _) => step(
-            tr("Join the host's career"),
-            tr("Pick it while the host waits in its lobby, and create your driver if F1 25 asks."),
-        ),
-    };
-    vec![
-        step(
-            tr("Wait for F1 25"),
-            tr("It starts for the room by itself and stops on its main menu."),
-        ),
-        step(
-            tr("Open Two Player Career"),
-            tr("On the main menu, open Career, then Two Player Career."),
-        ),
-        last,
-    ]
+    let created = now.id().is_some();
+    let wait = tr("Wait for F1 25");
+    let card = tr("Press the career's card");
+    match Part::of(host, created) {
+        Part::Creates => vec![
+            step(
+                wait,
+                tr("It starts for the room and opens the new career wizard by itself."),
+            ),
+            step(
+                tr("Create the career"),
+                tr("Then wait in its lobby until your partner joins."),
+            ),
+        ],
+        Part::Continues => vec![
+            step(
+                wait,
+                tr(
+                    "It starts for the room and opens Two Player Career by itself, with this career selected.",
+                ),
+            ),
+            step(card, tr("Then wait in its lobby until your partner joins.")),
+        ],
+        Part::Joins => vec![
+            step(
+                wait,
+                if created {
+                    tr("It starts for the room and opens Two Player Career by itself.")
+                } else {
+                    tr(
+                        "It starts for the room, and opens Two Player Career once the host has created the career.",
+                    )
+                },
+            ),
+            step(card, tr("Then make your driver if F1 25 asks.")),
+        ],
+    }
 }
 
-/// What the Co-op page's join popup says the game does: it stops on the main menu, where the player opens the
-/// mode.
+/// What the Co-op page's join popup says the game does: it opens the mode by itself, where the player joins
+/// the career.
 pub(crate) fn career_code_hint() -> &'static str {
-    tr("F1 25 starts for the room. On its main menu you open Career, then Two Player Career.")
+    tr(
+        "F1 25 starts for the room and opens Two Player Career by itself. Press the career's card there, then make your driver if F1 25 asks.",
+    )
 }
 
 /// A step's title in a career room, where it differs from a race room's: the game is in the room's session once
@@ -481,18 +527,35 @@ pub(crate) fn career_step_title(id: &str) -> Option<&'static str> {
     (id == "lobby").then(|| tr("Enter the career"))
 }
 
-/// How the session's wait in a career room begins while the player is to open the career in the game.
-const WAIT_OPENS: &str = "open two player career in f1 25 and ";
-/// How it ends while the partner waits for the host's game.
+/// How the session's wait ends while the partner waits for the host's game.
 const WAIT_HOST: [&str; 2] = [" to open the lobby", " to create the career"];
-
-fn asks_for_the_career(wait: &str) -> bool {
-    wait.to_lowercase().starts_with(WAIT_OPENS)
-}
+/// The session's wait while the host's game takes the room, before its player has anything to do there.
+const WAIT_SETUP: &str = "setting F1 25 up for the career room";
 
 fn waits_for_the_host(wait: &str) -> bool {
     let wait = wait.trim().trim_end_matches('.');
     WAIT_HOST.iter().any(|end| wait.ends_with(end))
+}
+
+/// Whether a career room's `wait` is the partner's wait for the host. The host waits for no host, whatever its
+/// wait ends with.
+fn partner_waits(wait: &str, state: &SessionState) -> bool {
+    !state.host && waits_for_the_host(wait)
+}
+
+/// Whether a career room's `wait` on its lobby step is for its player to act in F1 25: the game is up on its
+/// own menus, out of the room's session, and the session neither sets it up nor waits for the host. Told by
+/// where the game is and not by the wait's words, which are the session module's and change with it.
+fn asks_the_player(wait: &str, state: &SessionState) -> bool {
+    let on_menus = state
+        .game
+        .as_ref()
+        .is_some_and(|g| !g.in_session && g.cover.is_none());
+    let active = state
+        .steps
+        .iter()
+        .any(|s| s.id == "lobby" && s.state == StepState::Active);
+    active && on_menus && !partner_waits(wait, state) && !repeats(wait, WAIT_SETUP)
 }
 
 /// What a career room's step is doing, where it differs from a race room's. `wait` is the session's own line
@@ -510,28 +573,52 @@ pub(crate) fn career_doing(id: &str, state: StepState, wait: Option<&str>) -> Op
     }
 }
 
-/// What the page adds under a career room's `wait` on its lobby step, so the two read as one instruction:
-/// where the mode is and what comes after it when the wait asks the player to open it, and what follows a
-/// wait for the host. Neither sends the player to the main menu, where a game that was in the career leaves
-/// the room.
-pub(crate) fn career_wait_lines(id: &str, wait: &str, host: bool) -> Vec<&'static str> {
-    if id != "lobby" {
+/// What the page adds under a career room's `wait` on its lobby step, so the two read as one instruction.
+/// Under a wait for the player: what F1 25 opens by itself and what the player does there, the host's wait for
+/// the partner, and what to do if the game stays on its main menu. A game that has been in the career (`back`)
+/// opens nothing again, and one that goes back to its main menu leaves the room, so the lines say where the
+/// mode is instead. Under a wait for the host: what follows it.
+pub(crate) fn career_wait_lines(
+    id: &str,
+    wait: Option<&str>,
+    state: &SessionState,
+    back: bool,
+) -> Vec<&'static str> {
+    let Some(wait) = wait.filter(|_| id == "lobby") else {
+        return Vec::new();
+    };
+    if partner_waits(wait, state) {
+        return vec![if back {
+            tr("You join the career in F1 25 after that.")
+        } else {
+            tr("F1 25 opens Two Player Career by itself after that.")
+        }];
+    }
+    if !asks_the_player(wait, state) {
         return Vec::new();
     }
-    if asks_for_the_career(wait) {
-        return vec![
-            tr("Two Player Career is under Career."),
-            if host {
-                tr("Wait in the career's lobby until your partner joins.")
-            } else {
-                tr("Create your driver if F1 25 asks.")
-            },
-        ];
+    let created = state.room.as_ref().is_some_and(|r| r.career_id.is_some());
+    let part = Part::of(state.host, created);
+    let mut lines = vec![match (part, back) {
+        (Part::Creates, false) => tr("F1 25 opens the new career wizard by itself: create the career there."),
+        (Part::Continues, false) => {
+            tr("F1 25 opens Two Player Career by itself, with this career selected: press its card.")
+        }
+        (Part::Joins, false) => tr(
+            "F1 25 opens Two Player Career by itself: press the career's card, then make your driver if F1 25 asks.",
+        ),
+        (Part::Creates, true) => tr("Two Player Career is under Career: create the career there."),
+        (Part::Continues | Part::Joins, true) => {
+            tr("Two Player Career is under Career: press the career's card there.")
+        }
+    }];
+    if part != Part::Joins {
+        lines.push(tr("Wait in the career's lobby until your partner joins."));
     }
-    if waits_for_the_host(wait) {
-        return vec![tr("You join the career in F1 25 after that.")];
+    if !back {
+        lines.push(career_by_hand());
     }
-    Vec::new()
+    lines
 }
 
 /// A member's word in a career room. A game in the room's session is in the career, or in the game's mode
@@ -583,6 +670,8 @@ pub(crate) struct CareerCard {
     pub(crate) lines: Vec<String>,
     /// What the player does in F1 25 once it is up. Empty from then on, when the session's wait says it.
     pub(crate) steps: Vec<JoinStep>,
+    /// What to do if the game doesn't get there by itself, under the steps.
+    pub(crate) note: Option<&'static str>,
 }
 
 impl CareerCard {
@@ -606,14 +695,16 @@ impl CareerCard {
             }
         });
         let lines = career.detail(saved.is_some()).into_iter().chain(saved).collect();
+        let ahead = game_ahead(state);
         Some(Self {
             title: career.title(),
             lines,
-            steps: if game_ahead(state) {
+            steps: if ahead {
                 career_steps(state.host, &career)
             } else {
                 Vec::new()
             },
+            note: ahead.then(career_by_hand),
         })
     }
 }

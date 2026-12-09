@@ -9,6 +9,7 @@ use swofty_i18n::{tr, trf, trn};
 
 use super::career::{career_step_title, is_career, keeps_detail, skips_step};
 use crate::shell::Page;
+use crate::shell::tabs::after_access;
 
 /// Where the game is, in the page header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -729,6 +730,23 @@ pub(crate) fn followed(was: Option<Page>, home: Option<Page>, page: Page, away: 
     }
 }
 
+/// Where a player on `page` goes when access to the rooms or to Co-op is given or taken away (`access`, `coop`
+/// are what the account has now): nowhere from a page that is still theirs. From one that went with the access
+/// they go with the room they were looking at there, to the page it lives under now (`was` and `home` are its
+/// page before and after), and without one to Time Trial.
+pub(crate) fn after_access_change(
+    (access, coop): (bool, bool),
+    page: Page,
+    (was, home): (Option<Page>, Option<Page>),
+    away: bool,
+) -> Page {
+    let allowed = |page: Page| after_access(access, coop, page);
+    match allowed(page) {
+        same if same == page => page,
+        gone => followed(was, home, page, away).map_or(gone, allowed),
+    }
+}
+
 /// The strip over a page's list while this launcher is in a room: its headline and what its button says. On the
 /// page the room lives under (`home`) it names the `room`; on the other one it says which page has it.
 pub(crate) fn strip_words(here: Page, home: Page, room: &str) -> (String, &'static str) {
@@ -752,6 +770,14 @@ pub(crate) fn kept_form<D>(
 ) -> (Option<D>, Option<String>) {
     let asked = starting || error.is_some();
     (dialog.filter(|_| asked), error)
+}
+
+/// Whether the Online page `here` shows the rooms popup and the reason a room didn't open. Once a room was asked
+/// for (`asked`: it is being opened, or it didn't open), both belong to the page that asked, which `from_coop`
+/// says is the Co-op page, and the other page shows neither: it asked for nothing. A popup nothing was asked of
+/// is on the page that opened it, the only one it lives on ([`kept_form`]).
+pub(crate) fn form_on(here: Page, from_coop: bool, asked: bool) -> bool {
+    !asked || (here == Page::Coop) == from_coop
 }
 
 /// What the button that leaves a room that is over says, on the page the room lives under (`home`).

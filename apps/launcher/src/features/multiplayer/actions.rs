@@ -60,6 +60,14 @@ impl Shell {
         room_home(self.rooms.from_coop, self.nav_mp(), self.nav_coop())
     }
 
+    /// Where the player's page stands once access to the rooms or to Co-op changed: a room they were looking at
+    /// on a page that went with the access takes them to the page it lives under now.
+    pub(crate) fn page_after_access(&self) -> Page {
+        let access = (self.nav_mp(), self.nav_coop());
+        let room = (self.rooms.home, self.room_home());
+        after_access_change(access, self.navigation.page, room, self.rooms.away)
+    }
+
     /// Keeps the player on the room's page when what the room is settles after they asked for it: a co-op room
     /// joined by its code from the Multiplayer page opens under Co-op, and a race room the other way round.
     fn follow_room(&mut self, cx: &mut Context<Self>) {
