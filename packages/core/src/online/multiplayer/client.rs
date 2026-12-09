@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::edits::{CareerEdits, EditOp};
 use super::fingerprint::{self, Fingerprint};
 use super::types::{
     Career, FixStep, GameStatus, HostPrint, RoomSettings, RoomSummary, SessionState, SetCandidate, SetUpdate,
@@ -288,6 +289,41 @@ pub fn delete_career(token: &str, career_id: &str) -> Result<(), String> {
     call(
         "careers.delete",
         json!({ "token": token, "career_id": career_id }),
+    )
+    .map(|_| ())
+}
+
+/// The batches of edits the room server holds for a career, for any of its members.
+pub fn career_edits(token: &str, career_id: &str) -> Result<CareerEdits, String> {
+    read(
+        "careers.cme.list",
+        json!({ "token": token, "career_id": career_id }),
+    )
+}
+
+/// Queues `ops` for the career's next load, made over its save `base_version`, and answers the batch's number. The
+/// room server takes them from the player who started the career only, and refuses them when the career was saved
+/// since `base_version`; the error is its sentence.
+pub fn queue_career_edits(
+    token: &str,
+    career_id: &str,
+    base_version: u64,
+    ops: &[EditOp],
+) -> Result<u64, String> {
+    let answer = call(
+        "careers.cme.add",
+        json!({ "token": token, "career_id": career_id, "base_version": base_version, "ops": ops }),
+    )?;
+    answer["seq"]
+        .as_u64()
+        .ok_or_else(|| "the room server didn't say which batch it queued".to_owned())
+}
+
+/// Drops a batch no game has applied yet. The room server takes this from the player who started the career only.
+pub fn drop_career_edits(token: &str, career_id: &str, seq: u64) -> Result<(), String> {
+    call(
+        "careers.cme.drop",
+        json!({ "token": token, "career_id": career_id, "seq": seq }),
     )
     .map(|_| ())
 }
