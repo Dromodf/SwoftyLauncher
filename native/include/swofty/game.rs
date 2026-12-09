@@ -3941,6 +3941,7 @@ pub type Ai_Build_SpeedProfileAhead_t = unsafe extern "C" fn(
     flag: bool,
     out_vec_float: *mut c_void,
 );
+pub type Ai_Build_TeamPerformanceCurves_t = unsafe extern "C" fn(builder: *mut *mut c_void);
 pub type Ai_Calc_GripLimitBlend_t = unsafe extern "C" fn(
     x: f32,
     y: f32,
@@ -4035,6 +4036,7 @@ pub type Ai_Parse_DriverConfig_t = unsafe extern "C" fn(cfg: *mut AiDriverConfig
 pub type Ai_Parse_OvertakeConfig_t = unsafe extern "C" fn(slots: *mut *mut c_void, driver_row: *mut c_void);
 pub type Ai_Parse_RaceStartConfig_t = unsafe extern "C" fn(slots: *mut *mut c_void, driver_row: *mut c_void);
 pub type Ai_Parse_TrackConfig_t = unsafe extern "C" fn(slots: *mut *mut c_void, track_db_node: *mut c_void);
+pub type Ai_Race_ComputeLapTargets_t = unsafe extern "C" fn(self_: *mut c_void, car_ctx: *mut u8);
 pub type Ai_Read_AlongsideConfig_t = unsafe extern "C" fn(cfg: *mut AiDriverConfig, row_key: *mut c_void);
 pub type Ai_Resolve_HashedSettingBlocks_t = unsafe extern "C" fn(out16: *mut *mut c_void);
 pub type Ai_SpeedPlan_EvalAtDistance_t =
@@ -4090,12 +4092,15 @@ pub type Ai_TrackLine_FindSideMarkerInCorner_t = unsafe extern "C" fn(
     spline_data: *mut c_void,
     route_idx: c_int,
 );
+pub type Ai_Unk_140662de0_t =
+    unsafe extern "C" fn(self_: *mut c_void, rec: *mut AiCarRecord, unused: *mut c_void, span: *mut c_void);
 pub type Ai_Update_DriverTick_t = unsafe extern "C" fn(ai_driver: *mut c_void, dt: f32, ai_ctx: *mut c_void);
 pub type Ai_Update_VehicleDriver_t = unsafe extern "C" fn(ctl: *mut u8, ctx: *mut c_void);
 pub type Ai_Write_AdaptiveAiSessionRecord_t =
     unsafe extern "C" fn(rec: *mut c_void, json_writer: *mut c_void);
 pub type Ai_ZoneMap_Find_t =
     unsafe extern "C" fn(zone: *mut c_void, vehicle_key: u64, flags: u8) -> *mut c_void;
+pub type Car_Chassis_UpdateMassInertia_t = unsafe extern "C" fn(chassis: *mut c_void);
 pub type Car_Create_DetachablePart_t = unsafe extern "C" fn(
     part_manager: *mut c_void,
     cb: *mut *mut c_void,
@@ -5401,6 +5406,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ai_Build_TeamPerformanceCurves: Binding = Binding {
+        id: "Ai_Build_TeamPerformanceCurves",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ai_Calc_GripLimitBlend: Binding = Binding {
         id: "Ai_Calc_GripLimitBlend",
         kind: "func",
@@ -5676,6 +5686,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ai_Race_ComputeLapTargets: Binding = Binding {
+        id: "Ai_Race_ComputeLapTargets",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ai_Read_AlongsideConfig: Binding = Binding {
         id: "Ai_Read_AlongsideConfig",
         kind: "func",
@@ -5816,6 +5831,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ai_Unk_140662de0: Binding = Binding {
+        id: "Ai_Unk_140662de0",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ai_Update_CompoundPaceCurves: Binding = Binding {
         id: "Ai_Update_CompoundPaceCurves",
         kind: "func",
@@ -5890,6 +5910,26 @@ pub mod bindings {
         id: "Car_Chassis_Build",
         kind: "func",
         status: Status::Stable,
+    };
+    pub const Car_Chassis_UpdateMassInertia: Binding = Binding {
+        id: "Car_Chassis_UpdateMassInertia",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_Chassis_UpdateWheelVisibility: Binding = Binding {
+        id: "Car_Chassis_UpdateWheelVisibility",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_CollisionVfx_SpawnContactEffect: Binding = Binding {
+        id: "Car_CollisionVfx_SpawnContactEffect",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_Collision_UpdateHullFilter: Binding = Binding {
+        id: "Car_Collision_UpdateHullFilter",
+        kind: "func",
+        status: Status::Experimental,
     };
     pub const Car_Create_DetachablePart: Binding = Binding {
         id: "Car_Create_DetachablePart",
@@ -6158,6 +6198,11 @@ pub mod bindings {
     };
     pub const Car_TyresPitstopComplete_ForCarPair: Binding = Binding {
         id: "Car_TyresPitstopComplete_ForCarPair",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_Tyres_ApplySetToCar: Binding = Binding {
+        id: "Car_Tyres_ApplySetToCar",
         kind: "func",
         status: Status::Experimental,
     };

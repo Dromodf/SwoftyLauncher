@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b9650.c;xref:0x1446dbdaf,0x1446e5075",
-  "notes": "Whole body read. (wheelObj, dt): curve = [obj+0x140]+0xaf0 (non-empty check +0xaf8/+0xb00), x = obj+0x168 clamped into [lo+0.005, hi-0.005] with lo/hi at [+0x140]+0x15b8/+0x15bc; slope = (curve(x+0.005)-curve(x-0.005))/0.01 via 0x142e88290; m = min(|[[obj+8]+0x14]*(obj+0x188 - obj+0x3c*obj+0x3c4*dt/[[obj+8]+0x14])/dt|, obj+0x108 ^ obj+0x110); returns slope*m, negated when that velocity-like term is < 0."
+  "notes": "Whole body read. (wheelObj, dt): curve = [obj+0x140]+0xaf0 (non-empty check +0xaf8/+0xb00), x = obj+0x168 clamped into [lo+0.005, hi-0.005] with lo/hi at [+0x140]+0x15b8/+0x15bc; slope = (curve(x+0.005)-curve(x-0.005))/0.01 via 0x142e88290; m = min(|[[obj+8]+0x14]*(obj+0x188 - obj+0x3c*obj+0x3c4*dt/[[obj+8]+0x14])/dt|, obj+0x108 ^ obj+0x110); returns slope*m, negated when that velocity-like term is < 0. L2 2026-12-08 (engine-re S1a): body read in the decomp, claims in the note checked against it (offsets, callees); refs from the evidence list; name kept, any better name left to the lane owner. raised by engine-re with --force 2026-12-08 at user request (lane owner review requested) Back to L1 2026-12-08 (engine-re S1a blind verifier: partial): finite-difference rate of a curve, not travel."
  },
  "signature": {
   "id": "car.solver_eval_suspension_travel",
