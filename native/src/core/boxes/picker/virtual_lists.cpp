@@ -194,13 +194,15 @@ void narrow(void *mode, const char *list)
             bool ok = fill_virtual(hit, rows, why);
             if (!ok && (rows.size() > 1 || rows[0] != row)) {
                 if (virtual_lists.virtual_lines.note())
-                    swofty::log("[era] %s pressed: its from_lists could not be read (%s); its own row is read", list, why.c_str());
+                    swofty::log("[era] %s pressed: its from_lists could not be read (%s); its own row is read", list,
+                                why.c_str());
                 rows = {row};
                 ok = fill_virtual(hit, rows, why);
             }
             if (virtual_lists.virtual_lines.note())
-                swofty::log("[era] %s pressed: virtual list %s %s %s%s%s", list, filled.row.empty() ? row.c_str() : filled.row.c_str(),
-                            ok ? "read into" : "could not be read into", VIRTUAL_HOST, ok ? "" : ": ", ok ? "" : why.c_str());
+                swofty::log("[era] %s pressed: virtual list %s %s %s%s%s", list,
+                            filled.row.empty() ? row.c_str() : filled.row.c_str(), ok ? "read into" : "could not be read into",
+                            VIRTUAL_HOST, ok ? "" : ": ", ok ? "" : why.c_str());
             if (!ok)
                 return;
             filled.label = list;
