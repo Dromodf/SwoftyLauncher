@@ -987,7 +987,6 @@ date	verifier	kind	item	claimed	verdict	evidence	notes
 2026-10-29	cf-verify	func	Game_SimFlags_CarSetBit	L2	agree	decomp:re/decomp/142f38e60.c;xref:0x142f38f80	V1761 claim 1
 2026-10-29	cf-verify	func	Game_SimFlags_RecordSetBit	L2	agree	decomp:re/decomp/142f39070.c;xref:0x142f38e60	V1762 claim 1 index->bit table
 2026-10-29	cf-verify	func	Game_AssistManager_BuildAssistSettings	L2	agree	xref:0x14242254c	V1763 claims 2/3; option names unverified
-2026-10-29	cf-verify	func	Game_Assists_SetTyreTempFreeze	L1	partial	decomp:re/decomp/1424238a0.c	V1766 claim 7; value from local, names H
 2026-10-29	en-verify	func	Sess_Rules_ReadUnlappingSettings	L2	agree	decomp:re/decomp/14361f370.c;xref:0x14361fff0	V1772 claim 1
 2026-10-29	en-verify	func	Sess_RC_SendCarsGroupedData	L2	partial	decomp:re/decomp/14361fff0.c;xref:0x145f96cb8	V1773 claim 2; grouping meaning interpreted
 2026-10-29	en-verify	func	Sess_Flags_UpdateYellowReasons	L2	agree	decomp:re/decomp/14356d950.c;xref:0x14356eca6	V1774 claim 2 bit 0x1000
@@ -1150,7 +1149,6 @@ date	verifier	kind	item	claimed	verdict	evidence	notes
 2026-10-28	aaa-verify	func	Game_Env_GetAirDensityRatio	L1	agree	xref:0x142f478b9,0x1446b7efb,0x1446dd40f	V3925 recorded by engine-re from aaa-verify (blind capstone): returns [[rcx+8]+0xfa0]+0x294 or 1.0; tyre call unconditional; aero jl HV < 100 -> constant -0.91875
 2026-10-28	aaa-verify	func	Game_Env_GetAirTemperatureC	L1	agree	xref:0x142f4776f	V3926 aaa-verify: TIS+0x3f0a7f == 0 -> 10.0, else lerp +0x308/+0x30c by +0x310
 2026-10-28	su-verify	func	Car_SuspensionSystem_OnTuningChanged_Body	L1	agree	decomp:re/decomp/15543f450.c	V3931 claim 8
-2026-10-29	cf-verify	func	Game_Assists_SetTyreTempFreeze	L1	partial	decomp:re/decomp/1424238a0.c	V3934 claim 7; value from local, names H
 2026-10-29	carlive-verify	func	Car_Steering_Update	L1	agree	xref:0x1446a7979	V3937 C2 per-side fraction caps min(f,1)*Lock and Ackermann outer wheel
 2026-10-29	carlive-verify	func	Car_SuspDamage_UpdateJointLimits	L1	partial	xref:0x144656442	V3945 C6 +0x128 reads; registered only from .data1
 2026-10-31	la2-verify	func	0x1438959c0	L1	agree	decomp:re/decomp/1438959c0.c	V4059 player axes to ControlState; not individually re-read; low-confidence agree (vtable/indirect or no direct callsite checked)
@@ -12032,7 +12030,7 @@ date	verifier	kind	item	claimed	verdict	evidence	notes
 2026-12-08	engine-re-blind	func	Game_SaveDataSystem_DeletingDtor_SecondaryBaseThunk	L2	agree	decomp:re/decomp/14367a140.c	V25486 Same dtor with this-4*8 adjustment (secondary base), then frees adjusted pointer: thunk matches name.
 2026-12-08	engine-re-blind	func	Game_GameSaveSystem_GetTypeRecord	L2	partial	decomp:re/decomp/14367a5e0.c	V25487 Returns &k_Game_SaveMgrSystemKey; type-record getter confirmed but body names SaveMgr, not GameSaveSystem.
 2026-12-08	engine-re-blind	func	Game_GameSaveSystem_DeletingDtor	L2	agree	decomp:re/decomp/14367a5f0.c	V25488 Releases shared ref, destroys tree and hash map, frees: deleting dtor of save-system class.
-2026-12-08	engine-re-blind	func	Game_NeSequenceClipTarget_DeletingDtor_FreeOnly	L2	partial	decomp:re/decomp/14367b980.c	V25489 Body only frees via allocator if flag set (free only fits) but class NeSequenceClipTarget not provable from body.
+2026-12-08	engine-re-blind	func	Game_NeSequenceClipTarget_DeletingDtor_FreeOnly_14367b980	L2	partial	decomp:re/decomp/14367b980.c	V25489 Body only frees via allocator if flag set (free only fits) but class NeSequenceClipTarget not provable from body.
 2026-12-08	engine-re-blind	func	Game_NeSequenceClipTarget_ScalarDeletingDtor_Trivial_Slot29	L2	partial	decomp:re/decomp/14367ba30.c	V25490 Trivial free-if-flag deleting dtor; slot and class qualifier not provable from body.
 2026-12-08	engine-re-blind	func	Game_NeSequenceClipTarget_ScalarDeletingDtor_Slot57	L2	partial	decomp:re/decomp/14367baf0.c	V25491 Resets vtables, frees two vector buffers, then frees object; deleting dtor fits but class/slot qualifier not provable.
 2026-12-08	engine-re-blind	func	Game_Callback_ScalarDeletingDtor_Trivial_14367c840	L2	agree	decomp:re/decomp/14367c840.c	V25492 Trivial scalar deleting dtor: only frees if flag set.
