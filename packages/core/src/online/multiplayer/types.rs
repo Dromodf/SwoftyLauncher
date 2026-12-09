@@ -294,6 +294,10 @@ pub struct SetEntry {
     pub why: Option<String>,
     #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<String>,
+    /// The names of `needs`, in its order, as the room server names them: an addon that is off or not installed
+    /// is in neither of a verdict's lists.
+    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Vec::is_empty")]
+    pub needs_names: Vec<String>,
 }
 
 impl SetEntry {

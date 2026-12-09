@@ -2716,7 +2716,20 @@ mod career_sets {
         let why: Vec<String> = v.left_out.iter().map(|e| left_out_reason(e, v)).collect();
         assert_eq!(
             why,
-            ["Not marked for Co-op", "Not on the Addon Browser", "Needs Seats"]
+            [
+                "Not marked for Co-op",
+                "Not on the Addon Browser",
+                "Needs Seats",
+                "Needs Pit Crew"
+            ],
+            "the room server's names for an addon that is off, which neither list holds"
+        );
+        let mut unnamed = v.left_out[3].clone();
+        unnamed.needs_names.clear();
+        assert_eq!(
+            left_out_reason(&unnamed, v),
+            "Needs x.crew",
+            "an older server names none"
         );
         let mut odd = v.left_out[0].clone();
         odd.why = Some("too_new".into());

@@ -289,6 +289,9 @@ pub(crate) fn left_out_reason(entry: &SetEntry, verdict: &SetVerdict) -> String 
         "not_listed" => tr("Not on the Addon Browser").to_owned(),
         "other_copy" => tr("Not the Addon Browser's copy").to_owned(),
         "not_builtin" => tr("Not the launcher's own copy").to_owned(),
+        "needs" if !entry.needs_names.is_empty() => {
+            trf!("Needs {names}", names = entry.needs_names.join(", "))
+        }
         "needs" => {
             let names: Vec<&str> = entry
                 .needs

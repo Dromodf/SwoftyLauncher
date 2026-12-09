@@ -986,7 +986,9 @@ mod tests {
         state["career"] = json!({
             "kind": "progressive", "setup": null, "needs": null, "plan": true,
             "addons": {"rev": 1, "digest": null, "set": [{"id": "x.season", "name": "Season", "version": "1.2.0"}],
-                       "left_out": [{"id": "x.seats", "name": "Seats", "version": "1.0.0", "why": "not_marked"}],
+                       "left_out": [{"id": "x.seats", "name": "Seats", "version": "1.0.0", "why": "not_marked"},
+                                    {"id": "x.moves", "name": "Moves", "version": "1.0.0", "why": "needs",
+                                     "needs": ["x.team"], "needs_names": ["Team"]}],
                        "unavailable": []},
             "profile": {"rev": 1, "addons": [{"id": "x.season", "name": "Season", "version": "1.2.0",
                         "registry": null, "order": 0, "builtin": false}], "options": {}},
@@ -999,7 +1001,12 @@ mod tests {
         });
         let view = View::read(json!({ "state": state })).unwrap();
         let career = view.state.career.as_ref().expect("a career room's terms");
-        assert_eq!(career.left_out(), ["x.seats"]);
+        assert_eq!(career.left_out(), ["x.seats", "x.moves"]);
+        let moves = &career.addons.as_ref().unwrap().left_out[1];
+        assert_eq!(
+            (moves.needs.as_slice(), moves.needs_names.as_slice()),
+            (["x.team".to_owned()].as_slice(), ["Team".to_owned()].as_slice())
+        );
         assert_eq!(career.problems[0].text, "Ana needs Season 1.2.0");
         let ask: &LaunchAsk = view.state.launch.as_ref().unwrap();
         assert_eq!(ask.profile.as_ref().map(|p| p.rev), Some(1));

@@ -154,6 +154,10 @@ fn verdict(kind: CareerKind, refused: bool) -> SetVerdict {
         entry("x.seats", "Seats", "1.0.0", Some("not_marked"), &[]),
         entry("x.liveries", "Private Liveries", "0.4.2", Some("not_listed"), &[]),
         entry("x.sounds", "Engine Sounds", "2.0.0", Some("needs"), &["x.seats"]),
+        SetEntry {
+            needs_names: vec!["Pit Crew".into()],
+            ..entry("x.paddock", "Paddock Moves", "1.1.0", Some("needs"), &["x.crew"])
+        },
     ];
     match own {
         Some(mut own) if refused => {
