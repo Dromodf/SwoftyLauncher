@@ -109,8 +109,8 @@ inline std::string choice_line(const Choice &c, const char *env_name)
     else if (c.clamped)
         std::snprintf(b, sizeof b, "[trackinfo] %s is above %u; using %u tiles", env_name, kMax, kMax);
     else if (c.rounded)
-        std::snprintf(b, sizeof b, "[trackinfo] %s rounded up to %u tiles (the sizes are 128 and the multiples of 256)",
-                      env_name, c.tiles);
+        std::snprintf(b, sizeof b, "[trackinfo] %s rounded up to %u tiles (the sizes are 128 and the multiples of 256)", env_name,
+                      c.tiles);
     else
         b[0] = 0;
     return b;
