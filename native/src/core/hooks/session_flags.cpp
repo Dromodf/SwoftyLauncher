@@ -22,6 +22,8 @@ namespace {
 namespace mem = swofty::mem;
 namespace store = runtime::options_store;
 
+std::atomic<bool> place_armed{false};
+
 struct CoreTag {};
 using Flags = Logic<CoreTag>;
 
@@ -164,7 +166,6 @@ constexpr const char *PLACE_MIXIN = "swofty_core.dll (rolling start)";
 
 using PlaceFn = void(void *sys, uint8_t car, bool skip_gap, bool charge, bool place);
 PlaceFn *place_orig;
-std::atomic<bool> place_armed{false};
 
 void place_entry(void *sys, uint8_t car, bool skip_gap, bool charge, bool place)
 {
