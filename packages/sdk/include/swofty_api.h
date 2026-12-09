@@ -1829,9 +1829,11 @@ typedef struct SwoftyContentOps {
    zero, never another car's value. Calls answer SWOFTY_ASSET_UNAVAILABLE while no session is live, the build is
    not the one the offsets are from, or the group is off because a KB row it needs has no independent verify row
    yet (the core logs "live <group> off: needs <row>" once), and SWOFTY_ASSET_INVALID for a bad argument.
-   Table version 7 appends driver_portrait; version 6 appends car_detail; version 5 appends tyre_icon_texture; version 4 appends images (see
-   swofty/live_images.h); version 3 appends team_badge_texture. Check version >= 6 before calling car_detail and
-   version >= 5 before reading tyre_icon_texture, and version >= 7 before calling driver_portrait.
+   Table version 9 appends driver_name_code; version 8 appends weather; version 7 appends driver_portrait; version 6
+   appends car_detail; version 5 appends tyre_icon_texture; version 4 appends images (see swofty/live_images.h);
+   version 3 appends team_badge_texture. Check version >= 6 before calling car_detail, version >= 5 before reading
+   tyre_icon_texture, version >= 7 before calling driver_portrait, version >= 8 before calling weather and
+   version >= 9 before calling driver_name_code.
    Version 2 adds driver_name and version 1 is the members up to seq; each keeps its layout, so
    check version >= 3 before calling team_badge_texture and version >= 2 before calling driver_name.
    session: the session header. car: one car by vehicle id. subject: the watched car while the spectator HUD is
@@ -1850,7 +1852,7 @@ typedef struct SwoftyContentOps {
    Steam 26566308 build use the saved assignment for the active mode and loaded career slot; an unavailable
    saved assignment is not replaced by the entrant fallback.
    SWOFTY_ASSET_UNAVAILABLE when the reference cannot be read or the path does not fit cap. */
-#define SWOFTY_LIVE_VERSION 8
+#define SWOFTY_LIVE_VERSION 9
 #define SWOFTY_LIVE_MAX_CARS 32
 #define SWOFTY_LIVE_NO_GAP INT32_MIN
 
@@ -2219,6 +2221,12 @@ typedef struct SwoftyLive {
     /* Version 8: weather from the current live snapshot. Each value has its own bit; an absent field is zero.
        UNAVAILABLE outside a live session or when neither value can be read, INVALID for a null output. */
     int (*weather)(SwoftyLiveWeather *out);
+    /* Version 9: the driver's 3-letter code (the initials of the driver record of the car's session entrant, what the
+       stock view model key driver.name_code shows for a session car), NUL-terminated, at most 8 bytes before the NUL.
+       Reads the game's memory at the call, like driver_name. UNAVAILABLE for a car the game gives no driver record (a
+       car a human drives), when the driver names group is off, when the string does not look like a code or when cap is
+       too short for it; INVALID for a null buffer, cap < 2 or a vehicle id of 32 or more. */
+    int (*driver_name_code)(uint32_t vehicle, char *out, uint32_t cap);
 } SwoftyLive;
 
 /* Live car operations (standard library 1.6, experimental), from the core export SwoftyCoreCarOps; not a SwoftyApi
