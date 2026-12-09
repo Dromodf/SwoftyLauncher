@@ -33,6 +33,8 @@
 #include <swofty/systems/ai.hpp>
 #include <swofty/systems/career.hpp>
 #include <swofty/systems/cars.hpp>
+#include <swofty/systems/contacts.hpp>
+#include <swofty/systems/physics.hpp>
 #include <swofty/systems/content.hpp>
 #include <swofty/systems/drivers.hpp>
 #include <swofty/systems/liveries.hpp>

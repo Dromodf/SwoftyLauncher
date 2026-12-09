@@ -46518,6 +46518,7 @@ addr	name
 0x1440cd610	Car_Deformation_ClearPool
 0x1440cd9b0	Ne_PhysWorld_CreateConstrainedBody
 0x1440cfc90	Ne_PhysShape_InitConvexDefaults
+0x1440d26d0	Ne_PhysContact_Init_Thunk
 0x1440d7030	Game_Physics_ShapePair_ContactTest
 0x1440d92d0	Ne_VcqtcTile_TraverseBoxTransformed
 0x1440dd400	Game_Physics_ShapePair_ContactGenerate
@@ -66712,6 +66713,7 @@ addr	name
 0x15253ae00	Game_Weather_ReadProceduralCloudTiling
 0x152593870	Game_CrowdPluginProxy_Ctor
 0x15275b5c0	Game_Weather_RainfallModule_OnQualityChanged_Body
+0x152fa20e0	Ne_PhysContact_Init_Body
 0x153215c10	Vm_Instantiate_Template_Body
 0x154211aa0	Game_Config_ParseSkuName
 0x154248700	Snd_Unk_154248700

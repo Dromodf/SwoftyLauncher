@@ -87,6 +87,7 @@ const std::vector<std::string> OFFERED = {
     "showroom_tiles",
     "garage_exit",
     "rolling_start",
+    "physics_ops",
 };
 
 const std::vector<std::string> SETTLED = {
@@ -158,6 +159,7 @@ const std::vector<std::string> SETTLED = {
     "showroom_tiles",
     "garage_exit",
     "rolling_start",
+    "physics_ops",
 };
 
 // The order 1.9.63 armed the hook guards in, each from its own SWOFTY_ON_LOAD entry, as the armed lines of a 1.9.63
