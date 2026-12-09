@@ -13,6 +13,7 @@ use swofty_core::online::multiplayer::types::{
     SetCandidate, SetEntry, SetUpdate, SetVerdict,
 };
 
+use super::career_edits::CareerEditor;
 use super::career_set::{Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange};
 use super::model::Mark;
 use super::state::RoomDialog;
@@ -34,6 +35,8 @@ pub(super) const LIST_REFUSED_ENV: &str = "SWOFTY_CAREERS_REFUSED_PREVIEW";
 
 /// Names one of [`DIALOGS`]: the Co-op page's New career or Update addons popup, open as it is drawn there.
 pub(super) const DIALOG_ENV: &str = "SWOFTY_CAREER_DIALOG_PREVIEW";
+/// Names one of [`EDITS`]: the career editor, open on the previewed career with id 4411 as it is drawn there.
+pub(super) const EDITS_ENV: &str = "SWOFTY_CAREER_EDITS_PREVIEW";
 /// Set to anything, the Co-op page lists two addons only career rooms use.
 pub(super) const ROOM_ADDONS_ENV: &str = "SWOFTY_ROOM_ADDONS_PREVIEW";
 
@@ -50,6 +53,28 @@ pub(super) const DIALOGS: &[&str] = &[
     "update-first",
     "update-refused",
 ];
+
+/// The career editors a debug build can open by name, as `SWOFTY_CAREER_EDITS_PREVIEW=<name>`.
+pub(super) const EDITS: &[&str] = &[
+    "edits",
+    "edits-changes",
+    "edits-swap",
+    "edits-missed",
+    "edits-no-report",
+];
+
+/// The career editor [`EDITS_ENV`] names, in a `debug` build.
+pub(super) fn career_edits(debug: bool, value: Option<String>) -> Option<CareerEditor> {
+    let name = value.filter(|_| debug)?;
+    let editor = super::career_edits::preview_editor(name.trim());
+    if editor.is_none() && !name.trim().is_empty() {
+        eprintln!(
+            "swofty-launcher: {EDITS_ENV}={name} names no editor; try one of {}",
+            EDITS.join(", ")
+        );
+    }
+    editor
+}
 
 fn candidate(id: &str, name: &str, version: &str, listed: bool, cosmetic: bool) -> SetCandidate {
     SetCandidate {

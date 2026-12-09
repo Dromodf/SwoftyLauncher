@@ -179,6 +179,15 @@ impl Shell {
                     this.career_addons_open(ask.clone(), cx);
                 }))
         });
+        let edit = career.owned.then(|| {
+            let ask = id.to_owned();
+            Button::new(SharedString::from(format!("coop-edit-{id}")))
+                .ghost()
+                .tap_sm()
+                .icon(IconName::SquarePen)
+                .tooltip(tr("Change the calendar and the drivers' seats"))
+                .on_click(cx.listener(move |this, _, _, cx| this.career_edit_open(ask.clone(), cx)))
+        });
         let delete = career.owned.then(|| {
             let ask = id.to_owned();
             Button::new(SharedString::from(format!("coop-delete-{id}")))
@@ -246,6 +255,7 @@ impl Shell {
                     ),
             )
             .children(addons)
+            .children(edit)
             .children(delete)
             .child(play)
             .into_any_element()

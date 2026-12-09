@@ -20,6 +20,7 @@ use swofty_core::store::Store;
 use swofty_i18n::{tr, trf};
 
 use super::career::Careers;
+use super::career_edits::CareerEditor;
 use super::career_set::{NewCareer, RoomAddons, SetChange};
 use super::fix::RoomFix;
 use super::model::{
@@ -112,6 +113,8 @@ pub(crate) enum RoomDialog {
     NewCareer,
     /// The Co-op page's update of a saved career's addons ([`Multiplayer::set_change`]).
     CareerAddons,
+    /// The Co-op page's editor of a saved career's calendar and seats ([`Multiplayer::editor`]).
+    CareerEdits,
 }
 
 /// Which profile the room's game plays, as the session reads its fingerprint again: the player's own, the room
@@ -178,6 +181,8 @@ pub(crate) struct Multiplayer {
     pub(super) lobby: Lobby,
     /// The player's saved careers, and the career room the Co-op page last asked for.
     pub(super) careers: Careers,
+    /// The editor open on one of the careers the player started.
+    pub(super) editor: Option<CareerEditor>,
     /// The room being opened was asked for on the Co-op page, which is where its page goes until the room
     /// itself says what it is.
     pub(super) from_coop: bool,
@@ -286,6 +291,7 @@ impl Multiplayer {
             _inputs: inputs,
             lobby,
             careers,
+            editor: None,
             from_coop: preview.as_ref().is_some_and(|p| p.coop),
             home: None,
             steward: Steward::default(),
@@ -332,6 +338,11 @@ impl Multiplayer {
             preview::career_dialog(cfg!(debug_assertions), std::env::var(preview::DIALOG_ENV).ok());
         if dialog.is_some() {
             (self.dialog, self.new_career, self.set_change) = (dialog, new_career, set_change);
+        }
+        if let Some(editor) =
+            preview::career_edits(cfg!(debug_assertions), std::env::var(preview::EDITS_ENV).ok())
+        {
+            (self.dialog, self.editor) = (Some(RoomDialog::CareerEdits), Some(editor));
         }
     }
 

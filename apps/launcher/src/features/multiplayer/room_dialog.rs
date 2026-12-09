@@ -35,8 +35,9 @@ impl Shell {
             RoomDialog::Code => self.code_dialog(page == Page::Coop, p, cx),
             RoomDialog::NewCareer if page == Page::Coop => self.new_career_dialog(p, cx),
             RoomDialog::CareerAddons if page == Page::Coop => self.set_change_dialog(p, cx),
+            RoomDialog::CareerEdits if page == Page::Coop => self.career_edits_dialog(p, cx)?,
             // The Co-op page has no other popup, and the Multiplayer page none of the Co-op page's.
-            RoomDialog::NewCareer | RoomDialog::CareerAddons => return None,
+            RoomDialog::NewCareer | RoomDialog::CareerAddons | RoomDialog::CareerEdits => return None,
             _ if page == Page::Coop => return None,
             RoomDialog::Create => self.create_dialog(p, cx),
             RoomDialog::Join(code) => match self.rooms.lobby.rooms.iter().find(|r| r.code == code).cloned() {
@@ -440,7 +441,7 @@ impl Shell {
         side_scroll_on(ids.1, row, handle, solid, p, cx).into_any_element()
     }
 
-    fn dialog_head(
+    pub(super) fn dialog_head(
         &self,
         icon: AnyElement,
         title: String,

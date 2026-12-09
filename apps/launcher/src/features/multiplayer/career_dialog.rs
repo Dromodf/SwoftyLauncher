@@ -39,11 +39,11 @@ fn cant_ask(dir: Option<&std::path::Path>) -> String {
 }
 
 impl Shell {
-    fn room_token(&self) -> Option<String> {
+    pub(super) fn room_token(&self) -> Option<String> {
         self.account.session.as_ref().map(|s| s.token.clone())
     }
 
-    fn game_dir(&self) -> Option<std::path::PathBuf> {
+    pub(super) fn game_dir(&self) -> Option<std::path::PathBuf> {
         self.game.install.as_ref().map(|i| i.dir.clone())
     }
 
