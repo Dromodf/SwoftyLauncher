@@ -115,6 +115,7 @@ UNITS = [
     Unit('main_menu', 'Main menu logic unit test'),
     Unit('mem_scan', 'Memory scan helpers unit test'),
     Unit('my_team_adopt', 'My Team adoption line-up plan unit test'),
+    Unit('my_team_season_move', 'My Team season-end driver move guard unit test'),
     Unit('my_team_switch', 'My Team Team Principal move unit test'),
     Unit('myteam_partrates', 'My Team part rates guard unit test'),
     Unit('driver_head_miss', 'Driver head guard unit test'),

@@ -3,6 +3,7 @@
 #include "core/career/career_entity.hpp"
 #include "core/career/career_ui.hpp"
 #include "core/career/my_team/adopt_logic.hpp"
+#include "core/career/my_team/season_move_logic.hpp"
 #include "core/career/ops/entrants.hpp"
 #include "core/career/ops/tables.hpp"
 #include "core/career/wizard_state.hpp"
@@ -126,7 +127,13 @@
 // the build applies it only while that wizard still holds that option, so a new content tile press, Back past the team
 // icons step or another pick on that step drops it.
 //
-// SWOFTY_MYTEAM_ADOPT=0 turns it off. SWOFTY_TEST_MYTEAM_ADOPT=<team>[,<teammate>] adopts that team (database labels or
+// Season-end moves: when a season ends the game's pending driver moves pass (DriverContractsMyTeamComponent) maps the
+// teams that hold a race seat (a team set, no position or one of 0 and 1) and puts each pending move's driver on its new
+// team, aborting with "key not found" when the new team is not on that map. A My Team career races at most 11 teams, so
+// a team that has only reserves (positions 2 and 3) can still take a move from the game's own driver market. The wrap on
+// Career_Assign_EntrantTeamSlot leaves such a driver where he is, and logs it. SWOFTY_MYTEAM_SEASON_MOVE=0 turns it off.
+//
+// SWOFTY_MYTEAM_ADOPT=0 turns the adoption off. SWOFTY_TEST_MYTEAM_ADOPT=<team>[,<teammate>] adopts that team (database labels or
 // stat ids) for a career created with no adoption pending (tests).
 
 namespace career::my_team {
@@ -137,6 +144,7 @@ namespace live = career::ops::live;
 namespace guards = swofty_core::guards;
 namespace mem = swofty::mem;
 namespace al = adopt_logic;
+namespace sm = season_move_logic;
 namespace wz = career::wizard;
 
 constexpr const char *MIXIN = "swofty_core.dll (my team adopt)";
@@ -163,6 +171,8 @@ constexpr int16_t NO_SPONSOR = -1;
 constexpr size_t MAX_SPONSORS = 256, MAX_MODIFIERS = 64;
 constexpr uint32_t REAL_TEAM_LIVERY = 0x00000000u;
 constexpr uint8_t NO_ENGINE = 0xff;
+constexpr const char *ASSIGN_SLOT = "Career_Assign_EntrantTeamSlot";
+constexpr uintptr_t MOVES_CONTEXT_COMPONENT = 8, COMPONENT_ENTITY = 0x278, ENTRANT_DRIVER = 0x50;
 constexpr size_t MAX_STOCK_CARS = 64;
 constexpr uintptr_t ICON_BEGIN = 0x298, ICON_END = 0x2a0, ICON_CAP = 0x2a8, ICON_PICKED = 0x2b0;
 constexpr size_t ICON_ENTRY = 0x30, MAX_ICONS = 16;
@@ -189,12 +199,15 @@ using Discover = void(void *sponsors, int16_t id, uint32_t team);
 using AllocGet = void *(void *alloc, size_t bytes, size_t align);
 using AllocFree = void(void *alloc, void *block);
 using CtrlFree = void(void *ctrl);
+using AssignSlot = void(void *ctx, void *entrant, uint32_t team);
 
 Create *orig_create = nullptr;
 AddTeam *orig_add_team = nullptr;
 DriverKit *orig_driver_kit = nullptr;
 ApplyTxn *orig_apply_txn = nullptr;
 DayTick *orig_day_tick = nullptr;
+AssignSlot *orig_assign_slot = nullptr;
+std::atomic<bool> move_armed{false};
 std::atomic<uintptr_t> waive_from{0}, waive_to{0};
 std::atomic<uint32_t> waive_team{0}, waived_count{0};
 std::atomic<int64_t> waived_sum{0};
@@ -1172,6 +1185,31 @@ void driver_kit(void *self, uint32_t key)
     }
 }
 
+void assign_slot(void *ctx, void *entrant, uint32_t team)
+{
+    if (!move_armed.load() || !ctx)
+        return orig_assign_slot(ctx, entrant, team);
+    uintptr_t c = reinterpret_cast<uintptr_t>(ctx), comp = 0, e = 0;
+    std::vector<live::Row> rows;
+    if (!mem::read(c + MOVES_CONTEXT_COMPONENT, comp) || !comp || !mem::read(comp + COMPONENT_ENTITY, e) || !e ||
+        !live::entrant_rows(e, rows))
+        return orig_assign_slot(ctx, entrant, team);
+    std::vector<sm::Row> seats;
+    seats.reserve(rows.size());
+    for (const live::Row &r : rows)
+        seats.push_back({live::stat_of(r.rec.team_stat_id), live::position_of(r.rec)});
+    uint32_t driver = 0;
+    std::string who = entrant ? "an entrant" : "no entrant";
+    if (entrant && mem::read(reinterpret_cast<uintptr_t>(entrant) + ENTRANT_DRIVER, driver) && !live::none(driver))
+        who = label(live::stat_of(driver), false);
+    if (!sm::skip(seats, team)) {
+        swofty::log("[career] season change: move of %s to %s", who.c_str(), team_tag(team).c_str());
+        return orig_assign_slot(ctx, entrant, team);
+    }
+    swofty::log("[career] season change: %s not moved to %s: the team has no race seat (skipped)", who.c_str(),
+                team_tag(team).c_str());
+}
+
 void create_own(void *setup, void *data)
 {
     log_cash(reinterpret_cast<uintptr_t>(setup), reinterpret_cast<uintptr_t>(data));
@@ -1291,15 +1329,42 @@ public:
     AdoptGuard() : Guard(guards::CoreSetId::my_team_adopt) {}
 
 private:
+    bool adopt_offered = false;
+    bool assign_slot_offered = false;
+
     void build(std::vector<runtime::CoreMixins> &out) override
+    {
+        if (!runtime::enabled("career", nullptr))
+            return;
+        runtime::CoreMixins set{MIXIN, {}};
+        add_adopt(set);
+        add_season_move(set);
+        if (!set.mixins.empty())
+            out.push_back(set);
+    }
+
+    void add_season_move(runtime::CoreMixins &set)
+    {
+        char v[16] = {};
+        if (guards::env_off("SWOFTY_MYTEAM_SEASON_MOVE", v)) {
+            swofty::log("[myteam] season move guard off (SWOFTY_MYTEAM_SEASON_MOVE=%s)", v);
+            return;
+        }
+        if (!swofty::api->resolve(ASSIGN_SLOT)) {
+            swofty::log("[myteam] season move guard off: needs %s, which this build does not resolve", ASSIGN_SLOT);
+            return;
+        }
+        set.mixins.push_back({ASSIGN_SLOT, SWOFTY_MIXIN_WRAP, 100, (void *)&assign_slot, (void **)&orig_assign_slot});
+        assign_slot_offered = true;
+    }
+
+    void add_adopt(runtime::CoreMixins &set)
     {
         char v[16] = {};
         if (guards::env_off("SWOFTY_MYTEAM_ADOPT", v)) {
             swofty::log("[myteam] adopt off (SWOFTY_MYTEAM_ADOPT=%s)", v);
             return;
         }
-        if (!runtime::enabled("career", nullptr))
-            return;
         if (!swofty::api->resolve(CREATE) || !swofty::api->resolve(ADD_TEAM) ||
             !swofty::api->resolve("Career_Set_EntrantData_Thunk")) {
             swofty::log("[myteam] adopt off: needs %s, %s and Career_Set_EntrantData_Thunk, which this build does not all "
@@ -1307,9 +1372,9 @@ private:
                         CREATE, ADD_TEAM);
             return;
         }
-        runtime::CoreMixins set{MIXIN,
-                                {{CREATE, SWOFTY_MIXIN_WRAP, 100, (void *)&create, (void **)&orig_create},
-                                 {ADD_TEAM, SWOFTY_MIXIN_WRAP, 100, (void *)&add_team, (void **)&orig_add_team}}};
+        set.mixins.push_back({CREATE, SWOFTY_MIXIN_WRAP, 100, (void *)&create, (void **)&orig_create});
+        set.mixins.push_back({ADD_TEAM, SWOFTY_MIXIN_WRAP, 100, (void *)&add_team, (void **)&orig_add_team});
+        adopt_offered = true;
         if (swofty::api->resolve(DRIVER_KIT))
             set.mixins.push_back({DRIVER_KIT, SWOFTY_MIXIN_WRAP, 100, (void *)&driver_kit, (void **)&orig_driver_kit});
         else
@@ -1327,15 +1392,21 @@ private:
             swofty::log("[myteam] adopt: %s, %s, %s or %s does not resolve; an adopted team gets an approach event for "
                         "each title sponsor threshold its renown already passed",
                         DAY_TICK, TEAM_STATE, RENOWN_DATA, DISCOVER);
-        out.push_back(set);
     }
 
     void settle() override
     {
         if (!offered_set(MIXIN))
             return;
-        armed = runtime::core_mixins_active(MIXIN);
-        swofty::log("[myteam] adopt %s", guards::install_state(armed, "armed: a My Team career can run a real grid team"));
+        bool active = runtime::core_mixins_active(MIXIN);
+        armed = active && adopt_offered;
+        move_armed = active && assign_slot_offered;
+        if (adopt_offered)
+            swofty::log("[myteam] adopt %s", guards::install_state(armed, "armed: a My Team career can run a real grid team"));
+        if (assign_slot_offered)
+            swofty::log(
+                "[myteam] season move guard %s",
+                guards::install_state(move_armed, "armed: a driver market move onto a team with no race seat is skipped"));
     }
 };
 
