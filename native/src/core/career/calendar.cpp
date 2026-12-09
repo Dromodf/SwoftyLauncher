@@ -101,7 +101,8 @@ bool apply(const std::string &group, bool force, const char *why)
     }
     const t::Base &base = t::base();
     if (!base.ready) {
-        swofty::log("[career] calendar %s of data group %s: the track registry is not ready (%s)", ref.c_str(), group.c_str(), why);
+        swofty::log("[career] calendar %s of data group %s: the track registry is not ready (%s)", ref.c_str(), group.c_str(),
+                    why);
         return false;
     }
     std::vector<std::string> known = known_events();
@@ -131,7 +132,8 @@ bool apply(const std::string &group, bool force, const char *why)
     }
     std::string error;
     if (!runtime::gamedb_write_row(cal::TABLE, cal::LIST, cells, error)) {
-        swofty::log("[career] calendar %s of data group %s: the list was not written: %s", ref.c_str(), group.c_str(), error.c_str());
+        swofty::log("[career] calendar %s of data group %s: the list was not written: %s", ref.c_str(), group.c_str(),
+                    error.c_str());
         return false;
     }
     for (const char *row : cal::LENGTH_ROWS) {

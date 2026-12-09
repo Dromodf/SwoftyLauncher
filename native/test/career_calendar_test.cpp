@@ -25,15 +25,17 @@ static void expect(bool ok, const std::string &what)
 int main()
 {
     std::vector<std::string> known = {"rw_melbourne_26", "rw_bahrain_26", "rw_monaco_26", "rw_texas_26", "rw_imola"};
-    std::map<std::string, std::string> installed = {{"venue/albert_park", "melbourne"}, {"venue/bahrain", "bahrain"},
-                                                    {"venue/monaco", "monaco"},         {"venue/imola", "imola"},
+    std::map<std::string, std::string> installed = {{"venue/albert_park", "melbourne"},
+                                                    {"venue/bahrain", "bahrain"},
+                                                    {"venue/monaco", "monaco"},
+                                                    {"venue/imola", "imola"},
                                                     {"venue/hockenheimring", "hockenheim"}};
     auto resolve = [&](const std::string &v) {
         std::string id = cal::venue_name(v);
         auto it = installed.find(id);
         return cal::Resolved{it != installed.end(), it == installed.end() ? std::string() : it->second};
     };
-    std::vector<cal::Round> rounds = {{3, "venue/monaco"},         {1, "venue/albert_park"}, {2, "venue/sepang?"},
+    std::vector<cal::Round> rounds = {{3, "venue/monaco"},          {1, "venue/albert_park"}, {2, "venue/sepang?"},
                                       {4, "venue/hockenheimring?"}, {5, "venue/imola"},       {6, "venue/monaco"}};
     cal::Plan p = cal::plan(rounds, known, resolve);
     expect(p.events == std::vector<std::string>{"rw_melbourne_26", "rw_monaco_26", "rw_imola"},

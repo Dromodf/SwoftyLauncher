@@ -616,7 +616,8 @@ static void clock_tests()
         ends.index = 1;
         sn::Clock end_clock;
         m = end_clock.hub(ends, stock);
-        expect(!m.fire && !m.dated && said(m, "past the 1 career.season record(s)"), "after_last end holds no year past the records");
+        expect(!m.fire && !m.dated && said(m, "past the 1 career.season record(s)"),
+               "after_last end holds no year past the records");
         r = data.report("tails.data-only", d, 2025, stock, m);
         expect(r == sn::Report::refused && said(m, "has no native module"), "a data-only owner's report is refused");
         sn::Season native{"sy-2", "f1_career_2025", "tails.data-only", 0, true, "", false, true};

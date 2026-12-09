@@ -9,7 +9,8 @@ namespace career::calendar {
 constexpr const char *TABLE = "schedule.track_lists#track_event_list";
 constexpr const char *LIST = "swofty_career_calendar";
 constexpr const char *SOURCE_LIST = "F1_2026_full_plus";
-constexpr const char *LENGTH_TABLE = "schedule.dynamic_event_data.default_ui_track_list_data#custom_dynamic_available_track_list_data";
+constexpr const char *LENGTH_TABLE =
+    "schedule.dynamic_event_data.default_ui_track_list_data#custom_dynamic_available_track_list_data";
 constexpr const char *LENGTH_ROWS[] = {"swofty_career_Long", "swofty_career_Medium", "swofty_career_Short"};
 constexpr size_t MAX_ROUNDS = 27;
 

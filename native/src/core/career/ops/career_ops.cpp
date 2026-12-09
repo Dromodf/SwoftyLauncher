@@ -235,8 +235,9 @@ int apply_data_ratings(const std::string &data_group, int year)
     }
     dr::Plan p = dr::plan(all, seasons);
     if (p.use.empty()) {
-        swofty::log("%s", data_ratings_line(data_group, year, "no career.driver_ratings record names a season of " +
-                                                                  std::to_string(year) + " in this data group; nothing set")
+        swofty::log("%s", data_ratings_line(data_group, year,
+                                            "no career.driver_ratings record names a season of " + std::to_string(year) +
+                                                " in this data group; nothing set")
                               .c_str());
         return SWOFTY_ASSET_OK;
     }
