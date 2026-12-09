@@ -10,6 +10,8 @@
 
 #include <swofty/json.hpp>
 
+#include "core/career/online_career_logic.hpp"
+
 namespace career::saves {
 
 using swofty::json::Value;
@@ -290,7 +292,7 @@ public:
     Value *find_by_tail(std::string_view key)
     {
         for (Value &c : careers_)
-            if (id_tail(c["career"].as_string()) == key)
+            if (id_tail(c["career"].as_string()) == key && !career::online::is_online_id(c["career"].as_string()))
                 return &c;
         return nullptr;
     }
@@ -300,7 +302,7 @@ public:
         if (find(id))
             return false;
         std::string tail = id_tail(id);
-        if (provisional_tail(tail))
+        if (provisional_tail(tail) || career::online::is_online_id(id))
             return false;
         Value *c = find_by_tail(tail);
         if (!c || str(*c, "source") != "slots")
@@ -324,7 +326,7 @@ public:
         if (from == to || !find(from))
             return false;
         Value *slot_row = find(to);
-        if (!slot_row) {
+        if (!slot_row && !career::online::is_online_id(to)) {
             Value *s = find_by_tail(id_tail(to));
             slot_row = s && str(*s, "source") == "slots" ? s : nullptr;
         }
@@ -354,7 +356,8 @@ public:
             std::string prov_id, slot_id;
             for (const Value &p : careers_) {
                 std::string pid(str(p, "career"));
-                if (pid == current || !provisional_tail(id_tail(pid)) || str(p, "content").empty() || !p["last_saved"].is_int())
+                if (pid == current || !provisional_tail(id_tail(pid)) || career::online::is_online_id(pid) ||
+                    str(p, "content").empty() || !p["last_saved"].is_int())
                     continue;
                 std::string match = unique_slot_for(p);
                 if (match.empty())
@@ -451,7 +454,7 @@ public:
         bool switched = ctx.at_load && !seen.empty() && !kept_this_session.empty() && !any_known;
         for (Value &c : careers_) {
             std::string id(str(c, "career"));
-            if (seen.count(id) || provisional_tail(id_tail(id)))
+            if (seen.count(id) || provisional_tail(id_tail(id)) || career::online::is_online_id(id))
                 continue;
             std::string st(str(c, "status"));
             if (st == STATUS_DELETED)

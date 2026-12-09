@@ -161,6 +161,13 @@ inline bool is_provisional(const std::string &id)
     return id.find(":new") != std::string::npos && id.find(':') != std::string::npos;
 }
 
+// Whether a profile save re-keys the loaded career to its save slot's id: a provisional id or one the save slot gave
+// does, the career tracker's own key does not, and neither does an online career, which its shared id keys for good.
+inline bool rekeys_at_save(const std::string &id, const std::string &tracker_key, bool provisional, bool online)
+{
+    return !online && !id.empty() && (provisional || id != tracker_key);
+}
+
 // The bytes an entry of body bytes adds to the profile save: its root child (name length byte, name, bag
 // type id, body) less the one the save already held.
 inline long long entry_growth(size_t name, size_t body, bool had, size_t had_body)

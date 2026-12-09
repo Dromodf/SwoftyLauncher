@@ -402,11 +402,44 @@ static void slot_list()
            "a snapshotted career whose slot turns hidden or empty is not reported gone");
 }
 
+static void online_careers()
+{
+    const std::string online = "f1_career_2025.online:3", prov = "f1_career_2025.online:new1";
+    cs::Index ix;
+    ix.apply_list({slot(3, 0), slot(1, 0xa1)}, ctx("s1", true));
+    ix.set_text(online, "mode", "online_career");
+    ix.saved(online, 5);
+    ix.touch(online)["status"] = Value("present");
+    expect(ix.knows("driver_career:3") && ix.knows(online) && ix.size() == 3,
+           "an online career's record stands apart from a save slot whose key is its shared id");
+    expect(ix.career_for_slot("3") == "driver_career:3" && !ix.adopt(online),
+           "a slot lookup never answers with the online career, which adopts no slot row");
+    auto r = ix.apply_list({slot(1, 0xa1)}, ctx("s1", false));
+    expect((*ix.find(online))["status"].as_string() == "present" && r.deleted.size() == 1 && r.deleted[0] == "driver_career:3",
+           "the slot list never marks an online career deleted");
+    r = ix.apply_list({slot(8, 0xd8)}, ctx("s2", true));
+    expect((*ix.find(online))["status"].as_string() == "present" && !ix.missing_ids().empty(),
+           "nor missing: its record is not a save slot's");
+
+    ix.set_text(prov, "content", "f1_career_2025");
+    ix.set_text(prov, "mode", "driver_career");
+    ix.saved(prov, 1761600000000);
+    ix.apply_list({slot(4, 0, 0, 0, true, 1761600000)}, ctx("s2", false));
+    expect(ix.knows(prov) && ix.knows("driver_career:4"),
+           "a new online career's provisional record is not healed into a save slot saved at the same time");
+    const std::string named = "f1_career_2025.online:4";
+    expect(ix.promote(prov, named) && ix.knows(named) && !ix.knows(prov) && ix.knows("driver_career:4"),
+           "its shared id renames it, never into the save slot whose key matches the shared id");
+    auto ids = ix.ids_of(prov);
+    expect(ids.size() == 2 && ids[0] == named && ids[1] == prov, "the provisional id resolves to the shared id");
+}
+
 int main()
 {
     index_model();
     missing_and_back();
     slot_list();
+    online_careers();
     data_files();
     sdk_over_fake();
     printf("career saves: %d failed\n", fails);

@@ -1321,7 +1321,7 @@ typedef int (*SwoftyHookFn)(void *user, SwoftyHookCall *call);
    under the addon's own id (define_in with its kind, SWOFTY_POINT_*, and the scope it fires in). fire
    runs the chain on payload; *replaced is non-zero when a replace handler handled it. live is OK when
    the point is installed and runs its subscribers. context writes one part of a call's context as JSON:
-   "mode", "content", "career", "weekend", "session", "player", "participants", or "record:<registry>";
+   "mode", "content", "career", "weekend", "session", "player", "participants", "room" or "record:<registry>";
    context_in sets *out to 1 when the context matches the selector array. */
 typedef struct SwoftyHooks {
     uint32_t version;
@@ -2749,7 +2749,7 @@ typedef struct SwoftyLapHost {
 #define SWOFTY_LAP_MOTION_SLIP 32u
 #define SWOFTY_LAP_MOTION_DRS 64u
 
-/* Session host, from the core export SwoftyCoreSessionHost; not a SwoftyApi field. Table version 1. It serves
+/* Session host, from the core export SwoftyCoreSessionHost; not a SwoftyApi field. Table version 2. It serves
    one plugin that sets up an online session from outside the menus; each listener has one slot and a later call
    replaces it. root: the game's swofty folder, with a trailing backslash. on_ready: fn runs once the core's
    runtime setup is done, at once when it already is; the game's code is readable from then on. on_flow: every
@@ -2764,10 +2764,15 @@ typedef struct SwoftyLapHost {
    and its progress (ceiling below 0: none); cover_state copies the step's label and percent and answers 1
    while the cover is armed; cover_signal sets what the cover of an external target waits for: -1 failed,
    0 waiting, 1 shown. ui_set writes one UI view-model path (type 0: a string; 1: a bool and 2: an integer, both from
-   an int32); car_category chooses a Car Category box by value as the screen would (empty: a stock one), 0 with the reason in why. */
-#define SWOFTY_SESSION_HOST_VERSION 1
+   an int32); car_category chooses a Car Category box by value as the screen would (empty: a stock one), 0 with the reason in why.
+   Version 2: online_career names the shared id of the room's career once this game has it (the game created the career
+   or loaded its record, not before), with this game's role (1 host, 2 joiner, 0 unchanged); 1 when the core keys the
+   career by it, 0 with the reason in why. on_career_restore: fn runs before career.loaded of the room's career, with
+   the core's career id and the shared id; it may write the career's addon data (SwoftyCareerSaves data_set) there. */
+#define SWOFTY_SESSION_HOST_VERSION 2
 typedef int (*SwoftySessionSetupFn)(void *user, char *why, size_t cap);
 typedef int (*SwoftySessionSignalFn)(void *user);
+typedef void (*SwoftySessionRestoreFn)(const char *career, const char *shared_id, void *user);
 typedef struct SwoftySessionHost {
     uint32_t size;
     uint32_t version;
@@ -2788,6 +2793,8 @@ typedef struct SwoftySessionHost {
     void (*cover_signal)(SwoftySessionSignalFn fn, void *user);
     int (*ui_set)(const char *path, int type, const void *value);
     int (*car_category)(const char *value, char *why, size_t cap);
+    int (*online_career)(const char *shared_id, int role, char *why, size_t cap);
+    void (*on_career_restore)(SwoftySessionRestoreFn fn, void *user);
 } SwoftySessionHost;
 
 typedef int (*SwoftyCoreAttachFn)(SwoftyApi *api);

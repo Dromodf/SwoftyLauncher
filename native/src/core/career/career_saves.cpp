@@ -31,7 +31,8 @@
 // keeps them). A slot the list did not hold is added; a career whose slot is gone is "deleted" when this session
 // listed it before and "missing" when it did not. career.loaded makes or refreshes the loaded career's record
 // (taking over the record the slot list made for it), before each profile save career.saving refreshes it, and
-// career.saved stamps last_saved. career.missing fires when a list newly marks careers missing.
+// career.saved stamps last_saved. career.missing fires when a list newly marks careers missing. An online career's
+// record (online_career_logic.hpp) is not a save slot's: the slot lists leave it alone, and a joiner never writes its data.
 
 namespace {
 
@@ -343,6 +344,8 @@ int api_data_set(const char *career, const char *addon, uint32_t version, Swofty
     if (!e.ok())
         return SWOFTY_ASSET_INVALID;
     std::string id = ids_for(career).front();
+    if (!runtime::online_career_may_write(id, addon))
+        return SWOFTY_REFUSED;
     {
         std::lock_guard<std::mutex> g(mu);
         read_index_locked();
@@ -356,7 +359,10 @@ int api_data_remove(const char *career, const char *addon)
 {
     if (!data_args(career, addon))
         return SWOFTY_ASSET_INVALID;
-    for (const std::string &id : ids_for(career))
+    std::vector<std::string> ids = ids_for(career);
+    if (!runtime::online_career_may_write(ids.front(), addon))
+        return SWOFTY_REFUSED;
+    for (const std::string &id : ids)
         if (cs::plain_id(id))
             DeleteFileW(path_of(cs::data_file(id, addon)).c_str());
     return SWOFTY_ASSET_OK;
@@ -450,6 +456,16 @@ void career_saves_renamed(const std::string &from, const std::string &to)
                     to.c_str());
         flush_locked();
     }
+}
+
+void career_saves_known(const std::string &career)
+{
+    std::lock_guard<std::mutex> g(mu);
+    read_index_locked();
+    if (index_.knows(career))
+        return;
+    index_.touch(career);
+    flush_locked();
 }
 
 std::string career_saves_id_for_slot(const std::string &key)
