@@ -9,6 +9,8 @@
 #include "core/frontend/view_state.hpp"
 #include "core/live/live_hud.hpp"
 #include "core/live/live_udp.hpp"
+#include "core/live/live_weather.hpp"
+#include "core/live/weather_surface.hpp"
 #include "core/live/live_tyre_images.hpp"
 #include "core/live/race_control.hpp"
 #include "core/runtime/build.hpp"
@@ -53,10 +55,13 @@ const Named SITE_NAMES[] = {
     {"k_Live_GameModeSystemKey", &lv::Sites::key_game_mode},
     {"k_Live_EntrantsSystemKey", &lv::Sites::key_team_tables},
     {"k_Live_VehicleLapTimesSystemKey", &lv::Sites::key_lap_times},
+    {"k_Live_GameMfdSystemKey", &lv::Sites::key_mfd},
+    {"k_Live_DifficultySystemKey", &lv::Sites::key_difficulty},
     {"g_Live_ControllerSystem", &lv::Sites::controllers},
     {"vt_Sess_ControllerSystem", &lv::Sites::vt_controllers},
     {"vt_Sess_HumanController", &lv::Sites::vt_human},
     {"vt_Sess_RaceRuleset", &lv::Sites::vt_race_ruleset},
+    {"vt_Game_ExpectedGear", &lv::Sites::vt_expected_gear},
     {"g_Live_SectorEnds", &lv::Sites::sector_block},
     {"g_Live_SectorCount", &lv::Sites::sector_count},
     {"g_Live_RacingVehicles", &lv::Sites::track_world},
@@ -83,6 +88,8 @@ constexpr lv::Group TELEMETRY_GROUPS[] = {lv::G_CAR_SYSTEMS, lv::G_ERS,   lv::G_
 bool g_on;
 bool g_forced;
 bool g_verify;
+uintptr_t g_weather_surface;
+bool g_rainfall_proven;
 lv::Sites g_sites;
 lv::Gates g_gates;
 std::unique_ptr<lv::Live> g_live;
@@ -105,6 +112,7 @@ lv::udp::Clock g_udp_clock;
 lv::hud::Bridge g_hud;
 std::mutex g_udp_lock;
 std::atomic<bool> g_udp_said;
+lv::udp::HudGuard g_hud_guard;
 
 double qpc_ms()
 {
@@ -219,7 +227,7 @@ void decide_gates(const lv::BuildProof &build)
     g_sites.ers_mode = build.ers_mode;
     g_sites.wheel_chain = g_forced || runtime::build_proof::proven_on(runtime::car_layout::PUNCTURES, runtime::running_build());
     g_sites.tyre_damage = lv::layout::HAS_TYRE_DAMAGE && g_sites.wheel_chain;
-    g_sites.wheel_surface = g_forced || runtime::build_proof::proven_on(live_car::SURFACE_FIELDS, runtime::running_build());
+    g_sites.wheel_surface = g_forced || runtime::build_proof::proven_on(live_car::LIVE_WHEEL_SURFACE, runtime::running_build());
     lv::Decision d = lv::decide(g_sites, build, g_forced);
     g_gates = d.gates;
     for (unsigned i = 0; i < lv::G_COUNT; i++) {
@@ -243,27 +251,48 @@ void decide_gates(const lv::BuildProof &build)
             swofty::log("[live] %s off: needs %s", u.name, u.needs);
 }
 
+void say_guard(const char *what, const lv::udp::HudGuard::Value &v)
+{
+    if (v.dropped_now)
+        swofty::log("[live] %s: memory read %u and UDP %u for %llu ms; it reads UDP from now on", what, v.memory, v.udp,
+                    (unsigned long long)lv::udp::Agreement::HOLD_MS);
+    else if (g_verify && v.say == lv::udp::Agreement::Say::agree)
+        swofty::log("[live] verify %s: memory and UDP read %u", what, v.memory);
+}
+
 void publish()
 {
     lv::snap_begin(&g_snap);
     g_snap.frame = ++g_frame;
     g_snap.valid = g_live->active();
     g_snap.ses = g_live->ses;
+    g_snap.weather = {};
+    if (g_snap.valid)
+        g_snap.weather = lv::sample_weather(g_weather_surface, g_rainfall_proven, [](uintptr_t address, auto &value) {
+            return kernel_copy(nullptr, address, &value, sizeof value);
+        });
     g_snap.memory_clock = g_live->ses.have & lv::CLOCK_HAVE;
     std::memcpy(g_snap.cars, g_live->cars, sizeof g_snap.cars);
     std::memcpy(g_snap.details, g_live->details, sizeof g_snap.details);
     std::memcpy(g_snap.present, g_live->present, sizeof g_snap.present);
+    lv::udp::HudGuard::Result guard;
     {
         std::lock_guard<std::mutex> u(g_udp_lock);
         uint64_t now = g_udp_clock.step(GetTickCount64(), frontend::view::pause_reasons() != 0);
-        if (g_snap.valid)
+        if (g_snap.valid) {
+            guard = g_hud_guard.step(g_snap.ses, g_udp, now);
             g_udp.merge(g_snap.ses, g_snap.cars, g_snap.details, g_snap.present, now);
-        else
+        } else {
             g_udp.end();
+        }
     }
-    lv::hud::apply(g_snap.ses, g_hud.step(lv::hud::from_view(frontend::view::flow_seen(), frontend::view::current().flags,
-                                                             frontend::view::pause_reasons()),
-                                          GetTickCount64()));
+    say_guard("mfd panel", guard.mfd);
+    say_guard("suggested gear", guard.gear);
+    const frontend::view::State view_now = frontend::view::current();
+    lv::hud::apply(g_snap.ses,
+                   g_hud.step(lv::hud::from_view(frontend::view::flow_seen(), view_now.flags, frontend::view::pause_reasons()),
+                              GetTickCount64()));
+    lv::hud::apply_camera(g_snap.ses, view_now);
     g_snap.official = g_official;
     g_snap.turn_length = g_turns.length;
     lv::snap_end(&g_snap);
@@ -299,6 +328,18 @@ int live_session(SwoftyLiveSession *out)
     if (!read_snapshot(s))
         return SWOFTY_ASSET_UNAVAILABLE;
     *out = s.ses;
+    return SWOFTY_ASSET_OK;
+}
+
+int live_weather(SwoftyLiveWeather *out)
+{
+    if (!out)
+        return SWOFTY_ASSET_INVALID;
+    *out = {};
+    static thread_local lv::Snapshot s;
+    if (!read_snapshot(s) || !s.weather.have)
+        return SWOFTY_ASSET_UNAVAILABLE;
+    *out = s.weather;
     return SWOFTY_ASSET_OK;
 }
 
@@ -449,7 +490,8 @@ const SwoftyLive table = {SWOFTY_LIVE_VERSION,
                           driver_portraits::live_images,
                           live_tyre_icon_texture,
                           live_car_detail,
-                          driver_portraits::driver_portrait};
+                          driver_portraits::driver_portrait,
+                          live_weather};
 
 }
 
@@ -478,6 +520,10 @@ void live_setup()
     }
     lv::Mem mem;
     mem.fn = kernel_copy;
+    const auto running = runtime::running_build();
+    if (runtime::build_proof::proven_on(live_car::TRACK_WETNESS, running))
+        g_weather_surface = live_car::resolve_weather_surface();
+    g_rainfall_proven = runtime::build_proof::proven_on(lv::RAINFALL, running);
     g_sites.my_team_saved_badge = stamp == 1794312636u;
     g_live = std::make_unique<lv::Live>(mem, g_sites, g_gates);
     g_on = true;
@@ -558,9 +604,14 @@ void live_udp(const uint8_t *buf, size_t len)
     }
     if (read && !g_udp_said.exchange(true)) {
         DWORD err = GetLastError();
-        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing, identity "
-                    "and the MFD panel from the game's UDP packets (format %d)",
-                    buf[0] | buf[1] << 8);
+        bool mfd = g_gates[lv::G_MFD], gear = g_gates[lv::G_SUGGESTED_GEAR];
+        const char *tail = mfd && gear ? " and identity"
+                           : mfd       ? ", identity and the suggested gear"
+                           : gear      ? ", identity and the MFD panel"
+                                       : ", identity, the MFD panel and the suggested gear";
+        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing%s from the game's UDP "
+                    "packets (format %d)",
+                    tail, buf[0] | buf[1] << 8);
         SetLastError(err);
     }
 }

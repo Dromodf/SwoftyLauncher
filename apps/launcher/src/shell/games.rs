@@ -546,7 +546,7 @@ impl Shell {
                     };
                     let started = start_game(launch, &root, &copy, opening, set_up, how, &mut note);
                     let report = match &started {
-                        Ok(Begun::Started(_)) => usage::Session::start(&root, game, &copy),
+                        Ok(Begun::Started(_)) => usage::Session::start(&root, game, &copy, None),
                         _ => None,
                     };
                     if let Ok(mut s) = stage.lock() {
@@ -916,6 +916,7 @@ mod tests {
             Page::Careers,
             Page::Database,
             Page::Multiplayer,
+            Page::Coop,
             Page::Online,
             Page::Moderation,
             Page::Section(2),
@@ -950,6 +951,7 @@ mod tests {
             Page::Careers,
             Page::Database,
             Page::Multiplayer,
+            Page::Coop,
             Page::Online,
             Page::Moderation,
             Page::Section(0),

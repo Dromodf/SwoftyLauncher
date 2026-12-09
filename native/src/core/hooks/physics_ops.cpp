@@ -194,7 +194,8 @@ auto reader()
 }
 
 std::atomic<bool> g_contacts{false}, g_impulses{false}, g_damage_hits{false}, g_suspension_hits{false}, g_materials{false},
-    g_damage_scale{false}, g_ropes{false}, g_chain{false}, g_activation{false}, g_vfx{false}, g_woken_on{false}, g_templates_on{false};
+    g_damage_scale{false}, g_ropes{false}, g_chain{false}, g_activation{false}, g_vfx{false}, g_woken_on{false},
+    g_templates_on{false};
 uintptr_t g_last_slot = 0, g_vehicle_table = 0, g_vehicle_count = 0;
 std::atomic<uintptr_t> g_module{0};
 
@@ -495,8 +496,8 @@ void log_session_end()
             woken = g_woken.reset();
         }
         pt::Touches::Taken t = g_touches.take();
-        snprintf(b, sizeof b, "%u contacts on barrier props (hardest impulse %g, its prop needs %g), %u woken (%u logged)", t.count,
-                 t.hardest, t.needed, woken, std::min(woken, pt::WOKEN_LOGGED));
+        snprintf(b, sizeof b, "%u contacts on barrier props (hardest impulse %g, its prop needs %g), %u woken (%u logged)",
+                 t.count, t.hardest, t.needed, woken, std::min(woken, pt::WOKEN_LOGGED));
         line += b;
     }
     auto joints = [&](const std::atomic<bool> &on, pt::JointTally &tally, const char *what) {
@@ -610,8 +611,8 @@ void apply_templates()
         const pt::TemplateSets::Entry &e = g_templates.entry(i);
         for (uint32_t f = 0; f < pt::TEMPLATE_FIELD_COUNT[e.kind]; f++)
             if (e.mask & e.saved & 1u << f) {
-                snprintf(b, sizeof b, "%s%s %s %g (stock %g)", line.empty() ? "" : ", ", e.name, pt::template_field(e.kind, f)->name,
-                         e.value[f], e.stock[f]);
+                snprintf(b, sizeof b, "%s%s %s %g (stock %g)", line.empty() ? "" : ", ", e.name,
+                         pt::template_field(e.kind, f)->name, e.value[f], e.stock[f]);
                 line += b;
             }
     }
@@ -958,10 +959,23 @@ int physics_available()
 
 const SwoftyContactOps g_contact_ops{
     SWOFTY_CONTACT_OPS_VERSION, contacts_available, subscribe, unsubscribe, add_impulse, contact_state, on_damage, off_damage};
-const SwoftyPhysicsOps g_physics_ops{
-    SWOFTY_PHYSICS_OPS_VERSION, physics_available, material_get,  material_set, material_reset, breakable_get, breakable_set,
-    collision_vfx_get,          collision_vfx_set, physics_state, pair_set,     pair_reset,     pair_reset_all,
-    template_get,               template_set,      template_reset, template_reset_all};
+const SwoftyPhysicsOps g_physics_ops{SWOFTY_PHYSICS_OPS_VERSION,
+                                     physics_available,
+                                     material_get,
+                                     material_set,
+                                     material_reset,
+                                     breakable_get,
+                                     breakable_set,
+                                     collision_vfx_get,
+                                     collision_vfx_set,
+                                     physics_state,
+                                     pair_set,
+                                     pair_reset,
+                                     pair_reset_all,
+                                     template_get,
+                                     template_set,
+                                     template_reset,
+                                     template_reset_all};
 
 bool g_offered = false;
 std::vector<std::atomic<bool> *> g_pending;
@@ -1062,7 +1076,8 @@ static void physics_commit()
         on->store(live, std::memory_order_relaxed);
     g_pending.clear();
     swofty::log("[physics] physics operations %s: contacts %d, impulses %d, damage hits %d, materials and pairs %d, damage scale "
-                "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d, activation log %d, templates %d",
+                "%d, ropes %d, chains %d, activation %d, collision effects %d, suspension damage hits %d, activation log %d, "
+                "templates %d",
                 live ? "armed" : "did not install (see the [core] lines)", int(g_contacts.load()), int(g_impulses.load()),
                 int(g_damage_hits.load()), int(g_materials.load()), int(g_damage_scale.load()), int(g_ropes.load()),
                 int(g_chain.load()), int(g_activation.load()), int(g_vfx.load()), int(g_suspension_hits.load()),

@@ -96,7 +96,8 @@ static_assert(offsetof(SwoftyLiveSession, duration_s) == 416 && offsetof(SwoftyL
               offsetof(SwoftyLiveSession, pit_window_latest_lap) == 429 &&
               offsetof(SwoftyLiveSession, pit_rejoin_position) == 430 && offsetof(SwoftyLiveSession, start_lights) == 431 &&
               offsetof(SwoftyLiveSession, hud_visible) == 432 && offsetof(SwoftyLiveSession, hud_hidden_by) == 433 &&
-              offsetof(SwoftyLiveSession, mfd_panel) == 434 && offsetof(SwoftyLiveSession, reserved) == 436);
+              offsetof(SwoftyLiveSession, mfd_panel) == 434 && offsetof(SwoftyLiveSession, camera) == 435 &&
+              offsetof(SwoftyLiveSession, suggested_gear) == 436 && offsetof(SwoftyLiveSession, pad3) == 437);
 
 // SwoftyLiveCarDetail (table version 6).
 #define DETAIL                                                                                                                   \
@@ -139,8 +140,11 @@ DETAIL
 
 // The table only grows: car_detail follows tyre_icon_texture.
 static_assert(offsetof(SwoftyLive, car_detail) == offsetof(SwoftyLive, tyre_icon_texture) + sizeof(void *));
+static_assert(offsetof(SwoftyLive, weather) == offsetof(SwoftyLive, driver_portrait) + sizeof(void *));
+static_assert(sizeof(SwoftyLiveWeather) == 12 && offsetof(SwoftyLiveWeather, rainfall) == 4 &&
+              offsetof(SwoftyLiveWeather, track_wetness) == 8);
 
-// SwoftyStandingsSeason and SwoftyStandingsRow (SwoftyCoreStandings, table version 1).
+// SwoftyStandingsSeason and SwoftyStandingsRow (SwoftyCoreStandings, table version 1; 2 adds points_system).
 #define STANDINGS_SEASON                                                                                                         \
     X(seq, 0)                                                                                                                    \
     X(mode, 8)                                                                                                                   \
@@ -173,7 +177,26 @@ static_assert(sizeof(SwoftyStandingsRow) == 160 && alignof(SwoftyStandingsRow) =
 #define X(f, at) static_assert(offsetof(SwoftyStandingsRow, f) == (at), #f);
 STANDINGS_ROW
 #undef X
-static_assert(offsetof(SwoftyStandings, constructors) == 4 * sizeof(void *) && SWOFTY_STANDINGS_VERSION == 1);
+static_assert(offsetof(SwoftyStandings, constructors) == 4 * sizeof(void *) && SWOFTY_STANDINGS_VERSION == 2);
+static_assert(offsetof(SwoftyStandings, points_system) == 5 * sizeof(void *));
+
+// SwoftyPointsSystem (SwoftyStandings::points_system, table version 2).
+#define POINTS_SYSTEM                                                                                                            \
+    X(source, 0)                                                                                                                 \
+    X(preset, 4)                                                                                                                 \
+    X(race_count, 8)                                                                                                             \
+    X(sprint_count, 12)                                                                                                          \
+    X(fastest_lap_bonus, 16)                                                                                                     \
+    X(fastest_lap_limit, 20)                                                                                                     \
+    X(reserved, 24)                                                                                                              \
+    X(race, 32)                                                                                                                  \
+    X(sprint, 160)                                                                                                               \
+    X(box, 288)
+static_assert(sizeof(SwoftyPointsSystem) == 352 && alignof(SwoftyPointsSystem) == 4 && SWOFTY_POINTS_MAX_PLACES == 32 &&
+              SWOFTY_POINTS_BOX_MAX == 64);
+#define X(f, at) static_assert(offsetof(SwoftyPointsSystem, f) == (at), #f);
+POINTS_SYSTEM
+#undef X
 
 // SwoftyMyTeamInfo and SwoftyMyTeam (SwoftyCoreMyTeam, table version 2).
 #define MY_TEAM_INFO                                                                                                             \

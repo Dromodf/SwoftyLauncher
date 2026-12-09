@@ -81,7 +81,7 @@
    "claimed": "L2",
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142f04040.c;xref:0x142f04098,0x142f0409e",
-   "notes": "V210002 rsi is written once (0x142f0409e) after the only branch that skips it (je 0x142f04098); 14 branches reach 0x142f04dd1, a 6-byte vmovaps, so no branch lands in the patch window. On the early-out path rsi is RunSolveJobs' world object, rcx the record. Steam 26566308 0x142f07361 (hint)"
+   "notes": "V220002 rsi is written once (0x142f0409e) after the only branch that skips it (je 0x142f04098); 14 branches reach 0x142f04dd1, a 6-byte vmovaps, so no branch lands in the patch window. On the early-out path rsi is RunSolveJobs' world object, rcx the record. Steam 26566308 0x142f07361 (hint)"
   }
  ],
  "proofs": [

@@ -248,6 +248,8 @@ public:
             job_laps();
         if ((g_[G_TYRES] || g_[G_TYRE_WEAR] || g_[G_TYRE_AGE]) && due(t_tyre_, 0.5))
             job_tyres();
+        if (s_.wheel_surface && s_.wheel_chain && due(t_surface_, changed ? 0.0 : 0.05))
+            job_wheel_surfaces();
         if (g_[G_FLAGS] && due(t_flags_, 0.25))
             job_flags();
         if (g_[G_MODE] && due(t_mode_, 0.25))
@@ -256,6 +258,12 @@ public:
             job_track();
         if ((g_[G_SESSION_CLOCK] || g_[G_RACE_LAPS]) && due(t_clock_, 0.1))
             job_clock();
+        if ((g_[G_MFD] || g_[G_SUGGESTED_GEAR]) && due(t_hud_, 0.05)) {
+            if (g_[G_MFD])
+                job_mfd();
+            if (g_[G_SUGGESTED_GEAR])
+                job_suggested_gear();
+        }
         read_car_systems(changed);
         compose();
         ++seq;
@@ -431,7 +439,9 @@ private:
         float wear[4] = {};
         bool age_ok = false;
         uint8_t age = 0, stint = 0;
-        bool surface_ok = false;
+    };
+    struct WheelSurface {
+        bool have = false;
         uint8_t surface[4] = {12, 12, 12, 12};
     };
     struct Laps {
@@ -447,7 +457,7 @@ private:
     double now_ = 0, last_now_ = -1e18;
     double t_scan_ = -1e9, t_ctrl_ = -1e9, t_cls_ = -1e9, t_prog_ = -1e9, t_timing_ = -1e9, t_pit_ = -1e9, t_pen_ = -1e9,
            t_tyre_ = -1e9, t_flags_ = -1e9, t_mode_ = -1e9, t_track_ = -1e9, t_cars_ = -1e9, t_laps_ = -1e9, t_best_ = -1e9,
-           t_clock_ = -1e9;
+           t_clock_ = -1e9, t_hud_ = -1e9, t_surface_ = -1e9;
     const char *stop_ = "";
 
     uintptr_t slots_[MAX_CARS] = {};
@@ -457,7 +467,7 @@ private:
     size_t entrants_ = 0;
 
     Slot c_results_, c_spectator_, c_timing_, c_pit_, c_sc_, c_log_, c_s1_, c_tyres_, c_marshal_, c_red_, c_mode_, c_teams_;
-    Slot c_customisation_, c_laps_;
+    Slot c_customisation_, c_laps_, c_mfd_, c_difficulty_;
     uintptr_t customisation_key_ = 0;
     double customisation_scan_ = -2.0;
 
@@ -473,11 +483,14 @@ private:
     uint8_t pit_[MAX_CARS];
     Pen pen_[MAX_CARS];
     Tyre tyre_[MAX_CARS];
+    WheelSurface surface_[MAX_CARS];
     Laps laps_[MAX_CARS];
     float sector_end_[8] = {};
     bool clock_ok_ = false, laps_ok_ = false;
     float time_left_ = 0, time_limit_ = 0;
     uint32_t race_laps_ = 0;
+    bool mfd_ok_ = false, gear_ok_ = false;
+    uint8_t mfd_panel_ = SWOFTY_LIVE_MFD_CLOSED, suggested_gear_ = 0;
     int sector_count_ = 0;
     float sector_track_ = 0;
     bool sectors_ok_ = false;
@@ -528,7 +541,7 @@ private:
     void reset_timers()
     {
         t_scan_ = t_ctrl_ = t_cls_ = t_prog_ = t_timing_ = t_pit_ = t_pen_ = t_tyre_ = t_flags_ = t_mode_ = t_track_ = t_cars_ =
-            t_laps_ = t_best_ = t_clock_ = -1e9;
+            t_laps_ = t_best_ = t_clock_ = t_hud_ = t_surface_ = -1e9;
     }
 
     bool due(double &t, double period)
@@ -548,11 +561,12 @@ private:
         entrants_ = 0;
         cls_ok_ = false;
         clock_ok_ = laps_ok_ = false;
+        mfd_ok_ = gear_ok_ = false;
         classified_ = 0;
         observed_valid_ = false;
         events_.clear();
         c_results_ = c_spectator_ = c_timing_ = c_pit_ = c_sc_ = c_log_ = c_s1_ = c_tyres_ = c_marshal_ = c_red_ = c_mode_ =
-            c_teams_ = c_customisation_ = c_laps_ = Slot{};
+            c_teams_ = c_customisation_ = c_laps_ = c_mfd_ = c_difficulty_ = Slot{};
         customisation_key_ = 0;
         customisation_scan_ = -2.0;
         if (player_ptr_) {
@@ -581,6 +595,8 @@ private:
             p = Pen{};
         for (auto &t : tyre_)
             t = Tyre{};
+        for (auto &s : surface_)
+            s = WheelSurface{};
         for (auto &l : laps_)
             l = Laps{};
         std::memset(pit_, 0xff, sizeof pit_);
@@ -1122,17 +1138,17 @@ private:
         t.damage = true;
     }
 
-    void read_wheel_surface(const uintptr_t (&wheels)[4], Tyre &t)
+    void read_wheel_surface(const uintptr_t (&wheels)[4], WheelSurface &s)
     {
         namespace S = L::wheel_surface;
         for (unsigned w = 0; w < 4; w++) {
-            t.surface[w] = 12;
             uintptr_t rec = 0;
             uint32_t wide = 0;
-            if (m_.get(wheels[w] + S::surface, rec) && rec && !(rec & 7) && m_.get(rec + S::id, wide))
-                t.surface[w] = uint8_t(wide > 12 ? 12 : wide);
+            if (m_.get(wheels[w] + S::surface, rec) && rec && !(rec & 7) && m_.get(rec + S::id, wide) && wide <= 12) {
+                s.surface[w] = uint8_t(wide);
+                s.have = true;
+            }
         }
-        t.surface_ok = true;
     }
 
     // The UDP car status count of laps on the fitted set (0x142d00060): over the stint records in fitting order, each
@@ -1170,16 +1186,13 @@ private:
     void read_tyre(uintptr_t V, Tyre &t)
     {
         uintptr_t wheels[4] = {};
-        bool damage = L::HAS_TYRE_DAMAGE && s_.tyre_damage, wear = g_[G_TYRE_WEAR] && s_.wheel_chain,
-             surface = s_.wheel_surface && s_.wheel_chain;
-        bool chain = (damage || wear || surface) && read_wheels(V, wheels);
+        bool damage = L::HAS_TYRE_DAMAGE && s_.tyre_damage, wear = g_[G_TYRE_WEAR] && s_.wheel_chain;
+        bool chain = (damage || wear) && read_wheels(V, wheels);
         if constexpr (L::HAS_TYRE_DAMAGE)
             if (chain && damage)
                 read_tyre_damage(wheels, t);
         if (chain && wear)
             read_tyre_wear(wheels, t);
-        if (chain && surface)
-            read_wheel_surface(wheels, t);
         if (!g_[G_TYRES])
             return;
         uint8_t b[L::tyres::hi - L::tyres::lo];
@@ -1248,15 +1261,35 @@ private:
             tyre_notes_.push_back(n);
     }
 
+    bool read_tyre_cars(uintptr_t (&ptr)[MAX_ENTRIES], size_t &n)
+    {
+        uintptr_t ts = find(c_tyres_, s_.key_tyres), v[2];
+        return ts && m_.read(ts + L::tyres::per_vehicle, v, sizeof v) && vec_ok(v[0], v[1], 8, MAX_ENTRIES, n) &&
+               (!n || m_.read(v[0], ptr, n * sizeof(ptr[0])));
+    }
+
+    void job_wheel_surfaces()
+    {
+        for (auto &s : surface_)
+            s = WheelSurface{};
+        size_t n = 0;
+        uintptr_t ptr[MAX_ENTRIES];
+        if (!read_tyre_cars(ptr, n))
+            return;
+        for (unsigned id = 0; id < MAX_CARS && id < n; id++) {
+            uintptr_t wheels[4];
+            if (racer(id) && read_wheels(ptr[id], wheels))
+                read_wheel_surface(wheels, surface_[id]);
+        }
+    }
+
     void job_tyres()
     {
         for (auto &t : tyre_)
             t = Tyre{};
-        uintptr_t ts = find(c_tyres_, s_.key_tyres), v[2];
         size_t n = 0;
         uintptr_t ptr[MAX_ENTRIES];
-        if (!ts || !m_.read(ts + L::tyres::per_vehicle, v, sizeof v) || !vec_ok(v[0], v[1], 8, MAX_ENTRIES, n) ||
-            (n && !m_.read(v[0], ptr, n * 8)))
+        if (!read_tyre_cars(ptr, n))
             return;
         for (unsigned vid = 0; vid < MAX_CARS && vid < n; vid++)
             if (racer(vid)) {
@@ -1513,6 +1546,98 @@ private:
             race_laps_ = laps;
             laps_ok_ = true;
         }
+    }
+
+    enum class MfdRead : uint8_t { fail, skip, open };
+
+    MfdRead mfd_instance(uintptr_t inst, uint8_t &panel)
+    {
+        uintptr_t v[2] = {}, name = 0;
+        size_t n = 0;
+        if (!inst || (inst & 7) || !m_.read(inst + L::mfd::groups, v, sizeof v) || !m_.get(inst + L::mfd::name, name) ||
+            (v[0] != v[1] && !vec_ok(v[0], v[1], 8, L::mfd::max_groups, n)))
+            return MfdRead::fail;
+        uintptr_t groups[L::mfd::max_groups];
+        if (n && !m_.read(v[0], groups, n * 8))
+            return MfdRead::fail;
+        bool open = false;
+        for (size_t i = 0; i < n && !open; i++) {
+            uintptr_t ref = 0, shown = 0;
+            if (!groups[i])
+                continue;
+            if (!m_.get(groups[i] + L::mfd::group_open, ref) || !m_.get(groups[i] + L::mfd::group_panel, shown))
+                return MfdRead::fail;
+            open = ref && shown;
+        }
+        uint32_t hash = 0;
+        if (!open || !name)
+            return MfdRead::skip;
+        if (!m_.get(name, hash))
+            return MfdRead::fail;
+        if (hash != L::mfd::player)
+            return MfdRead::skip;
+        for (size_t i = 0; i < n; i++) {
+            uintptr_t shown = 0;
+            uint32_t index = 0;
+            if (!groups[i])
+                continue;
+            if (!m_.get(groups[i] + L::mfd::group_panel, shown))
+                return MfdRead::fail;
+            if (!shown)
+                continue;
+            if (!m_.get(shown + L::mfd::panel_index, index))
+                return MfdRead::fail;
+            panel = uint8_t(index);
+            return MfdRead::open;
+        }
+        panel = 0;
+        return MfdRead::open;
+    }
+
+    void job_mfd()
+    {
+        mfd_ok_ = false;
+        uintptr_t sys = find(c_mfd_, s_.key_mfd), v[2] = {};
+        size_t n = 0;
+        if (!sys || !m_.read(sys + L::mfd::instances, v, sizeof v) ||
+            (v[0] != v[1] && !vec_ok(v[0], v[1], 8, L::mfd::max_instances, n)))
+            return;
+        uintptr_t inst[L::mfd::max_instances];
+        if (n && !m_.read(v[0], inst, n * 8))
+            return;
+        uint8_t panel = SWOFTY_LIVE_MFD_CLOSED;
+        for (size_t i = 0; i < n; i++) {
+            MfdRead r = mfd_instance(inst[i], panel);
+            if (r == MfdRead::fail)
+                return;
+            if (r == MfdRead::open)
+                break;
+        }
+        mfd_panel_ = panel;
+        mfd_ok_ = true;
+    }
+
+    void job_suggested_gear()
+    {
+        gear_ok_ = false;
+        uintptr_t sys = find(c_difficulty_, s_.key_difficulty), profile = 0;
+        int32_t assist = 0;
+        if (!sys || !m_.get(sys + L::suggested::profile, profile) || !profile || (profile & 7) ||
+            !m_.get(profile + L::suggested::gearbox_assist, assist))
+            return;
+        if (assist != L::suggested::manual_suggested) {
+            suggested_gear_ = 0;
+            gear_ok_ = true;
+            return;
+        }
+        uintptr_t vh = find(c_s1_, s_.key_session_component), eg = 0, vt = 0;
+        int32_t index = 0;
+        if (!vh || !s_.vt_expected_gear || !m_.get(vh + L::suggested::expected_gear, eg) || !eg || (eg & 7) || !m_.get(eg, vt) ||
+            vt != s_.vt_expected_gear || !m_.get(eg + L::suggested::gear_index, index))
+            return;
+        int8_t gear = int8_t(index <= L::suggested::max_index ? uint8_t(uint32_t(index) - 1u) : 0);
+        suggested_gear_ = gear >= 1 && gear <= 8 ? uint8_t(gear) : 0;
+        gear_ok_ = true;
     }
 
     void job_track()
@@ -1795,6 +1920,14 @@ private:
             ses.total_laps = race_laps_;
             ses.have |= SWOFTY_LIVE_SHAVE_TOTAL_LAPS;
         }
+        if (mfd_ok_) {
+            ses.mfd_panel = mfd_panel_;
+            ses.have |= SWOFTY_LIVE_SHAVE_MFD;
+        }
+        if (gear_ok_) {
+            ses.suggested_gear = suggested_gear_;
+            ses.have |= SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR;
+        }
         if (sectors_ok_) {
             ses.sector_count = uint32_t(sector_count_);
             std::memcpy(ses.sector_end_m, sector_end_, sizeof sector_end_);
@@ -1957,9 +2090,10 @@ private:
                     c.tyre_deflation[w] = t.deflation[w];
                 }
             }
-            if (t.surface_ok) {
+            const WheelSurface &surface = surface_[id];
+            if (surface.have) {
                 c.have |= SWOFTY_LIVE_HAVE_SURFACE;
-                std::memcpy(c.surface, t.surface, sizeof c.surface);
+                std::memcpy(c.surface, surface.surface, sizeof c.surface);
             }
             SwoftyLiveCarDetail &d = details[id];
             d.version = SWOFTY_LIVE_VERSION;

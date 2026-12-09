@@ -53,6 +53,11 @@ pub const PLAN_FILE: &str = "plan.json";
 pub const SAVED_FILE: &str = "built.json";
 const SAVED_VERSION: u32 = 3;
 const PACKED_AGE: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 3600);
+/// The compressed frames kept between builds, least recently used dropped first. With the age limit alone the
+/// cache grew past 6 GB on a PC that rebuilds many track addons; the frames a build reuses are the recent ones.
+const PACKED_BYTES: u64 = 3 << 30;
+/// How long another profile's latest build keeps its cache folders after it was last built.
+const OTHER_PROFILE_AGE: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 3600);
 const ARCHIVE_AGE: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 3600);
 const ARCHIVE_BYTES: u64 = 10 << 30;
 pub const ADDONS_DIR: &str = "addons";
@@ -198,6 +203,22 @@ struct Pipeline<'a, 'p> {
 /// A `checking` build gives addon build hooks a host that lists addons but
 /// cannot install, remove, turn on or move them.
 pub(crate) fn build_as(store: &Store, profile: &str, game: &Game, checking: bool) -> Result<Built> {
+    build_inner(store, profile, game, checking, false).map(|result| result.expect("full build"))
+}
+
+/// Check the normal build inputs and reuse a valid overlay, stopping before
+/// writing a new build if those inputs changed.
+pub fn build_cached(store: &Store, profile: &str, game: &Game) -> Result<Option<Built>> {
+    build_inner(store, profile, game, false, true)
+}
+
+fn build_inner(
+    store: &Store,
+    profile: &str,
+    game: &Game,
+    checking: bool,
+    cached_only: bool,
+) -> Result<Option<Built>> {
     let registry = store.registry()?;
     let addons = registry.manifests();
     let shipped = originals::Shipped::new(&store.root, game);
@@ -224,7 +245,7 @@ pub(crate) fn build_as(store: &Store, profile: &str, game: &Game, checking: bool
     if settings.is_vanilla() {
         built.report = start::report(run);
         built.plan = Plan::vanilla();
-        return Ok(built);
+        return Ok(Some(built));
     }
     let _lock = lock(store, profile)?;
     let mut hooks = match setup::loader_features() {
@@ -246,10 +267,17 @@ pub(crate) fn build_as(store: &Store, profile: &str, game: &Game, checking: bool
         lent.is_some(),
         built,
     )?;
-    if let Some(saved) =
-        Saved::load(&pipeline.built.overlay, &pipeline.built.buildhash).filter(|s| s.usable(store, game))
-    {
-        return pipeline.reuse(saved, inputs);
+    if let Some(saved) = Saved::load(&pipeline.built.overlay, &pipeline.built.buildhash).filter(|s| {
+        if cached_only {
+            s.usable_with_install(store, game, true)
+        } else {
+            s.usable(store, game)
+        }
+    }) {
+        return pipeline.reuse(saved, inputs).map(Some);
+    }
+    if cached_only {
+        return Ok(None);
     }
     run.cancel()?;
     std::fs::remove_dir_all(&pipeline.built.overlay).ok();
@@ -266,7 +294,7 @@ pub(crate) fn build_as(store: &Store, profile: &str, game: &Game, checking: bool
     crate::now_doing("placing files");
     pipeline.place_files(&inputs, archives, &ers_maps)?;
     pipeline.loader_files(&inputs, &edits, &std16)?;
-    pipeline.finish(inputs, edits, &setup)
+    pipeline.finish(inputs, edits, &setup).map(Some)
 }
 
 #[cfg(test)]

@@ -716,8 +716,8 @@ public:
             const Slot &s = s_[i];
             uint8_t f = s.flags.load(std::memory_order_relaxed);
             emit(Woken{s.comp.load(std::memory_order_relaxed), s.impulse.load(std::memory_order_relaxed),
-                       s.material_a.load(std::memory_order_relaxed), s.material_b.load(std::memory_order_relaxed),
-                       (f & 1) != 0, (f & 2) != 0},
+                       s.material_a.load(std::memory_order_relaxed), s.material_b.load(std::memory_order_relaxed), (f & 1) != 0,
+                       (f & 2) != 0},
                  i + 1);
         }
         next_.store(i, std::memory_order_relaxed);
@@ -812,7 +812,6 @@ inline bool vfx_valid(uint32_t field, float value)
            value <= VFX_RANGES[field].hi;
 }
 
-
 // Rigid-body (RigidBodyPT) and constraint (ConstraintPT) templates. Game_Read_PhysicsWorldConfig(module) creates the
 // template library at module+0x38; its Template * vector is at +0x38..+0x40 and each template's name (31 chars at
 // most) at +8, which Game_PhysicsObjects_LoadResource matches with strcmp. Ne_PhysDeform_BuildTyreWallSoftBody copies
@@ -829,15 +828,15 @@ struct TemplateField {
 
 constexpr TemplateField BODY_FIELDS[SWOFTY_BODY_FIELD_COUNT] = {
     {0x90, {0.01f, NO_LIMIT}, "maxLinSpeed"}, {0x30, {0.01f, NO_LIMIT}, "maxAngVelX"}, {0x34, {0.01f, NO_LIMIT}, "maxAngVelY"},
-    {0x38, {0.01f, NO_LIMIT}, "maxAngVelZ"},  {0x94, {0, 100}, "linDamping"},           {0x40, {0, 100}, "angDamping.x"},
+    {0x38, {0.01f, NO_LIMIT}, "maxAngVelZ"},  {0x94, {0, 100}, "linDamping"},          {0x40, {0, 100}, "angDamping.x"},
     {0x44, {0, 100}, "angDamping.y"},         {0x48, {0, 100}, "angDamping.z"},
 };
 constexpr TemplateField JOINT_FIELDS[SWOFTY_JOINT_FIELD_COUNT] = {
-    {0xb4, {1, NO_LIMIT}, "breakLinearImpulse"},  {0xb8, {1, NO_LIMIT}, "breakAngularImpulse"},
-    {0x8c, {0, 3.1416f}, "rotationLimitAngle"},   {0xa4, {0, 3.1416f}, "twistLimitAngle"},
-    {0x30, {-10, 10}, "linearLimitAABBMin.x"},    {0x34, {-10, 10}, "linearLimitAABBMin.y"},
-    {0x38, {-10, 10}, "linearLimitAABBMin.z"},    {0x40, {-10, 10}, "linearLimitAABBMax.x"},
-    {0x44, {-10, 10}, "linearLimitAABBMax.y"},    {0x48, {-10, 10}, "linearLimitAABBMax.z"},
+    {0xb4, {1, NO_LIMIT}, "breakLinearImpulse"}, {0xb8, {1, NO_LIMIT}, "breakAngularImpulse"},
+    {0x8c, {0, 3.1416f}, "rotationLimitAngle"},  {0xa4, {0, 3.1416f}, "twistLimitAngle"},
+    {0x30, {-10, 10}, "linearLimitAABBMin.x"},   {0x34, {-10, 10}, "linearLimitAABBMin.y"},
+    {0x38, {-10, 10}, "linearLimitAABBMin.z"},   {0x40, {-10, 10}, "linearLimitAABBMax.x"},
+    {0x44, {-10, 10}, "linearLimitAABBMax.y"},   {0x48, {-10, 10}, "linearLimitAABBMax.z"},
 };
 constexpr uint32_t TEMPLATE_FIELD_COUNT[SWOFTY_TEMPLATE_KIND_COUNT] = {SWOFTY_BODY_FIELD_COUNT, SWOFTY_JOINT_FIELD_COUNT};
 constexpr const char *TEMPLATE_CLASS[SWOFTY_TEMPLATE_KIND_COUNT] = {"RigidBodyPT", "ConstraintPT"};
@@ -855,10 +854,7 @@ inline bool template_value_ok(uint32_t kind, uint32_t field, float value)
     return f && std::isfinite(value) && value >= f->range.lo && value <= f->range.hi;
 }
 
-inline bool template_name_ok(const char *name)
-{
-    return name && name[0] && std::strlen(name) < TEMPLATE_NAME_BYTES;
-}
+inline bool template_name_ok(const char *name) { return name && name[0] && std::strlen(name) < TEMPLATE_NAME_BYTES; }
 
 // A template's class: the game names it in the string the compiler places right before its vtable ("RigidBodyPT",
 // then up to 16 zero bytes to the aligned vtable, on both builds read). -1 when neither.
@@ -893,8 +889,8 @@ template <class Read> int find_template(uintptr_t module, uint32_t kind, const c
     for (uintptr_t at = begin; at < end; at += 8) {
         uintptr_t t = 0;
         char have[TEMPLATE_NAME_BYTES];
-        if (!read_ptr(at, read, t) || !read(t + TEMPLATE_NAME, have, sizeof have) || std::memchr(have, 0, sizeof have) == nullptr ||
-            std::strcmp(have, name))
+        if (!read_ptr(at, read, t) || !read(t + TEMPLATE_NAME, have, sizeof have) ||
+            std::memchr(have, 0, sizeof have) == nullptr || std::strcmp(have, name))
             continue;
         if (template_kind(t, read) != int(kind))
             return SWOFTY_ASSET_INVALID;

@@ -39,6 +39,14 @@
 [career] calendar: %zu of %zu round(s) kept; the season runs without the %zu round(s) on tracks the game has no track data for
 [career] calendar track guard off: %s is not found on this build
 
+[log career/driver_head_miss_guard.cpp]
+[drivers] %s
+[drivers] head guard off (SWOFTY_DRIVER_HEAD_GUARD=%s)
+[drivers] head guard off: the lookup site is not readable
+[drivers] head guard off: the lookup functions are not where they were proven to be
+[drivers] head guard: the hook failed: %s
+[drivers] head guard armed: a driver row whose head has no driver head row wears the stand-in head instead of faulting
+
 [log career/myteam_partrates_guard.cpp]
 [myteam] %s
 [myteam] %s
@@ -107,6 +115,8 @@
 [career] resume screen: armed; Resume Career opens the list screen when the content select hooks are live
 [career] resume screen: not armed (the gate or the direct load is not available on this build)
 [career] resume gate %s; a career that needs add-ons this profile lacks asks before it loads (%s)
+[career] resume screen: row %zu: no running career wizard state to set the data group on; the continue screen opens with the group its last tile left
+[career] resume screen: row %zu: before the continue screen opens, the wizard data group was %s, set to %s (suffix %s); the screen's save lookup reads it
 
 [log career/rnd_suppliers_guard.cpp]
 [rnd] %s, vehicle %u (engine %s): %d team + %d supplier rows pass %d per tree (%d tree(s) of 384); each tree keeps %d rows with suppliers %s; left out of this team's trees: %s
@@ -412,3 +422,12 @@
 [tracks] track tabs %s
 [tracks] grand prix track tabs %s
 [tracks] track select guard %s
+
+[log tracks/trackinfo_tiles_guard.cpp]
+[trackinfo] height tiles: the game asked for a block of 0x%llx bytes, not 0x%llx; left as it is%s
+[trackinfo] height tiles: the block of %u tiles did not allocate (heap TRACK_INFO_HEIGHT); lower %s%s
+%s%s
+[trackinfo] height tiles: this TrackInformationSystem's block was not made with the guard's size, so it holds the game's %u tiles while the run-time limit is %u; restart the game%s
+%s%s
+[trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on)
+%s

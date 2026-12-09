@@ -74,7 +74,7 @@
    "claimed": "L2",
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1440c12e0.c;xref:0x142f04d96,0x142f04dcc",
-   "notes": "V210004 void (body, J, point); vmovaps loads of [rdx] and [r8] need both 16-byte aligned; bit0 v(+0x220) += J*invMass(+0x438); bit1 w(+0x210) += Iinv rows(+0xd0..+0xf0) * ((P - *[body+0x378]) x J), then the +0x400 speed clamp and the +0x3f4..+0x3fc angular clamp in frame +0x150..+0x170. +0x378 is a pointer (to body+0x180). Steam 26566308 0x1440c38b0"
+   "notes": "V220004 void (body, J, point); vmovaps loads of [rdx] and [r8] need both 16-byte aligned; bit0 v(+0x220) += J*invMass(+0x438); bit1 w(+0x210) += Iinv rows(+0xd0..+0xf0) * ((P - *[body+0x378]) x J), then the +0x400 speed clamp and the +0x3f4..+0x3fc angular clamp in frame +0x150..+0x170. +0x378 is a pointer (to body+0x180). Steam 26566308 0x1440c38b0"
   }
  ],
  "proofs": []

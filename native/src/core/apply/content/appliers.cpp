@@ -1048,8 +1048,11 @@ public:
         if (first)
             run_boot(st);
         if (first)
-            for (auto &l : s.boot_lines)
+            for (auto &l : s.boot_lines) {
                 report.lines.push_back(l);
+                if (l.rfind(CLASH_PREFIX, 0) == 0)
+                    moments::status("", l);
+            }
         Expansion &x = *s.boot;
         std::size_t staged = 0;
         for (auto &w : x.engine.writes()) {
@@ -1462,6 +1465,23 @@ size_t seats_for_box(const std::string &entrant_list)
     return package_seats(entrant_list, p.list);
 }
 
+std::vector<std::string> composed_lists(const std::string &entrant_list)
+{
+    Packages p;
+    collect_packages(p);
+    std::vector<std::string> out;
+    for (auto &[id, rec] : p.list) {
+        if (!rec || !(*rec)["entrant_list"].is_string() || (*rec)["entrant_list"].as_string() != entrant_list)
+            continue;
+        const Value &from = (*rec)["from_lists"];
+        for (std::size_t i = 0; from.is_array() && i < from.size(); i++)
+            if (from[i].is_string() && !from[i].as_string().empty())
+                out.emplace_back(from[i].as_string());
+        break;
+    }
+    return out;
+}
+
 VideosPick videos_for_box(const std::string &entrant_list)
 {
     Packages p;
@@ -1526,6 +1546,7 @@ PointsBox points_for_box(const std::string &entrant_list, const std::string &hos
         box.reduced = pick.system->reduced;
         box.bonus = pick.system->bonus;
         box.rule = pick.system->rule;
+        box.id = pick.rule;
     }
     return box;
 }

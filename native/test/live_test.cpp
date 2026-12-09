@@ -1,9 +1,11 @@
+#include "core/frontend/name_hash.hpp"
 #include "core/live/live_bus.hpp"
 #include "core/live/live_rows.hpp"
 #include "core/live/live_state.hpp"
 #include "core/live/live_snapshot.hpp"
 #include "core/live/live_telemetry_fill.hpp"
 #include "core/live/live_turns.hpp"
+#include "core/live/live_weather.hpp"
 #include "core/telemetry/telemetry_feed.hpp"
 #include "core/telemetry/udp_telemetry_logic.hpp"
 
@@ -1217,7 +1219,7 @@ static void test_build_gate()
     CHECK(dk.verdict[G_TYRES].why == Why::row && dk.verdict[G_PROGRESS].why == Why::on);
     Decision undeclared = decide(kb.s, KB_BUILD, false);
     for (unsigned g = 0; g < G_COUNT; g++)
-        CHECK(undeclared.gates.on[g] == (ROWS[g].fields && ROWS[g].mapped));
+        CHECK(undeclared.gates.on[g] == ((ROWS[g].fields || (KB_BUILD.field_proofs & bit(Group(g))) != 0) && ROWS[g].mapped));
 
     CHECK(proof_for(1789118616u) == &KB_BUILD && proof_for(1789128892u) == &EA_BUILD && !proof_for(1234u) && !proof_for(0));
     CHECK(EA_BUILD.progress_from_manager == 0x2a0 && KB_BUILD.progress_from_manager == L::progress::from_manager);
@@ -1272,8 +1274,8 @@ static void test_steam_26566308()
     CHECK(build == &STEAM_26566308_BUILD);
     CHECK(build->groups == ALL_GROUPS);
     CHECK(build->progress_from_manager == 0x2d0);
-    CHECK(!KB_BUILD.field_proofs && !EA_BUILD.field_proofs);
-    CHECK(build->field_proofs == (bit(G_DRIVER_NAMES) | CLOCK_GROUPS));
+    CHECK(KB_BUILD.field_proofs == HUD_INPUT_GROUPS && EA_BUILD.field_proofs == HUD_INPUT_GROUPS);
+    CHECK(build->field_proofs == (bit(G_DRIVER_NAMES) | CLOCK_GROUPS | HUD_INPUT_GROUPS));
     World w;
     Arena &a = w.a;
     uintptr_t reg = a.get<uintptr_t>(a.get<uintptr_t>(w.s.game_manager) + L::registry::from_manager);
@@ -1308,7 +1310,10 @@ static void test_steam_26566308()
     for (unsigned i = 0; i < 3; i++)
         a.put<int32_t>(w.ers[i] + sites.ers_mode, 2);
     Decision d = decide(sites, *build, false);
-    CHECK(on_mask(d) == STEAM_26566308_GROUPS);
+    uint32_t ready = 0;
+    for (unsigned i = 0; i < G_COUNT; i++)
+        ready |= (ROWS[i].fields || (build->field_proofs & bit(Group(i)))) && ROWS[i].mapped ? bit(Group(i)) : 0;
+    CHECK(on_mask(d) == (STEAM_26566308_GROUPS & ready));
     BuildProof missing_fields = *build;
     missing_fields.field_proofs = 0;
     CHECK(!decide(sites, missing_fields, false).gates[G_DRIVER_NAMES]);
@@ -1331,7 +1336,7 @@ static void test_steam_26566308()
                 CHECK(!decide(missing, *build, false).gates[need.group]);
             }
     for (unsigned i = 0; i < G_COUNT; i++)
-        CHECK((build->groups & bit(Group(i))) ? d.verdict[i].why == Why::on : !d.gates[Group(i)]);
+        CHECK((build->groups & ready & bit(Group(i))) ? d.verdict[i].why == Why::on : !d.gates[Group(i)]);
 
     Live live(w.mem(), sites, d.gates);
     live.update(0.0);
@@ -1475,15 +1480,15 @@ static void test_ea_1_0_145()
     const BuildProof *build = proof_for(1794315435u);
     CHECK(build == &EA_1_0_145_BUILD && build->groups == (ALL_GROUPS & ~CLOCK_GROUPS));
     CHECK(build->progress_from_manager == 0x2a0 && build->ers_mode == 0x1a6c);
-    CHECK(build->field_proofs == bit(G_DRIVER_NAMES));
+    CHECK(build->field_proofs == (bit(G_DRIVER_NAMES) | HUD_INPUT_GROUPS));
     CHECK(!proof_for(1794315434u) && !proof_for(1794315436u));
 
     World w(build->progress_from_manager);
     Sites sites = resolved_everywhere(w.s);
     Decision d = decide(sites, *build, false);
     for (unsigned i = 0; i < G_COUNT; i++)
-        CHECK(d.gates[Group(i)] ==
-              (ROWS[i].mapped && (ROWS[i].fields || i == G_DRIVER_NAMES) && (build->groups & bit(Group(i))) != 0));
+        CHECK(d.gates[Group(i)] == (ROWS[i].mapped && (ROWS[i].fields || (build->field_proofs & bit(Group(i))) != 0) &&
+                                    (build->groups & bit(Group(i))) != 0));
     CHECK(d.verdict[G_LAP_TIMES].why == Why::on && d.verdict[G_TYRE_WEAR].why == Why::on);
     sites.key_tyres = 0;
     CHECK(!decide(sites, *build, false).gates[G_TYRES]);
@@ -1567,6 +1572,8 @@ static void test_detail()
     a.put<uintptr_t>(tyres + L::tyres::per_vehicle, vehicles);
     a.put<uintptr_t>(tyres + L::tyres::per_vehicle + 8, vehicles + 3 * 8);
     const float wear[3][4] = {{0.1f, 0.2f, 0.3f, 0.4f}, {0.f, 0.f, 0.05f, 0.05f}, {0.1f, 1.5f, 0.1f, 0.1f}};
+    namespace S = L::wheel_surface;
+    uintptr_t front_left_material = 0;
     for (unsigned i = 0; i < 3; i++) {
         uintptr_t c = comp[i] = a.alloc(L::tyres::hi);
         a.put<uintptr_t>(vehicles + 8 * i, c);
@@ -1575,9 +1582,16 @@ static void test_detail()
         a.put<uintptr_t>(physics + D::car, car);
         a.put<uintptr_t>(car + D::suspension, susp);
         for (unsigned k = 0; k < 4; k++) {
-            uintptr_t wheel = a.alloc(0xa0);
+            uintptr_t wheel = a.alloc(S::surface + 8);
             a.put<uintptr_t>(susp + D::wheels + 8 * k, wheel);
             a.put<float>(wheel + L::tyre_wear::wear, wear[i][k]);
+            if (i != 1) {
+                const uintptr_t material = a.alloc(S::id + 4);
+                a.put<uintptr_t>(wheel + S::surface, material);
+                a.put<uint32_t>(material + S::id, i == 0 ? 0u : 255u);
+                if (i == 0 && k == 2)
+                    front_left_material = material;
+            }
         }
     }
     uintptr_t stints = a.alloc(3 * L::tyres::set_stride);
@@ -1593,6 +1607,7 @@ static void test_detail()
 
     Sites sites = w.s;
     sites.wheel_chain = true;
+    sites.wheel_surface = true;
     Live live(w.mem(), sites, Gates::all());
     live.update(0.0);
     live.update(1.0);
@@ -1614,6 +1629,9 @@ static void test_detail()
     CHECK((d1.have & SWOFTY_LIVE_HAVE_TYRE_AGE) && d1.tyre_age_laps == 0 && d1.tyre_stint_laps == 0);
     CHECK(!(d2.have & SWOFTY_LIVE_HAVE_TYRE_AGE));
 
+    CHECK(live.cars[0].have & SWOFTY_LIVE_HAVE_SURFACE);
+    CHECK(!(live.cars[1].have & SWOFTY_LIVE_HAVE_SURFACE));
+    CHECK(!(live.cars[2].have & SWOFTY_LIVE_HAVE_SURFACE));
     put_lap(a, data[0], 4, 3.f, 0.f, 0.f, 0.f, false);
     put_lap(a, data[0], 3, 89.75f, 29.5f, 30.f, 30.25f, true);
     a.put<uint8_t>(data[0] + T::current_lap, 4);
@@ -1629,8 +1647,29 @@ static void test_detail()
     live.update(2.5);
     CHECK(!(live.details[0].have & SWOFTY_LIVE_HAVE_LAP_TIMES) && !live.details[0].best_lap_ms);
 
+    a.put<uint32_t>(front_left_material + S::id, 4u);
+    live.update(2.549);
+    CHECK(live.cars[0].surface[2] == 0);
+    live.update(2.55);
+    CHECK(live.cars[0].surface[2] == 4);
+    a.put<uint32_t>(front_left_material + S::id, 0u);
+    live.update(2.599);
+    CHECK(live.cars[0].surface[2] == 4);
+    live.update(2.60);
+    CHECK(live.cars[0].surface[2] == 0);
+
+    double surface_sample_time = 3.5;
+    for (uint32_t code : {4u, 0u, 12u}) {
+        a.put<uint32_t>(front_left_material + S::id, code);
+        live.update(surface_sample_time);
+        surface_sample_time += 1.0;
+        CHECK(live.cars[0].have & SWOFTY_LIVE_HAVE_SURFACE);
+        CHECK(live.cars[0].surface[0] == 0 && live.cars[0].surface[1] == 0 && live.cars[0].surface[2] == code &&
+              live.cars[0].surface[3] == 0);
+    }
+
     Gates off = Gates::all();
-    off.on[G_LAP_TIMES] = off.on[G_GRID] = off.on[G_TYRE_WEAR] = off.on[G_TYRE_AGE] = false;
+    off.on[G_LAP_TIMES] = off.on[G_GRID] = off.on[G_TYRES] = off.on[G_TYRE_WEAR] = off.on[G_TYRE_AGE] = false;
     Live quiet(w.mem(), sites, off);
     quiet.update(0.0);
     quiet.update(1.0);
@@ -1638,6 +1677,11 @@ static void test_detail()
         SWOFTY_LIVE_HAVE_GRID | SWOFTY_LIVE_HAVE_LAP_TIMES | SWOFTY_LIVE_HAVE_TYRE_WEAR | SWOFTY_LIVE_HAVE_TYRE_AGE;
     CHECK(!(quiet.details[1].have & detail_bits) && !quiet.details[1].grid_position && !quiet.details[1].tyre_wear[2]);
     CHECK(quiet.cars[1].have & SWOFTY_LIVE_HAVE_CLASS);
+    CHECK(quiet.cars[0].have & SWOFTY_LIVE_HAVE_SURFACE);
+    a.put<uintptr_t>(tyres + L::tyres::per_vehicle, 0);
+    quiet.update(1.05);
+    CHECK(!(quiet.cars[0].have & SWOFTY_LIVE_HAVE_SURFACE));
+    a.put<uintptr_t>(tyres + L::tyres::per_vehicle, vehicles);
 
     Sites no_chain = sites;
     no_chain.wheel_chain = false;
@@ -1645,6 +1689,7 @@ static void test_detail()
     unproven.update(0.0);
     unproven.update(1.0);
     CHECK(!(unproven.details[1].have & SWOFTY_LIVE_HAVE_TYRE_WEAR) && (unproven.details[1].have & SWOFTY_LIVE_HAVE_TYRE_AGE));
+    CHECK(!(unproven.cars[0].have & SWOFTY_LIVE_HAVE_SURFACE));
 }
 
 static void test_session_clock()
@@ -1764,6 +1809,293 @@ static void test_session_clock()
           (memory_session(snap).have & SWOFTY_LIVE_SHAVE_SAFETY_CAR));
 }
 
+struct HudWorld {
+    static constexpr uintptr_t VT_GEAR = 0x1560, KEY_MFD = KEY_BASE + 16 * 14, KEY_DIFFICULTY = KEY_BASE + 16 * 15;
+    World w;
+    uintptr_t vh = 0, mfd = 0, instances = 0, player = 0, other = 0, groups = 0, group[3] = {}, panel[3] = {}, name = 0,
+              difficulty = 0, profile = 0, gear = 0;
+
+    HudWorld()
+    {
+        Arena &a = w.a;
+        uintptr_t reg = a.get<uintptr_t>(a.get<uintptr_t>(w.s.game_manager) + L::registry::from_manager);
+        uintptr_t slots = a.get<uintptr_t>(reg + L::registry::slots), info = a.get<uintptr_t>(reg + L::registry::info);
+        auto reg_at = [&](int i, uintptr_t key, uintptr_t value) {
+            a.put<uintptr_t>(slots + 16 * i, key);
+            a.put<uintptr_t>(slots + 16 * i + 8, value);
+            a.put<uint8_t>(info + i, 1);
+        };
+        w.s.key_mfd = KEY_MFD;
+        w.s.key_difficulty = KEY_DIFFICULTY;
+        w.s.vt_expected_gear = VT_GEAR;
+
+        mfd = a.alloc(0x100);
+        reg_at(9, KEY_MFD, mfd);
+        instances = a.alloc(8 * 2);
+        a.put<uintptr_t>(mfd + L::mfd::instances, instances);
+        a.put<uintptr_t>(mfd + L::mfd::instances + 8, instances + 8 * 2);
+        other = instance(0x7acaf3a6, 9, true);
+        player = instance(L::mfd::player, 0, false);
+        a.put<uintptr_t>(instances, other);
+        a.put<uintptr_t>(instances + 8, player);
+
+        difficulty = a.alloc(0x40);
+        profile = a.alloc(0x300);
+        reg_at(10, KEY_DIFFICULTY, difficulty);
+        a.put<uintptr_t>(difficulty + L::suggested::profile, profile);
+        vh = a.alloc(0x400);
+        reg_at(11, w.s.key_session_component, vh);
+        gear = a.alloc(0xa0);
+        a.put<uintptr_t>(vh + L::suggested::expected_gear, gear);
+        a.put<uintptr_t>(gear, VT_GEAR);
+        set_gear(L::suggested::manual_suggested, 11);
+    }
+
+    uintptr_t instance(uint32_t hash, uint32_t index, bool open)
+    {
+        Arena &a = w.a;
+        uintptr_t inst = a.alloc(0xb0), vec = a.alloc(8), g = a.alloc(0x70), p = a.alloc(0x60), n = a.alloc(0x10);
+        a.put<uintptr_t>(inst + L::mfd::groups, vec);
+        a.put<uintptr_t>(inst + L::mfd::groups + 8, vec + 8);
+        a.put<uintptr_t>(inst + L::mfd::name, n);
+        a.put<uint32_t>(n, hash);
+        a.put<uintptr_t>(vec, g);
+        a.put<uintptr_t>(g + L::mfd::group_open, open ? p : 0);
+        a.put<uintptr_t>(g + L::mfd::group_panel, p);
+        a.put<uint32_t>(p + L::mfd::panel_index, index);
+        if (hash == L::mfd::player) {
+            groups = vec;
+            name = n;
+        }
+        return inst;
+    }
+
+    // The player's MFD as three groups: null, a group showing panel `first` and a group showing panel `second`, each
+    // open when its flag says so.
+    void player_groups(uint32_t first, bool first_open, uint32_t second, bool second_open)
+    {
+        Arena &a = w.a;
+        groups = a.alloc(8 * 3);
+        a.put<uintptr_t>(player + L::mfd::groups, groups);
+        a.put<uintptr_t>(player + L::mfd::groups + 8, groups + 8 * 3);
+        a.put<uintptr_t>(groups, 0);
+        uint32_t index[2] = {first, second};
+        bool open[2] = {first_open, second_open};
+        for (int i = 0; i < 2; i++) {
+            group[i] = a.alloc(0x70);
+            panel[i] = a.alloc(0x60);
+            a.put<uintptr_t>(groups + 8 * (i + 1), group[i]);
+            a.put<uintptr_t>(group[i] + L::mfd::group_open, open[i] ? panel[i] : 0);
+            a.put<uintptr_t>(group[i] + L::mfd::group_panel, panel[i]);
+            a.put<uint32_t>(panel[i] + L::mfd::panel_index, index[i]);
+        }
+    }
+
+    void set_gear(int32_t assist, int32_t index)
+    {
+        w.a.put<int32_t>(profile + L::suggested::gearbox_assist, assist);
+        w.a.put<int32_t>(gear + L::suggested::gear_index, index);
+    }
+};
+
+static void test_mfd_panel()
+{
+    CHECK(L::mfd::player == frontend::name_hash::djb2("osd_mfd"));
+    HudWorld h;
+    Live live(h.w.mem(), h.w.s, Gates::all());
+    live.update(0.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED);
+
+    h.player_groups(3, false, 4, true);
+    live.update(1.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == 3);
+
+    h.w.a.put<uintptr_t>(h.group[0] + L::mfd::group_panel, 0);
+    live.update(2.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == 4);
+
+    h.w.a.put<uintptr_t>(h.group[1] + L::mfd::group_open, 0);
+    live.update(3.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED);
+
+    h.w.a.put<uintptr_t>(h.group[1] + L::mfd::group_open, h.panel[1]);
+    h.w.a.put<uint32_t>(h.panel[1] + L::mfd::panel_index, 0x105);
+    live.update(4.0);
+    CHECK(live.ses.mfd_panel == 5);
+
+    h.w.a.put<uint32_t>(h.name, L::mfd::player + 1);
+    live.update(5.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED);
+    h.w.a.put<uintptr_t>(h.player + L::mfd::name, 0);
+    live.update(6.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED);
+    h.w.a.put<uintptr_t>(h.player + L::mfd::name, h.name);
+    h.w.a.put<uint32_t>(h.name, L::mfd::player);
+    live.update(7.0);
+    CHECK(live.ses.mfd_panel == 5);
+
+    h.w.a.put<uintptr_t>(h.groups + 8 * 2, BASE + 0x100000 - 8);
+    live.update(8.0);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_MFD));
+    h.w.a.put<uintptr_t>(h.groups + 8 * 2, h.group[1]);
+    h.w.a.put<uintptr_t>(h.player + L::mfd::groups + 8, h.groups + 4);
+    live.update(9.0);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_MFD));
+    h.w.a.put<uintptr_t>(h.player + L::mfd::groups + 8, h.groups);
+    live.update(10.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED);
+    h.w.a.put<uintptr_t>(h.player + L::mfd::groups + 8, h.groups + 8 * (L::mfd::max_groups + 1));
+    live.update(11.0);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_MFD));
+    h.w.a.put<uintptr_t>(h.player + L::mfd::groups + 8, h.groups + 8 * 3);
+
+    h.w.a.put<uintptr_t>(h.instances + 8, 0);
+    live.update(12.0);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_MFD));
+    h.w.a.put<uintptr_t>(h.instances + 8, h.player);
+    h.w.a.put<uintptr_t>(h.mfd + L::mfd::instances + 8, h.instances);
+    live.update(13.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED);
+    h.w.a.put<uintptr_t>(h.mfd + L::mfd::instances, 0);
+    h.w.a.put<uintptr_t>(h.mfd + L::mfd::instances + 8, 0);
+    live.update(14.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_MFD) && live.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED);
+    h.w.a.put<uintptr_t>(h.mfd + L::mfd::instances, h.instances);
+    h.w.a.put<uintptr_t>(h.mfd + L::mfd::instances + 8, h.instances + 8 * (L::mfd::max_instances + 1));
+    live.update(15.0);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_MFD));
+
+    HudWorld off;
+    off.player_groups(2, true, 4, true);
+    Gates no_mfd = Gates::all();
+    no_mfd.on[G_MFD] = false;
+    Live gated(off.w.mem(), off.w.s, no_mfd);
+    gated.update(0.0);
+    CHECK(!(gated.ses.have & SWOFTY_LIVE_SHAVE_MFD) && gated.ses.mfd_panel == 0);
+    CHECK(gated.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR);
+    Sites unkeyed = off.w.s;
+    unkeyed.key_mfd = 0;
+    Live no_key(off.w.mem(), unkeyed, Gates::all());
+    no_key.update(0.0);
+    CHECK(!(no_key.ses.have & SWOFTY_LIVE_SHAVE_MFD));
+
+    World bare;
+    Live plain(bare.mem(), bare.s, Gates::all());
+    plain.update(0.0);
+    CHECK(!(plain.ses.have & (SWOFTY_LIVE_SHAVE_MFD | SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR)));
+}
+
+static void test_suggested_gear()
+{
+    HudWorld h;
+    Live live(h.w.mem(), h.w.s, Gates::all());
+    live.update(0.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && live.ses.suggested_gear == 0);
+
+    struct Case {
+        int32_t index;
+        uint8_t gear;
+    };
+    const Case cases[] = {{5, 4}, {2, 1}, {9, 8}, {10, 0}, {1, 0}, {0, 0}, {-3, 0}, {11, 0}, {12, 0}, {INT32_MIN, 0}};
+    double t = 1.0;
+    for (const Case &c : cases) {
+        h.set_gear(L::suggested::manual_suggested, c.index);
+        live.update(t++);
+        CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && live.ses.suggested_gear == c.gear);
+    }
+
+    for (int32_t assist : {0, 1, 3, -1}) {
+        h.set_gear(assist, 5);
+        live.update(t++);
+        CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && live.ses.suggested_gear == 0);
+    }
+
+    h.set_gear(L::suggested::manual_suggested, 5);
+    h.w.a.put<uintptr_t>(h.gear, HudWorld::VT_GEAR + 8);
+    live.update(t++);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR));
+    h.set_gear(0, 5);
+    live.update(t++);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && live.ses.suggested_gear == 0);
+    h.w.a.put<uintptr_t>(h.gear, HudWorld::VT_GEAR);
+    h.set_gear(L::suggested::manual_suggested, 7);
+    live.update(t++);
+    CHECK(live.ses.suggested_gear == 6);
+
+    h.w.a.put<uintptr_t>(h.vh + L::suggested::expected_gear, 0);
+    live.update(t++);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR));
+    h.w.a.put<uintptr_t>(h.vh + L::suggested::expected_gear, h.gear + 4);
+    live.update(t++);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR));
+    h.w.a.put<uintptr_t>(h.vh + L::suggested::expected_gear, h.gear);
+    h.w.a.put<uintptr_t>(h.difficulty + L::suggested::profile, 0);
+    live.update(t++);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR));
+    h.w.a.put<uintptr_t>(h.difficulty + L::suggested::profile, h.profile);
+    live.update(t++);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && live.ses.suggested_gear == 6);
+
+    Sites no_vt = h.w.s;
+    no_vt.vt_expected_gear = 0;
+    Live unchecked(h.w.mem(), no_vt, Gates::all());
+    unchecked.update(0.0);
+    CHECK(!(unchecked.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR));
+    h.set_gear(0, 7);
+    unchecked.update(1.0);
+    CHECK((unchecked.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && unchecked.ses.suggested_gear == 0);
+
+    Gates no_gear = Gates::all();
+    no_gear.on[G_SUGGESTED_GEAR] = false;
+    Live gated(h.w.mem(), h.w.s, no_gear);
+    gated.update(0.0);
+    CHECK(!(gated.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && (gated.ses.have & SWOFTY_LIVE_SHAVE_MFD));
+}
+
+static void test_hud_input_gates()
+{
+    CHECK(HUD_INPUT_GROUPS == (bit(G_MFD) | bit(G_SUGGESTED_GEAR)));
+    for (const BuildProof *b : PROVEN_BUILDS)
+        CHECK((b->groups & HUD_INPUT_GROUPS) == HUD_INPUT_GROUPS && (b->field_proofs & HUD_INPUT_GROUPS) == HUD_INPUT_GROUPS);
+    CHECK(std::strcmp(group_name(G_MFD), "mfd panel") == 0 && std::strcmp(group_name(G_SUGGESTED_GEAR), "suggested gear") == 0);
+
+    HudWorld h;
+    Sites sites = resolved_everywhere(h.w.s);
+    for (const BuildProof *b : PROVEN_BUILDS) {
+        Decision d = decide(sites, *b, false);
+        CHECK(d.gates[G_MFD] && d.gates[G_SUGGESTED_GEAR]);
+        CHECK(d.verdict[G_MFD].why == Why::on && d.verdict[G_SUGGESTED_GEAR].why == Why::on);
+    }
+
+    BuildProof unproven = KB_BUILD;
+    unproven.field_proofs = 0;
+    Decision undeclared = decide(sites, unproven, false);
+    CHECK(undeclared.gates[G_MFD] == (F_MFD && F_REGISTRY) &&
+          undeclared.gates[G_SUGGESTED_GEAR] == (F_SUGGESTED_GEAR && F_REGISTRY));
+    if (!F_MFD)
+        CHECK(undeclared.verdict[G_MFD].why == Why::row);
+    if (!F_SUGGESTED_GEAR)
+        CHECK(undeclared.verdict[G_SUGGESTED_GEAR].why == Why::row);
+    Decision forced = decide(sites, unproven, true);
+    CHECK(forced.gates[G_MFD] && forced.gates[G_SUGGESTED_GEAR]);
+
+    struct Missing {
+        uintptr_t Sites::*slot;
+        Group group;
+    };
+    const Missing missing[] = {{&Sites::key_mfd, G_MFD},
+                               {&Sites::key_difficulty, G_SUGGESTED_GEAR},
+                               {&Sites::vt_expected_gear, G_SUGGESTED_GEAR},
+                               {&Sites::key_session_component, G_SUGGESTED_GEAR}};
+    for (const Missing &m : missing) {
+        Sites s = sites;
+        s.*m.slot = 0;
+        Decision d = decide(s, KB_BUILD, true);
+        CHECK(!d.gates[m.group] && d.verdict[m.group].why == Why::site && d.verdict[m.group].missing == m.slot);
+        CHECK(d.gates[m.group == G_MFD ? G_SUGGESTED_GEAR : G_MFD]);
+    }
+}
+
 static void test_readiness_rows()
 {
     for (unsigned g = 0; g < G_COUNT; g++) {
@@ -1782,8 +2114,57 @@ static void test_readiness_rows()
     CHECK(L::pit::stops == 0x14 && L::pit::lane_flag_stride == 0x10);
 }
 
+static void live_weather_sample()
+{
+    constexpr uintptr_t slot = 0x10000, surface = 0x20000, owner = 0x30000;
+    struct Memory {
+        uintptr_t state = surface, tod = owner;
+        float rain = 0.66f, wetness = 0.55f;
+        bool wetness_readable = true;
+    } values;
+    auto read = [&](uintptr_t address, auto &value) {
+        auto copy = [&](const auto &from) {
+            if (sizeof from != sizeof value)
+                return false;
+            std::memcpy(&value, &from, sizeof value);
+            return true;
+        };
+        if (address == slot)
+            return copy(values.state);
+        if (address == surface + 0xd28)
+            return copy(values.tod);
+        if (address == surface + live_car::SURFACE_STATE_WETNESS && values.wetness_readable)
+            return copy(values.wetness);
+        if (address == owner + 0x318)
+            return copy(values.rain);
+        return false;
+    };
+    constexpr unsigned rain = SWOFTY_LIVE_WEATHER_HAVE_RAINFALL;
+    constexpr unsigned wetness = SWOFTY_LIVE_WEATHER_HAVE_TRACK_WETNESS;
+    auto both = sample_weather(slot, true, read);
+    CHECK(both.have == (rain | wetness) && both.rainfall == 0.66f && both.track_wetness == 0.55f);
+    values.rain = 0;
+    auto drying = sample_weather(slot, true, read);
+    CHECK(drying.have == (rain | wetness) && drying.rainfall == 0 && drying.track_wetness > 0);
+    CHECK(sample_weather(slot, false, read).have == wetness);
+    values.wetness_readable = false;
+    CHECK(sample_weather(slot, true, read).have == rain);
+    values.tod = 0;
+    CHECK(sample_weather(slot, true, read).have == 0);
+    values.wetness_readable = true;
+    values.tod = owner;
+    values.rain = std::nanf("");
+    CHECK(sample_weather(slot, true, read).have == wetness);
+    values.wetness = 1.5f;
+    CHECK(sample_weather(slot, true, read).have == 0);
+    values.state = 0;
+    CHECK(sample_weather(slot, true, read).have == 0);
+    CHECK(sample_weather(0, true, read).have == 0);
+}
+
 int main()
 {
+    live_weather_sample();
     test_order_gaps_cars();
     test_racers_without_ers();
     test_inert_and_gates();
@@ -1803,6 +2184,9 @@ int main()
     test_bus_subscribe();
     test_bus_events_in_live();
     test_session_clock();
+    test_mfd_panel();
+    test_suggested_gear();
+    test_hud_input_gates();
     test_readiness_rows();
     test_build_gate();
     test_steam_26566308();

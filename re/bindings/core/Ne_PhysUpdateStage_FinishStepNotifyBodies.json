@@ -76,7 +76,7 @@
    "claimed": "L2",
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1440c7d70.c;xref:0x14445b27e",
-   "notes": "V210005 drives world+0xcf0 to 0 (AdvanceStepState loop, or the state-7 wait) then flush + NotifyBodyStepCallbacks; called once, after the stage leaves [[stage+8]+0x60] and only when byte [rsi+0x60] is 0. After it returns no step is in progress: a safe point to apply queued impulses for the next step. Steam 26566308 0x1440ca340"
+   "notes": "V220005 drives world+0xcf0 to 0 (AdvanceStepState loop, or the state-7 wait) then flush + NotifyBodyStepCallbacks; called once, after the stage leaves [[stage+8]+0x60] and only when byte [rsi+0x60] is 0. After it returns no step is in progress: a safe point to apply queued impulses for the next step. Steam 26566308 0x1440ca340"
   }
  ],
  "proofs": [

@@ -381,7 +381,8 @@ static void test_census()
     expect(n == 2 && seen[0].first == int(SWOFTY_PROP_TECPRO) && near(seen[0].second, 6 + 333) &&
                seen[1].first == int(SWOFTY_PROP_TYRE_WALL) && near(seen[1].second, -5 + 900),
            "census: pieces hands each kept comp with its position and impulse, in parse order");
-    expect(props.pieces(1, reader(), [](const pt::ParsedProp &, bool, const float *, float) {}) == 1, "census: pieces stops at max");
+    expect(props.pieces(1, reader(), [](const pt::ParsedProp &, bool, const float *, float) {}) == 1,
+           "census: pieces stops at max");
     static char moved_name[] = "props/tecpro_a";
     const char *moved = moved_name;
     std::memcpy(g_props[0] + pt::BREAKABLE_NAME, &moved, sizeof moved);
@@ -457,7 +458,8 @@ static void test_woken()
     bool whole = drained.size() == pt::WOKEN_LOGGED;
     for (uintptr_t c : drained)
         whole = whole && c && std::count(drained.begin(), drained.end(), c) == 1;
-    expect(whole && wl.reset() == uint32_t(THREADS * EACH), "woken log: threads fill 20 slots, each handed out once, all counted");
+    expect(whole && wl.reset() == uint32_t(THREADS * EACH),
+           "woken log: threads fill 20 slots, each handed out once, all counted");
 
     pt::Touches touches;
     touches.add(50, 200);
@@ -477,7 +479,8 @@ static void test_woken()
     for (auto &h : hitters)
         h.join();
     t = touches.take();
-    expect(t.count == uint32_t(THREADS * 1000) && near(t.hardest, float(THREADS * 1000 - 1)), "touches: threads keep the hardest");
+    expect(t.count == uint32_t(THREADS * 1000) && near(t.hardest, float(THREADS * 1000 - 1)),
+           "touches: threads keep the hardest");
 
     pt::JointTally joints;
     joints.add(true);
@@ -545,8 +548,7 @@ static void test_templates()
            "templates: a rigid-body template is found by name");
     expect(pt::find_template(lib.at(), SWOFTY_TEMPLATE_CONSTRAINT, "_rbDRUB", reader(), at) == SWOFTY_ASSET_INVALID &&
                pt::find_template(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "_rbNone", reader(), at) == SWOFTY_ASSET_INVALID &&
-               pt::find_template(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "sDeformableRubber", reader(), at) ==
-                   SWOFTY_ASSET_INVALID,
+               pt::find_template(lib.at(), SWOFTY_TEMPLATE_RIGID_BODY, "sDeformableRubber", reader(), at) == SWOFTY_ASSET_INVALID,
            "templates: another kind or an unknown name is invalid");
     alignas(16) static uint8_t bare[0x40] = {}, empty_lib[0x50] = {};
     uintptr_t e = uintptr_t(empty_lib);
@@ -576,10 +578,12 @@ static void test_templates()
                !sets.get(SWOFTY_TEMPLATE_CONSTRAINT, "_rbTyreWall", SWOFTY_BODY_LINEAR_DAMPING, v),
            "templates: get answers only what was set, for that kind");
     std::vector<std::string> missing;
-    uint32_t wrote = sets.apply(lib.at(), reader(), write,
-                                [&](const pt::TemplateSets::Entry &x, int why) { missing.push_back(std::string(x.name) + ":" + std::to_string(why)); });
+    uint32_t wrote = sets.apply(lib.at(), reader(), write, [&](const pt::TemplateSets::Entry &x, int why) {
+        missing.push_back(std::string(x.name) + ":" + std::to_string(why));
+    });
     expect(wrote == 2 && near(lib.f(0, 0x90), 30) && near(lib.f(0, 0x94), 0.2f) && near(lib.f(2, 0xb4), 4000) &&
-               near(lib.f(1, 0x90), 3) && missing.size() == 1 && missing[0] == "_rbMissing:" + std::to_string(SWOFTY_ASSET_INVALID),
+               near(lib.f(1, 0x90), 3) && missing.size() == 1 &&
+               missing[0] == "_rbMissing:" + std::to_string(SWOFTY_ASSET_INVALID),
            "templates: apply writes each set field into its template and names the missing ones");
     sets.apply(lib.at(), reader(), write, [](const pt::TemplateSets::Entry &, int) {});
     const pt::TemplateSets::Entry *tyre = nullptr;
@@ -824,7 +828,7 @@ static int fake_template_get(uint32_t kind, const char *name, uint32_t, float *v
 {
     *v = 3;
     return kind == SWOFTY_TEMPLATE_RIGID_BODY && name && !std::strcmp(name, "_rbTyreWall") ? SWOFTY_ASSET_OK
-                                                                                             : SWOFTY_ASSET_INVALID;
+                                                                                           : SWOFTY_ASSET_INVALID;
 }
 static int fake_template_set(uint32_t kind, const char *name, uint32_t field, float v)
 {
@@ -843,10 +847,23 @@ static void test_sdk()
     expect(!ph::available() && !ph::get(ph::material("BARR"), ph::MaterialField::friction) &&
                ph::set(ph::Prop::tecpro, ph::BreakableField::rope_length, 1) == ph::Result::unavailable,
            "no core table: unavailable");
-    SwoftyPhysicsOps ops{
-        SWOFTY_PHYSICS_OPS_VERSION, fake_available, fake_material_get, fake_material_set, fake_material_reset, fake_breakable_get,
-        fake_breakable_set,         fake_vfx_get,   fake_vfx_set,      fake_state,        fake_pair_set,       fake_pair_reset,
-        fake_pair_reset_all,        fake_template_get, fake_template_set, fake_template_reset, fake_template_reset_all};
+    SwoftyPhysicsOps ops{SWOFTY_PHYSICS_OPS_VERSION,
+                         fake_available,
+                         fake_material_get,
+                         fake_material_set,
+                         fake_material_reset,
+                         fake_breakable_get,
+                         fake_breakable_set,
+                         fake_vfx_get,
+                         fake_vfx_set,
+                         fake_state,
+                         fake_pair_set,
+                         fake_pair_reset,
+                         fake_pair_reset_all,
+                         fake_template_get,
+                         fake_template_set,
+                         fake_template_reset,
+                         fake_template_reset_all};
     expect(ph::state(ph::Part::materials) == ph::Result::unavailable, "no core table: every part unavailable");
     ph::set_table(&ops);
     expect(ph::state(ph::Part::materials) == ph::Result::ok && ph::state(ph::Part::collision_vfx) == ph::Result::late &&

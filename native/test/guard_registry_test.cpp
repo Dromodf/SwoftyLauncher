@@ -79,12 +79,14 @@ const std::vector<std::string> OFFERED = {
     "phys_nonfinite",
     "ai_marker_cap",
     "collision_pool",
+    "trackinfo_tiles",
     "box_videos",
     "f1_world_tiles",
     "my_team_adopt",
     "my_team_badge",
     "showroom_tiles",
     "garage_exit",
+    "physics_ops",
 };
 
 const std::vector<std::string> SETTLED = {
@@ -149,11 +151,13 @@ const std::vector<std::string> SETTLED = {
     "phys_nonfinite",
     "ai_marker_cap",
     "collision_pool",
+    "trackinfo_tiles",
     "f1_world_tiles",
     "my_team_adopt",
     "my_team_badge",
     "showroom_tiles",
     "garage_exit",
+    "physics_ops",
 };
 
 // The order 1.9.63 armed the hook guards in, each from its own SWOFTY_ON_LOAD entry, as the armed lines of a 1.9.63
@@ -162,9 +166,10 @@ const std::vector<std::string> SETTLED = {
 // last entry (gccmain.c __do_global_ctors). So 1.9.63 armed them in the reverse of its build.sh link order. A hook
 // guard added since links after the listed sources (tools/core_link_order.txt), so it arms first.
 const std::vector<std::string> HOOKED = {
-    "team_move_sort", "myteam_partrates", "pit_garage_state", "gp_weekend_track",  "rnd_suppliers",
-    "replay_read",    "ai_curves",        "ai_ers",           "calendar_track",    "teamhq_track",
-    "setup_vm",       "teammate_pairs",   "race_retirement",  "sequencer_records", "activity_resume",
+    "driver_head_miss", "team_move_sort",  "myteam_partrates",  "pit_garage_state",
+    "gp_weekend_track", "rnd_suppliers",   "replay_read",       "ai_curves",
+    "ai_ers",           "calendar_track",  "teamhq_track",      "setup_vm",
+    "teammate_pairs",   "race_retirement", "sequencer_records", "activity_resume",
 };
 
 int failures = 0;
