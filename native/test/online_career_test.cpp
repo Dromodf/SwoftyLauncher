@@ -150,6 +150,75 @@ static void created()
     expect(hq.name("77", co::Role::none, why) == co::Named::same && hq.take_rekey().empty(), "and never again");
 }
 
+static void later()
+{
+    std::string why;
+    co::Gate g;
+    g.boot(co::boot_of("", ""));
+    expect(!g.room() && !g.career_room(), "a game started outside a room is in none");
+    expect(g.name("", co::Role::none, why) == co::Named::invalid, "an empty id with no role outside a room is invalid");
+    expect(g.name("9", co::Role::joiner, why) == co::Named::accepted && g.room() && g.career_room() &&
+               g.role() == co::Role::joiner && g.room_career() == "9",
+           "the session plugin's call alone puts a game started outside a room in a career room");
+    co::Load l = g.load(true, true);
+    expect(!l.held && l.room && l.shared == "9" && !l.created, "the room's career then loads keyed by its shared id");
+    expect(g.name("10", co::Role::none, why) == co::Named::refused,
+           "another career is refused while the room's career is loaded");
+    g.unloaded();
+    expect(g.name("10", co::Role::none, why) == co::Named::accepted && g.room_career() == "10",
+           "once it unloads the room may move to another career");
+    l = g.load(true, true);
+    expect(!l.held && l.shared == "10", "which loads keyed by its own id");
+    g.unloaded();
+    expect(g.name("", co::Role::none, why) == co::Named::left && !g.room() && !g.career_room() && g.room_career().empty() &&
+               g.role() == co::Role::none,
+           "an empty id with no role leaves the room");
+    l = g.load(true, true);
+    expect(!l.held && !l.room && l.online, "after which an online career keeps its save slot id again");
+
+    co::Gate n;
+    n.boot(co::boot_of("", ""));
+    expect(n.name("", co::Role::host, why) == co::Named::accepted && n.career_room() && n.room_career().empty(),
+           "an empty id with a role opens a career room with no career yet");
+    expect(n.name("", co::Role::host, why) == co::Named::same, "saying it again changes nothing");
+    l = n.load(true, true);
+    expect(l.held, "the new career's load is held");
+    expect(n.name("", co::Role::none, why) == co::Named::refused && n.room(), "the room is not left while its career is held");
+    expect(n.name("77", co::Role::host, why) == co::Named::accepted && n.due(), "naming the career makes its load due");
+    l = n.take();
+    expect(!l.held && l.shared == "77" && l.created, "it releases keyed by its shared id, as a new career");
+
+    co::Gate before;
+    before.boot(co::boot_of("", ""));
+    l = before.load(true, true);
+    expect(!l.room && before.online_now(), "an online career loaded before the room keeps its save slot id");
+    expect(before.name("5", co::Role::host, why) == co::Named::accepted && before.take_rekey() == "5",
+           "naming it in the room re-keys it to the shared id");
+    expect(before.name("6", co::Role::none, why) == co::Named::refused, "after which the room keeps it");
+
+    co::Gate direct = gate_for(R"({"target":"room","role":"host","mode":"career","career_id":"9"})");
+    expect(direct.name("8", co::Role::none, why) == co::Named::accepted && direct.room_career() == "8",
+           "before a load, the plugin may name another career than the direct start's");
+}
+
+static void terms()
+{
+    co::Terms t;
+    std::string why;
+    expect(co::terms_of(R"({"code":"ABCD","addons":{"rev":1,"set":[{"id":"demo.pitwall","version":"1.0.0"},
+                                                                     {"id":"swofty.std","builtin":true}]}})",
+                        t, why) &&
+               t.has_code && t.code == "ABCD" && t.set_known && t.set.size() == 2 && t.set.count("demo.pitwall"),
+           "the room's code and its career's addon set (the server's addons object)");
+    expect(co::terms_of(R"({"addons":[{"id":"a.b"},"c.d"]})", t, why) && !t.has_code && t.set_known && t.set.count("a.b") &&
+               t.set.count("c.d"),
+           "a bare list is the set too; a key left out keeps its value");
+    expect(co::terms_of(R"({"addons":null})", t, why) && t.has_set && !t.set_known, "null says the room has no set");
+    expect(co::terms_of(R"({"code":"X"})", t, why) && !t.has_set, "a code alone leaves the set as it is");
+    expect(!co::terms_of(R"({"addons":{"set":[{"name":"x"}]}})", t, why), "an entry with no id is refused");
+    expect(!co::terms_of("[1]", t, why) && !co::terms_of(R"({"addons":3})", t, why), "other shapes are refused");
+}
+
 static void restore_order()
 {
     std::vector<std::string> ran;
@@ -177,6 +246,8 @@ int main()
     offline();
     resumed();
     created();
+    later();
+    terms();
     restore_order();
     printf("online career: %d failed\n", fails);
     return fails ? 1 : 0;

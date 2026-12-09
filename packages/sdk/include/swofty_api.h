@@ -2767,8 +2767,14 @@ typedef struct SwoftyLapHost {
    an int32); car_category chooses a Car Category box by value as the screen would (empty: a stock one), 0 with the reason in why.
    Version 2: online_career names the shared id of the room's career once this game has it (the game created the career
    or loaded its record, not before), with this game's role (1 host, 2 joiner, 0 unchanged); 1 when the core keys the
-   career by it, 0 with the reason in why. on_career_restore: fn runs before career.loaded of the room's career, with
-   the core's career id and the shared id; it may write the career's addon data (SwoftyCareerSaves data_set) there. */
+   career by it, 0 with the reason in why. It is enough on its own, whatever started the game: a shared id puts this
+   game in a career room, an empty one with role 1 or 2 opens a career room whose career is not made yet, and an empty
+   one with role 0 leaves the room. Another career is refused while the room's career is loaded. on_career_restore: fn
+   runs before career.loaded of the room's career, with the core's career id and the shared id; it may write the
+   career's addon data (SwoftyCareerSaves data_set or data_import) there. room_terms: the room's terms as JSON,
+   {"code": "<room code>", "addons": [{"id", ...}] or {"set": [...]} or null}, each key optional and kept until a later
+   call names it; addons is the room career's addon set, which both games run. 1 when taken, 0 with the reason in why
+   (also outside a room). */
 #define SWOFTY_SESSION_HOST_VERSION 2
 typedef int (*SwoftySessionSetupFn)(void *user, char *why, size_t cap);
 typedef int (*SwoftySessionSignalFn)(void *user);
@@ -2795,6 +2801,7 @@ typedef struct SwoftySessionHost {
     int (*car_category)(const char *value, char *why, size_t cap);
     int (*online_career)(const char *shared_id, int role, char *why, size_t cap);
     void (*on_career_restore)(SwoftySessionRestoreFn fn, void *user);
+    int (*room_terms)(const char *json, char *why, size_t cap);
 } SwoftySessionHost;
 
 typedef int (*SwoftyCoreAttachFn)(SwoftyApi *api);

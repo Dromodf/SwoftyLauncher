@@ -158,6 +158,15 @@ int api_online_career(const char *shared_id, int role, char *why, size_t cap)
 
 void api_on_career_restore(SwoftySessionRestoreFn fn, void *user) { restore.set(fn, user); }
 
+int api_room_terms(const char *json, char *why, size_t cap)
+{
+    std::string reason;
+    if (runtime::online_career_terms(json ? json : "", reason))
+        return 1;
+    copy(why, cap, reason);
+    return 0;
+}
+
 const SwoftySessionHost g_table = {
     sizeof(SwoftySessionHost),
     SWOFTY_SESSION_HOST_VERSION,
@@ -180,6 +189,7 @@ const SwoftySessionHost g_table = {
     api_car_category,
     api_online_career,
     api_on_career_restore,
+    api_room_terms,
 };
 
 }

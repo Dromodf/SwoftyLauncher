@@ -551,13 +551,15 @@ std::string snapshots_career_loaded(const char *key, unsigned mode, bool room, c
 
 void snapshots_career_rekey(const std::string &shared)
 {
-    std::string from, to;
+    std::string from, to, group = loaded_data_group();
     {
         std::lock_guard g(slot_mu);
-        if (!committed_online || !committed_provisional || shared.empty())
+        if (shared.empty() || committed_id.empty() || (committed_online && !committed_provisional))
             return;
         from = committed_id;
-        to = committed_id = committed_id.substr(0, committed_id.rfind(':') + 1) + shared;
+        to = committed_id = committed_online ? committed_id.substr(0, committed_id.rfind(':') + 1) + shared
+                                             : career::online::career_id(group, shared);
+        committed_online = true;
         committed_provisional = false;
     }
     bool moved = rename_career(from, to);

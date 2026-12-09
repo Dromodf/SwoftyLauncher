@@ -13,8 +13,9 @@
 #include "core/career/online_career_logic.hpp"
 #include "core/hooks/hooks.hpp"
 
-// Online careers in game (online_career_logic.hpp): the room from the direct start request, the gate that keys and
-// holds the room's career, the room facts, the restore before the career's career.loaded and the joiner's write rule.
+// Online careers in game (online_career_logic.hpp): the room from the direct start request or the session plugin, the
+// gate that keys and holds the room's career, the room facts and terms, the restore before the career's career.loaded
+// and the joiner's write rule.
 
 namespace {
 
@@ -27,6 +28,8 @@ struct State {
     co::Gate gate;
     DWORD restoring = 0;
     std::set<std::string> refused;
+    bool set_known = false;
+    std::set<std::string> set;
 };
 
 State &state()
@@ -50,22 +53,25 @@ co::Boot read_boot()
 void publish_room()
 {
     State &s = state();
-    co::Boot b;
-    std::string role, career;
+    bool room;
+    std::string role, career, code;
     {
         std::lock_guard g(s.mu);
-        b = s.gate.booted();
+        room = s.gate.room();
         role = co::role_name(s.gate.role());
         career = s.gate.room_career();
+        code = s.gate.code();
     }
-    if (!b.room)
-        return;
     hk::update_facts([&](hk::Facts &f) {
+        if (!room) {
+            f.room.reset();
+            return;
+        }
         if (!f.room)
             f.room.emplace();
         f.room->role = role;
         f.room->career = career;
-        f.room->code = b.code;
+        f.room->code = code;
     });
 }
 
@@ -107,23 +113,88 @@ bool online_career_name(const std::string &shared, int role, const char *source,
         n = s.gate.name(shared, r, why);
         due = s.gate.due();
         rekey = s.gate.take_rekey();
+        if (n == co::Named::left) {
+            s.set_known = false;
+            s.set.clear();
+        }
     }
     if (n == co::Named::same)
         return true;
-    if (n != co::Named::accepted) {
+    if (n == co::Named::refused || n == co::Named::invalid) {
         swofty::log("[career] online career: %s names career '%s', refused: %s", source, shared.c_str(), why.c_str());
         return false;
     }
-    swofty::log("[career] online career: %s names the room's career %s%s", source, shared.c_str(),
-                due ? "; its held career.loaded follows" : "");
+    if (n == co::Named::left)
+        swofty::log("[career] online career: %s leaves the room", source);
+    else if (shared.empty())
+        swofty::log("[career] online career: %s opens a career room as the %s, with no career yet", source, co::role_name(r));
+    else
+        swofty::log("[career] online career: %s names the room's career %s%s", source, shared.c_str(),
+                    due ? "; its held career.loaded follows" : "");
     if (!rekey.empty())
         snapshots_career_rekey(rekey);
     publish_room();
     return true;
 }
 
+bool online_career_terms(const std::string &json, std::string &why)
+{
+    ensure_boot();
+    co::Terms t;
+    if (!co::terms_of(json, t, why)) {
+        swofty::log("[career] room terms refused: %s", why.c_str());
+        return false;
+    }
+    State &s = state();
+    size_t addons = t.set.size();
+    {
+        std::lock_guard g(s.mu);
+        if (!s.gate.room()) {
+            why = "this game is in no room (online_career opens one)";
+            return false;
+        }
+        if (t.has_code)
+            s.gate.set_code(t.code);
+        if (t.has_set) {
+            s.set_known = t.set_known;
+            s.set = std::move(t.set);
+        }
+    }
+    if (t.has_set && t.set_known)
+        swofty::log("[career] room terms: the room's career runs %zu addon(s)", addons);
+    else if (t.has_set)
+        swofty::log("[career] room terms: no addon set");
+    publish_room();
+    return true;
+}
+
+bool online_career_in_room()
+{
+    ensure_boot();
+    State &s = state();
+    std::lock_guard g(s.mu);
+    return s.gate.room();
+}
+
+bool online_career_room_set(std::set<std::string> &out)
+{
+    State &s = state();
+    std::lock_guard g(s.mu);
+    if (!s.gate.room() || !s.set_known)
+        return false;
+    out = s.set;
+    return true;
+}
+
 void online_career_slot(uint64_t career_id)
 {
+    ensure_boot();
+    {
+        State &s = state();
+        std::lock_guard g(s.mu);
+        if (!s.gate.career_room())
+            return;
+    }
     std::string why;
     online_career_name(std::to_string(career_id), 0, "the game's save slot", why);
 }

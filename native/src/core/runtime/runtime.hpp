@@ -264,7 +264,8 @@ std::vector<MyTeamContent> career_content_my_team();
 // tracker key.
 void snapshots_slot_selected(uintptr_t manager, uint64_t slot_id, uint64_t slot_guid);
 // room: the room's online career (online_career_logic.hpp), keyed by its shared id in place of its save slot, or by a
-// provisional online id while shared is empty; snapshots_career_rekey moves that one to the shared id.
+// provisional online id while shared is empty; snapshots_career_rekey moves that one, or an online career loaded under
+// its save slot id before the game was in the room, to the shared id.
 std::string snapshots_career_loaded(const char *key, unsigned mode, bool room = false, const std::string &shared = {});
 void snapshots_career_rekey(const std::string &shared);
 // The next career.loaded is a career new to this game (a room's new career): career.created follows it.
@@ -274,9 +275,11 @@ std::string snapshots_career_id(const char *key);
 // save index hold under it moves to the current id.
 void snapshots_career_alias(const std::string &from, const std::string &to);
 // Online careers (career/online_career.cpp, online_career_logic.hpp). online_career_name is where a room career's
-// shared id comes in, from the session plugin or from online_career_slot, which the game's online career manager
-// calls when it moves its career to the save slot of career_id. load, hub and take decide a career.loaded edge, a held
-// load's Team HQ and a held load that became due; unloaded is true when the unloaded career's load was held.
+// shared id comes in, from the session plugin (which also opens and leaves a room with it) or from online_career_slot,
+// which the game's online career manager calls in a career room when it moves its career to the save slot of
+// career_id. load, hub and take decide a career.loaded edge, a held load's Team HQ and a held load that became due;
+// unloaded is true when the unloaded career's load was held. online_career_terms takes the room's code and addon set
+// (online_career_logic.hpp Terms); online_career_room_set copies that set while this game is in a room that has one.
 void online_career_setup();
 bool online_career_name(const std::string &shared, int role, const char *source, std::string &why);
 void online_career_slot(uint64_t career_id);
@@ -288,6 +291,9 @@ bool online_career_unloaded();
 bool online_career_now();
 void online_career_restore(const std::string &career, const std::string &shared);
 bool online_career_may_write(const std::string &career, const char *addon);
+bool online_career_terms(const std::string &json, std::string &why);
+bool online_career_in_room();
+bool online_career_room_set(std::set<std::string> &out);
 void myteam_vehicle_heal_entrants(const myteam_heal::Load &load);
 bool myteam_keep_forced(const std::string &label);
 bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label);
