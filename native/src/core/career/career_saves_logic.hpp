@@ -140,6 +140,61 @@ inline bool unwrap_data(const std::string &text, uint32_t &version, std::string 
     return true;
 }
 
+// A career's data folder entry <addon>.json: the addon id, else empty.
+inline std::string addon_of_file(std::string_view name)
+{
+    constexpr std::string_view ext = ".json";
+    if (name.size() <= ext.size() || name.substr(name.size() - ext.size()) != ext)
+        return {};
+    std::string_view addon = name.substr(0, name.size() - ext.size());
+    return addon_id(addon) ? std::string(addon) : std::string();
+}
+
+// One addon's data in data_export and data_import's shape {"<addon>": {"version": n, "data": <json>}}.
+struct AddonData {
+    std::string addon;
+    uint32_t version = 0;
+    Value data;
+};
+
+inline std::string export_json(const std::vector<AddonData> &list)
+{
+    Value out = Value::object();
+    for (const AddonData &a : list)
+        out[a.addon] = Value::object({{"version", Value(int64_t(a.version))}, {"data", a.data}});
+    return swofty::json::dump(out);
+}
+
+inline bool import_entries(std::string_view text, std::vector<AddonData> &out, std::string &why)
+{
+    out.clear();
+    swofty::json::Error e;
+    Value v = swofty::json::parse(text, &e);
+    const swofty::json::Object *o = e.ok() ? v.if_object() : nullptr;
+    if (!o) {
+        why = "not a JSON object";
+        return false;
+    }
+    for (const auto &[addon, entry] : *o) {
+        if (!addon_id(addon)) {
+            why = "'" + std::string(addon) + "' is not an addon id";
+            return false;
+        }
+        const Value &version = entry["version"];
+        if (!entry.is_object() || !version.is_int() || version.as_int() < 0 || version.as_int() > 0xffffffffll ||
+            !entry.contains("data")) {
+            why = std::string(addon) + " is not {\"version\", \"data\"}";
+            return false;
+        }
+        if (swofty::json::dump(entry["data"]).size() > MAX_DATA) {
+            why = std::string(addon) + "'s data is over " + std::to_string(MAX_DATA) + " bytes";
+            return false;
+        }
+        out.push_back({std::string(addon), uint32_t(version.as_int()), entry["data"]});
+    }
+    return true;
+}
+
 struct Need {
     std::string id, range, why;
 };

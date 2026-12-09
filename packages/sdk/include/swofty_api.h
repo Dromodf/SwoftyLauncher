@@ -1451,8 +1451,14 @@ typedef struct SwoftyCareerOps {
    own JSON for a career, versioned by the addon (the version is stored and handed back; the addon migrates).
    data_set is refused (SWOFTY_REFUSED) for a career the index does not know; data_get on a career with no data
    reports SWOFTY_ASSET_INVALID. missing: the careers the index knew that the last profile load did not find,
-   as the index's career records. Calls from any thread. */
-#define SWOFTY_CAREER_SAVES_VERSION 1
+   as the index's career records. Calls from any thread.
+   Version 2: data_list: the addons with data for a career, a JSON array of addon ids. data_export: all of a
+   career's addon data, {"<addon>": {"version": n, "data": <json>}}. data_import: writes each entry of that shape
+   as data_set would, and with SWOFTY_CAREER_DATA_REPLACE removes the career's other addon data; SWOFTY_ASSET_INVALID
+   (nothing written) when an entry is not {"version", "data"} or names no addon id. data_set and data_import are
+   refused on an online career's joiner, but for the session plugin's restore before its career.loaded. */
+#define SWOFTY_CAREER_SAVES_VERSION 2
+#define SWOFTY_CAREER_DATA_REPLACE 1u
 
 typedef struct SwoftyCareerSaves {
     uint32_t version;
@@ -1465,6 +1471,9 @@ typedef struct SwoftyCareerSaves {
     int (*data_set)(const char *career, const char *addon, uint32_t version, SwoftyText json);
     int (*data_remove)(const char *career, const char *addon);
     int (*missing)(char *json, size_t cap, size_t *len);
+    int (*data_list)(const char *career, char *json, size_t cap, size_t *len);
+    int (*data_export)(const char *career, char *json, size_t cap, size_t *len);
+    int (*data_import)(const char *career, SwoftyText json, uint32_t flags);
 } SwoftyCareerSaves;
 
 /* Championship standings (standard library 1.10, experimental), from the core export SwoftyCoreStandings; not a

@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <memory>
@@ -368,6 +369,100 @@ int api_data_remove(const char *career, const char *addon)
     return SWOFTY_ASSET_OK;
 }
 
+std::vector<std::string> data_addons(const std::vector<std::string> &ids)
+{
+    std::vector<std::string> out;
+    for (const std::string &id : ids) {
+        if (!cs::plain_id(id))
+            continue;
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((path_of(cs::data_dir(id)) + L"\\*.json").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE)
+            continue;
+        do {
+            std::string addon =
+                fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? std::string() : cs::addon_of_file(runtime::narrow(fd.cFileName));
+            if (!addon.empty() && std::find(out.begin(), out.end(), addon) == out.end())
+                out.push_back(addon);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+bool read_data(const std::vector<std::string> &ids, const std::string &addon, cs::AddonData &out)
+{
+    for (const std::string &id : ids) {
+        if (!cs::plain_id(id))
+            continue;
+        std::string text = runtime::read_file(path_of(cs::data_file(id, addon)), cs::MAX_DATA + 1024);
+        uint32_t v = 0;
+        std::string value;
+        if (text.empty() || !cs::unwrap_data(text, v, value))
+            continue;
+        out = {addon, v, swofty::json::parse(value)};
+        return true;
+    }
+    return false;
+}
+
+int api_data_list(const char *career, char *json, size_t cap, size_t *len)
+{
+    if (!career || !cs::plain_id(career))
+        return SWOFTY_ASSET_INVALID;
+    Value list = Value::array();
+    for (const std::string &a : data_addons(ids_for(career)))
+        list.push_back(Value(a));
+    return copy_out(swofty::json::dump(list), json, cap, len);
+}
+
+int api_data_export(const char *career, char *json, size_t cap, size_t *len)
+{
+    if (!career || !cs::plain_id(career))
+        return SWOFTY_ASSET_INVALID;
+    std::vector<std::string> ids = ids_for(career);
+    std::vector<cs::AddonData> list;
+    for (const std::string &a : data_addons(ids))
+        if (cs::AddonData d; read_data(ids, a, d))
+            list.push_back(std::move(d));
+    return copy_out(cs::export_json(list), json, cap, len);
+}
+
+int api_data_import(const char *career, SwoftyText json, uint32_t flags)
+{
+    if (!career || !cs::plain_id(career) || (!json.data && json.size))
+        return SWOFTY_ASSET_INVALID;
+    std::vector<cs::AddonData> list;
+    std::string why;
+    if (!cs::import_entries(std::string_view(json.data ? json.data : "", json.size), list, why)) {
+        swofty::log("[saves] data_import for career %s: %s; nothing written", career, why.c_str());
+        return SWOFTY_ASSET_INVALID;
+    }
+    std::vector<std::string> ids = ids_for(career);
+    if (!runtime::online_career_may_write(ids.front(), list.empty() ? "data_import" : list.front().addon.c_str()))
+        return SWOFTY_REFUSED;
+    {
+        std::lock_guard<std::mutex> g(mu);
+        read_index_locked();
+        if (!index_.knows(ids.front()))
+            return SWOFTY_REFUSED;
+    }
+    bool ok = true;
+    std::set<std::string> named;
+    for (const cs::AddonData &a : list) {
+        named.insert(a.addon);
+        ok = put(cs::data_file(ids.front(), a.addon), cs::wrap_data(a.version, a.data)) && ok;
+    }
+    if (flags & SWOFTY_CAREER_DATA_REPLACE)
+        for (const std::string &a : data_addons(ids))
+            if (!named.count(a))
+                for (const std::string &id : ids)
+                    if (cs::plain_id(id))
+                        DeleteFileW(path_of(cs::data_file(id, a)).c_str());
+    return ok ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
+}
+
 const SwoftyCareerSaves table = {SWOFTY_CAREER_SAVES_VERSION,
                                  api_available,
                                  api_index,
@@ -377,7 +472,10 @@ const SwoftyCareerSaves table = {SWOFTY_CAREER_SAVES_VERSION,
                                  api_data_get,
                                  api_data_set,
                                  api_data_remove,
-                                 api_missing};
+                                 api_missing,
+                                 api_data_list,
+                                 api_data_export,
+                                 api_data_import};
 
 }
 

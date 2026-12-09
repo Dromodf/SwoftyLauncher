@@ -954,6 +954,46 @@ private:
 
 inline Data data(std::string_view addon) { return Data(std::string(addon)); }
 
+// Every addon's data for a career (table version 2): the addons that have some, all of it as
+// {"<addon>": {"version", "data"}}, and the same shape written back (replace: the career's other addon data goes).
+inline std::vector<std::string> data_list(std::string_view career)
+{
+    auto t = ::swofty::career::detail::live_saves();
+    if (!t || t->version < 2 || !t->data_list)
+        return {};
+    std::string career_id(career);
+    json::Value v = json::parse(::swofty::career::detail::grow(
+        [&](char *buf, size_t cap, size_t *len) { return t->data_list(career_id.c_str(), buf, cap, len); }));
+    std::vector<std::string> out;
+    if (const json::Array *list = v.if_array())
+        for (const json::Value &a : *list)
+            out.emplace_back(a.as_string());
+    return out;
+}
+
+inline std::optional<json::Value> data_export(std::string_view career)
+{
+    auto t = ::swofty::career::detail::live_saves();
+    if (!t || t->version < 2 || !t->data_export)
+        return std::nullopt;
+    std::string career_id(career);
+    std::string text = ::swofty::career::detail::grow(
+        [&](char *buf, size_t cap, size_t *len) { return t->data_export(career_id.c_str(), buf, cap, len); });
+    if (text.empty())
+        return std::nullopt;
+    return json::parse(text);
+}
+
+inline Result data_import(std::string_view career, const json::Value &data, bool replace = false)
+{
+    auto t = ::swofty::career::detail::live_saves();
+    if (!t || t->version < 2 || !t->data_import)
+        return Result::unavailable;
+    std::string career_id(career), text = json::dump(data);
+    return ::swofty::career::detail::ops_result(
+        t->data_import(career_id.c_str(), {text.data(), text.size()}, replace ? SWOFTY_CAREER_DATA_REPLACE : 0u));
+}
+
 }
 
 }
