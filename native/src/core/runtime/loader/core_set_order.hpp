@@ -81,6 +81,7 @@ enum class CoreSetId : uint8_t {
     my_team_badge,
     showroom_tiles,
     garage_exit,
+    rolling_start,
     physics_ops,
     count,
 };
@@ -156,6 +157,7 @@ constexpr std::array<std::string_view, CORE_SET_COUNT> CORE_SET_NAMES = {
     "my_team_badge",
     "showroom_tiles",
     "garage_exit",
+    "rolling_start",
     "physics_ops",
 };
 
@@ -230,6 +232,7 @@ constexpr std::array<CoreSetId, CORE_SET_COUNT - 1> COMMIT_ORDER = {
     CoreSetId::my_team_badge,
     CoreSetId::showroom_tiles,
     CoreSetId::garage_exit,
+    CoreSetId::rolling_start,
     CoreSetId::physics_ops,
 };
 

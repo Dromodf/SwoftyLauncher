@@ -86,6 +86,7 @@ const std::vector<std::string> OFFERED = {
     "my_team_badge",
     "showroom_tiles",
     "garage_exit",
+    "rolling_start",
     "physics_ops",
 };
 
@@ -157,6 +158,7 @@ const std::vector<std::string> SETTLED = {
     "my_team_badge",
     "showroom_tiles",
     "garage_exit",
+    "rolling_start",
     "physics_ops",
 };
 
