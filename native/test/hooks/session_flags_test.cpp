@@ -114,10 +114,10 @@ constexpr size_t RFS = 0x100, VT = 0x400, BUS_SLOT = 0x580, BUS_HOLDER = 0x600, 
                  ENTRIES = 0xa00, ENTRY = 0xb00, HOLDER = 0xc00, CAR = 0xd00, RELEASE = 0xf00, PIT = 0x1200, PIT_RECS = 0x1500;
 constexpr uintptr_t RESET_FN = 0x1111, POST_FN = 0x2222, RETURN_FN = 0x3333, ADD_FN = 0x4444, REMOVE_FN = 0x5555,
                     DETACH_FN = 0x6666, REGISTER_FN = 0x7777;
-constexpr size_t STORE_SLOT = 0x1800, STORE = 0x1900, GROUPS = 0x1d00, GROUP_FL = 0x1e00, GROUP_RTG = 0x1e80, GROUP_OTHER = 0x1f00,
-                 RESTR_FL = 0x2000, RESTR_RTG = 0x2100, OPTION_FL = 0x2200, LIST_FL = 0x2380, OPTION_RTG = 0x2400,
-                 LIST_RTG = 0x2580, SYS = 0x2800, MARKUP_A = 0x2c00, MARKUP_B = 0x2c40, MARKUP_C = 0x2c80, LISTS = 0x2d00,
-                 ITEMS = 0x3400, ITEM = 0x3500, ITEM_TRIGGER = 0x3540;
+constexpr size_t STORE_SLOT = 0x1800, STORE = 0x1900, GROUPS = 0x1d00, GROUP_FL = 0x1e00, GROUP_RTG = 0x1e80,
+                 GROUP_OTHER = 0x1f00, RESTR_FL = 0x2000, RESTR_RTG = 0x2100, OPTION_FL = 0x2200, LIST_FL = 0x2380,
+                 OPTION_RTG = 0x2400, LIST_RTG = 0x2580, SYS = 0x2800, MARKUP_A = 0x2c00, MARKUP_B = 0x2c40, MARKUP_C = 0x2c80,
+                 LISTS = 0x2d00, ITEMS = 0x3400, ITEM = 0x3500, ITEM_TRIGGER = 0x3540;
 
 static void build_world()
 {
@@ -157,10 +157,7 @@ static void build_world()
 
 static uintptr_t list_end(size_t option) { return get<uintptr_t>(option + sf::OPTION_RESTRICTIONS_END); }
 
-static size_t listed_count(size_t option)
-{
-    return (list_end(option) - get<uintptr_t>(option + sf::OPTION_RESTRICTIONS)) / 8;
-}
+static size_t listed_count(size_t option) { return (list_end(option) - get<uintptr_t>(option + sf::OPTION_RESTRICTIONS)) / 8; }
 
 static bool listed_in(size_t option, size_t restriction)
 {
@@ -716,14 +713,14 @@ static void leave_commands()
     replace_leave = false;
 }
 
-
 static void charged_return()
 {
     build_world();
     F::frame();
     logs.clear();
     type = 3;
-    expect(F::op_return(7) == SWOFTY_ASSET_OK && calls.size() == 1 && calls[0].fn == RETURN_FN && calls[0].b == 7 && calls[0].c == 1,
+    expect(F::op_return(7) == SWOFTY_ASSET_OK && calls.size() == 1 && calls[0].fn == RETURN_FN && calls[0].b == 7 &&
+               calls[0].c == 1,
            "return_to_garage sends the player's car with virtualise 1");
     expect(logged("vehicle 7 sent to its garage with the game's Return to Garage charge"), "the charged send is logged");
     calls.clear();
@@ -772,7 +769,8 @@ static void restrictions()
            "both bits lift no_return_to_garage too");
     calls.clear();
     expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP, 0) == SWOFTY_ASSET_OK && calls.size() == 2 &&
-               calls[0].fn == REGISTER_FN && listed_in(OPTION_FL, RESTR_FL) && listed_in(OPTION_FL, RESTR_FL + sf::RESTRICTION_SIZE) &&
+               calls[0].fn == REGISTER_FN && listed_in(OPTION_FL, RESTR_FL) &&
+               listed_in(OPTION_FL, RESTR_FL + sf::RESTRICTION_SIZE) &&
                F::op_lifted() == int(SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE),
            "putting no_flying_lap back registers both again");
     calls.clear();
@@ -827,8 +825,9 @@ static void placed_leaves()
     expect(get<float>(record(7) + sf::RS_START) == 0.035f && std::abs(get<float>(record(7) + sf::RS_END) - 0.075f) < 1e-5f &&
                F::place_car == SWOFTY_LIVE_NO_CAR,
            "the player's start moves to the end of the pitlane_exit_zone, keeping the rolling start's length");
-    expect(logged("vehicle 7 starts past the pit exit at lap fraction 0.0350 (pitlane_exit_zone; the flying lap start was 0.9300)"),
-           "the placement is logged");
+    expect(
+        logged("vehicle 7 starts past the pit exit at lap fraction 0.0350 (pitlane_exit_zone; the flying lap start was 0.9300)"),
+        "the placement is logged");
     F::placing(at(SYS), 7, true);
     expect(get<float>(record(7) + sf::RS_START) == 0.035f, "a placement is used once");
 

@@ -984,7 +984,9 @@ template <class Tag> struct Logic {
     {
         if (e.place == Place::as_pressed)
             return;
-        const char *where = e.place == Place::pit_exit ? "the pit exit" : e.place == Place::flying_lap ? "the flying lap start" : nullptr;
+        const char *where = e.place == Place::pit_exit     ? "the pit exit"
+                            : e.place == Place::flying_lap ? "the flying lap start"
+                                                           : nullptr;
         int32_t type = -1;
         const char *why = where ? place_refusal(e, type) : "the place is not known";
         if (why) {
@@ -999,8 +1001,8 @@ template <class Tag> struct Logic {
             place_car = e.place == Place::pit_exit ? e.car : SWOFTY_LIVE_NO_CAR;
             place_frames = e.place == Place::pit_exit ? PLACE_FRAMES : 0;
         }
-        note(std::string("[pitlane] garage leave (") + swofty::pitlane::name(e.action) + ") of vehicle " +
-             std::to_string(e.car) + " starts from " + where + " through the game's flying lap leave");
+        note(std::string("[pitlane] garage leave (") + swofty::pitlane::name(e.action) + ") of vehicle " + std::to_string(e.car) +
+             " starts from " + where + " through the game's flying lap leave");
     }
 
     static int op_show() { return request(Op::show); }

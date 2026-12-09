@@ -980,7 +980,8 @@ static void session_operations()
     CHECK(pit::return_to_garage(7) == sessions::Result::ok && g_returned == 7);
     CHECK(pit::return_to_garage(4) == sessions::Result::blocked);
     CHECK(pit::lift_restriction(pit::Restriction::no_flying_lap, true) == sessions::Result::ok &&
-          pit::restriction_lifted(pit::Restriction::no_flying_lap) && !pit::restriction_lifted(pit::Restriction::no_return_to_garage));
+          pit::restriction_lifted(pit::Restriction::no_flying_lap) &&
+          !pit::restriction_lifted(pit::Restriction::no_return_to_garage));
     CHECK(pit::lift_restriction(pit::Restriction::no_flying_lap, false) == sessions::Result::ok &&
           !pit::restriction_lifted(pit::Restriction::no_flying_lap));
     ops.version = 3;
