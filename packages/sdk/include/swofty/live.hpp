@@ -34,6 +34,7 @@ using Car = SwoftyLiveCar;
 using Session = SwoftyLiveSession;
 using Turn = SwoftyLiveTurn;
 using CarDetail = SwoftyLiveCarDetail;
+using Weather = SwoftyLiveWeather;
 
 constexpr uint32_t version = SWOFTY_LIVE_VERSION;
 constexpr uint32_t max_cars = SWOFTY_LIVE_MAX_CARS;
@@ -87,6 +88,15 @@ inline std::optional<Session> session()
     if (!t || !t->session || t->session(&s) != SWOFTY_ASSET_OK)
         return std::nullopt;
     return s;
+}
+
+inline std::optional<Weather> weather()
+{
+    auto t = detail::table();
+    Weather w{};
+    if (!t || t->version < 8 || !t->weather || t->weather(&w) != SWOFTY_ASSET_OK)
+        return std::nullopt;
+    return w;
 }
 
 inline std::optional<Car> car(uint32_t vehicle)
@@ -163,12 +173,12 @@ inline std::optional<std::string> driver_name(uint32_t vehicle)
 
 // The driver's 3-letter code the stock key driver.name_code shows for the car
 // (the initials of its driver record), for one text leaf per tower row. Empty
-// on a core whose live table is older than version 8, for a car a human drives,
+// on a core whose live table is older than version 9, for a car a human drives,
 // and while the driver names group is off.
 inline std::optional<std::string> name_code(uint32_t vehicle) {
   auto t = detail::table();
   char code[16] = {};
-  if (!t || t->version < 8 || !t->driver_name_code ||
+  if (!t || t->version < 9 || !t->driver_name_code ||
       t->driver_name_code(vehicle, code, sizeof code) != SWOFTY_ASSET_OK)
     return std::nullopt;
   return std::string(code);

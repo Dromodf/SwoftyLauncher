@@ -23,6 +23,27 @@ static const SwoftyLiveImages *image_getter()
     return &test_images;
 }
 
+static int weather_getter(SwoftyLiveWeather *out)
+{
+    *out = {SWOFTY_LIVE_WEATHER_HAVE_TRACK_WETNESS, 0, 0.56f};
+    return SWOFTY_ASSET_OK;
+}
+
+static void weather_table_versions()
+{
+    SwoftyLive table{};
+    table.weather = weather_getter;
+    table.version = 7;
+    live::detail::set_table(&table);
+    CHECK(!live::weather());
+    table.version = 8;
+    auto weather = live::weather();
+    CHECK(weather && weather->have == SWOFTY_LIVE_WEATHER_HAVE_TRACK_WETNESS && weather->track_wetness == 0.56f);
+    table.weather = nullptr;
+    CHECK(!live::weather());
+    live::detail::set_table(nullptr);
+}
+
 static void image_table_versions()
 {
     SwoftyLive table{};
@@ -153,6 +174,7 @@ static void portraits()
 int main()
 {
     portraits();
+    weather_table_versions();
     image_table_versions();
     tyre_table_versions();
     car_detail_versions();
@@ -193,9 +215,9 @@ int main()
         CHECK(live::track_turns().size() == 2);
         CHECK(live::team_badge(1) == std::string("ferrari_2026") && !live::team_badge(0));
         CHECK(live::driver_name(1) == std::string("Charles Leclerc") && !live::driver_name(0));
-        static_assert(offsetof(SwoftyLive, driver_name_code) == offsetof(SwoftyLive, driver_portrait) + sizeof(void *));
+        static_assert(offsetof(SwoftyLive, driver_name_code) == offsetof(SwoftyLive, weather) + sizeof(void *));
         CHECK(live::name_code(1) == std::string("LEC") && !live::name_code(0) && !live::name_code(40));
-        fake.set_table_version(7);
+        fake.set_table_version(8);
         CHECK(!live::name_code(1) && live::driver_name(1));
         fake.set_table_version(SWOFTY_LIVE_VERSION);
         CHECK(live::team_badge_texture(1) == std::string("#overrides.osd.timing_tower.team_badges_hud.ferrari_2026"));

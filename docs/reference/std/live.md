@@ -59,7 +59,7 @@ SWOFTY_ADDON()
 ```
 
 - **Header:** `swofty/live.hpp`, namespace `swofty::live`; host test fake `swofty/fake_live.hpp`
-- **Table:** the core export `SwoftyCoreLive` (`SwoftyLive`, table version 8 appends `driver_name_code`; version 7 appends `driver_portrait`; version 6 appends `car_detail`; version 5 appends `tyre_icon_texture`; version 4 appends image access; version 2 adds `driver_name` and version 1 ends at `seq`; version 3 adds `team_badge_texture`); `SWOFTY_API_VERSION` is unchanged
+- **Table:** the core export `SwoftyCoreLive` (`SwoftyLive`, table version 9 appends `driver_name_code`; version 8 appends `weather`; version 7 appends `driver_portrait`; version 6 appends `car_detail`; version 5 appends `tyre_icon_texture`; version 4 appends image access; version 2 adds `driver_name` and version 1 ends at `seq`; version 3 adds `team_badge_texture`); `SWOFTY_API_VERSION` is unchanged
 - **Feature:** `telemetry`, experimental, off by default (the live state is the memory source of std telemetry)
 - **Thread:** any thread; car/session calls copy the core's per-frame snapshot. Badge/name getters read the game's memory at the call; `tyre_icon_texture` resolves the snapshot's fitted visual compound through the loaded GameDB.
 
@@ -341,6 +341,21 @@ void on_frame(double)
 
 `camera` is the camera the game sets on its first viewport, the same value as the `[view] kind=…` log lines: while driving, the on-board camera the player picked (`SWOFTY_LIVE_CAMERA_COCKPIT`, `_TCAM` the TV pod, `_TCAM_OFFSET` the offset TV pod, `_CHASE_NEAR`, `_CHASE_FAR`, `_NOSE`, `_NOSE_ALT`, `_WING`), and `_TRACKSIDE`, `_REVERSE_POD` or `_OTHER` for the trackside, rear-view and cinematic cameras. It changes on the frame the game switches cameras, from the pause menu, the camera button or the game itself (the camera it starts a session on). An engine sound or an overlay that differs between the cockpit and the outside cameras reads `live::camera_in_cockpit(*s)`. `SWOFTY_LIVE_SHAVE_CAMERA` is clear in menus and before the core has seen a camera.
 
+### Live weather
+
+Live table version 8 appends `weather()`. C addons check the table version before calling
+`weather(SwoftyLiveWeather*)`. C++ addons can call `swofty::live::weather()`, which returns an optional
+sample. Read `have` for each value. A valid zero means dry. A clear bit means the value is unavailable.
+
+| Bit | Value |
+|---|---|
+| `SWOFTY_LIVE_WEATHER_HAVE_RAINFALL` | `rainfall`, the weather timeline's current rainfall intensity on the game's scale. Verified on Steam 1.0.145 (depot 26566308). |
+| `SWOFTY_LIVE_WEATHER_HAVE_TRACK_WETNESS` | `track_wetness`, the current track-wide accumulated wetness from 0 to 1, using the existing track wetness build proof. |
+
+The values come from the current Live snapshot. Track wetness can stay high after rainfall drops to zero.
+These are session-wide signals. They do not describe wetness under a particular tyre or whether the camera
+is sheltered. The call returns unavailable outside a live session and whenever neither reading is present.
+
 The game's MFD sits in the bottom right of the screen, and its tallest pages (an addon page with many rows) reach up to the middle of the screen. An overlay drawn in that corner moves or hides while `live::mfd_open(*s)` is true, so the MFD stays readable. `mfd_panel` is the value the game sends as `m_mfdPanelIndex` in its UDP telemetry. The core reads it from the game's MFD system where the MFD panel group reads ([When a group reads](#when-a-group-reads)), so it does not need the game's UDP output, and from the UDP packet where that group is off; the bit is clear only when neither source has it. In a race 0 is the car setup page, 1 pits, 2 damage, 3 engine, 4 temperatures, and the pages after those (addon pages among them) count on from 5.
 
 `suggested_gear` is the value the game sends as `m_suggestedGear` in the same packet, read from the game's suggested gear object and the player's gearbox assist where the suggested gear group reads, else from the packet: the gear its suggested gear HUD shows the player, 1 to 8, and 0 between the track's suggestion zones. The game suggests a gear only with the gearbox assist on Manual and Suggested Gear, so with any other gearbox assist the value stays 0 while the bit is set. Draw a suggested gear only while `live::suggested_gear(*s)` has a value.
@@ -546,7 +561,7 @@ The badge table name is `ePreLoaded`, `eUserDefined` or `eNetworkReplicated`. Bo
 
 `driver_name` is the name the game itself shows for the car (`Sess_Get_CarDriverName`): the player's name for a car a human drives, else the display name of the driver record the car's session entrant points at, so a tower with one text leaf per row can fill each row from the classification order instead of carrying a copy of every car. The C call `driver_name(vehicle, out, cap)` writes at most `cap - 1` bytes, cut at a UTF-8 character boundary, then a NUL; it answers `SWOFTY_ASSET_INVALID` for a null buffer, `cap < 2` or a vehicle id of 32 or more, and `SWOFTY_ASSET_UNAVAILABLE` for a car the game has no name for. The C++ wrapper asks with a 128-byte buffer and answers empty on a core whose table is older than version 2. It reads the driver names group, which is off on the EA App build until its layout is compared there.
 
-`name_code` (table version 8) is the driver's three-letter code, the one the stock view-model key `driver.name_code` shows for a session car: the initials string of the same driver record `driver_name` reads (the record the car's session entrant points at, not the one-byte `driver_id`, which is ambiguous for drivers an add-on adds). It answers empty for a car a human drives (the game takes the player's name from elsewhere, and the code for that case is not read), on a core whose table is older than version 8, while the driver names group is off, and when the string read is empty, longer than 8 bytes or holds a control character. `timing::from_live` fills `timing::Car::code` from it, so a tower that binds one text leaf per row to the row's `rNN_code` leaf shows the same code the per-car `driver.name_code` text would. The C call `driver_name_code(vehicle, out, cap)` follows `driver_name`: `SWOFTY_ASSET_INVALID` for a null buffer, `cap < 2` or a vehicle id of 32 or more, `SWOFTY_ASSET_UNAVAILABLE` otherwise when there is no code or it does not fit `cap`. The offset of the initials string in the driver record is inferred from the record's layout and has not been read in the game yet.
+`name_code` (table version 9) is the driver's three-letter code, the one the stock view-model key `driver.name_code` shows for a session car: the initials string of the same driver record `driver_name` reads (the record the car's session entrant points at, not the one-byte `driver_id`, which is ambiguous for drivers an add-on adds). It answers empty for a car a human drives (the game takes the player's name from elsewhere, and the code for that case is not read), on a core whose table is older than version 9, while the driver names group is off, and when the string read is empty, longer than 8 bytes or holds a control character. `timing::from_live` fills `timing::Car::code` from it, so a tower that binds one text leaf per row to the row's `rNN_code` leaf shows the same code the per-car `driver.name_code` text would. The C call `driver_name_code(vehicle, out, cap)` follows `driver_name`: `SWOFTY_ASSET_INVALID` for a null buffer, `cap < 2` or a vehicle id of 32 or more, `SWOFTY_ASSET_UNAVAILABLE` otherwise when there is no code or it does not fit `cap`. The offset of the initials string in the driver record is inferred from the record's layout and has not been read in the game yet.
 
 ## Test it on the host
 
@@ -609,6 +624,8 @@ The player car comes from the controller system (the car whose active controller
 A group whose chain the knowledge base has no verified row for reads only under `SWOFTY_LIVE_FORCE=1`.
 
 The core also subscribes to the game's `r_car_to_car_col` and `vehicle_status_changed` bus messages (the bus group) to fire `telemetry.collision` and `telemetry.retirement` without UDP; see [Telemetry](./telemetry#events).
+
+On Steam depot 26566308, wheel contact surfaces are also available from the native reader. Native wheel surfaces are sampled every 50 ms on live ticks, independently of the 500 ms tyre job. The availability bit is set when at least one wheel yields a valid surface code. If all four native reads are unavailable, the UDP source can supply the field.
 
 ## From the game's UDP packets
 

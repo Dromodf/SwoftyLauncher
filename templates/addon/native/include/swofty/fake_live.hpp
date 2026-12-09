@@ -48,6 +48,7 @@ public:
                   &Live::t_tyre_icon_texture,
                   &Live::t_car_detail,
                   &Live::t_driver_portrait,
+                  nullptr,
                   &Live::t_name_code};
         images_ = {2, &Live::t_start, &Live::t_sources, &Live::t_image, &Live::t_clear, &Live::t_start_portraits,
                    &Live::t_image_full};
@@ -137,7 +138,7 @@ public:
     }
     // Answer as an older core does: version 1 has no driver_name member,
     // version 2 no team_badge_texture member, version 5 no car_detail member,
-    // version 6 no driver_portrait member, version 7 no driver_name_code
+    // version 6 no driver_portrait member, version 8 no driver_name_code
     // member.
     void set_table_version(uint32_t v) { table_.version = v; }
     // The images table: version 1 has no start_portraits or image_full member.
