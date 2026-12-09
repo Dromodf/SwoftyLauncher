@@ -30,6 +30,7 @@ struct Plan {
     int player = -1;
     int seat = -1;
     int recruit = -1;
+    bool seated_elsewhere = false;
     uint32_t player_driver = NO_KEY;
     uint32_t keep = NO_KEY;
     std::vector<uint32_t> release;
@@ -38,8 +39,10 @@ struct Plan {
 // player: the team's human row. seat: the first other row on the team that holds a game database car (kind 0), not the
 // created My Team car the game added for the career: its car, livery and badge become the team's. keep: the requested
 // teammate's row when the team has one, else his teamless row (recruit: the game seated the player in his place), else
-// the seat row's driver. Every other race row on the team is released; a reserve row (no car, team position 2 or more)
-// stays.
+// his row on another team (recruit, seated_elsewhere: line_up moves him to the adopted team, the way a teamless
+// recruit is; a race row is taken before a reserve row, and the other team's seat stays empty until the season's own
+// line-up fills it), else the seat row's driver. Every other race row on the team is released; a reserve row (no car,
+// team position 2 or more) stays.
 inline Plan plan(const std::vector<Seat> &rows, uint32_t team, uint32_t teammate, uint32_t created_vehicle)
 {
     Plan p;
@@ -67,6 +70,16 @@ inline Plan plan(const std::vector<Seat> &rows, uint32_t team, uint32_t teammate
                 p.keep = rows[i].driver;
                 break;
             }
+    if (teammate != NONE && none(p.keep))
+        for (int pass = 0; pass < 2 && none(p.keep); pass++)
+            for (size_t i = 0; i < rows.size(); i++)
+                if (!rows[i].human && !none(rows[i].team) && !same_team(rows[i].team, team) &&
+                    same_driver(rows[i].driver, teammate) && (pass == 1 || !rows[i].reserve)) {
+                    p.recruit = int(i);
+                    p.seated_elsewhere = true;
+                    p.keep = rows[i].driver;
+                    break;
+                }
     if (none(p.keep) && p.seat >= 0)
         p.keep = rows[size_t(p.seat)].driver;
     for (auto &r : rows)
