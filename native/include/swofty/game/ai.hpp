@@ -425,6 +425,8 @@ using Ai_TrackLine_FindSideMarkerInCorner_t = void(void *result, float car_dist,
 inline constexpr fn<"Ai_TrackLine_FindSideMarkerInCorner", Ai_TrackLine_FindSideMarkerInCorner_t> Ai_TrackLine_FindSideMarkerInCorner{}; // L2 experimental
 using Ai_Unk_140662de0_t = void(void *self, AiCarRecord *rec, void *unused, void *span);
 inline constexpr fn<"Ai_Unk_140662de0", Ai_Unk_140662de0_t> Ai_Unk_140662de0{}; // L2 experimental
+using Ai_Update_CarPairRecords_Parallel_t = void(void *cars);
+inline constexpr fn<"Ai_Update_CarPairRecords_Parallel", Ai_Update_CarPairRecords_Parallel_t> Ai_Update_CarPairRecords_Parallel{}; // L2 experimental
 inline constexpr address<"Ai_Update_CompoundPaceCurves"> Ai_Update_CompoundPaceCurves{}; // L2 experimental
 using Ai_Update_DriverTick_t = void(void *ai_driver, float dt, void *ai_ctx);
 inline constexpr fn<"Ai_Update_DriverTick", Ai_Update_DriverTick_t> Ai_Update_DriverTick{}; // L2 experimental
