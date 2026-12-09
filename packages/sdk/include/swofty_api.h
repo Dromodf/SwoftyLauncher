@@ -1760,8 +1760,21 @@ typedef struct SwoftyCareerRnd {
    reason 4); SWOFTY_ASSET_UNAVAILABLE for a remote clock (a network client's), where the game ignores them.
    clock_paused answers 1 while the core holds that reason. The core undoes a held red flag, garage exit and clock pause when the
    session ends. Every call that changes the game runs on the flow thread; a call from another thread is queued to
-   the next frame. */
-#define SWOFTY_SESSION_OPS_VERSION 3
+   the next frame.
+   Version 4 adds the player's own trips between the garage and the track in practice and qualifying. garage_return
+   puts the player's car in its garage the way the pause menu's Return to Garage does (Game_Garage_ReturnVehicleToGarage
+   with virtualise 1): the game charges the fuel, tyre and power unit wear of the rest of the lap, and it skips the
+   session clock by the rest of the lap unless the mode is an online career, where it never does. SWOFTY_REFUSED for
+   another car than the player's, outside practice and qualifying (one-shot qualifying and the time trial too), and for
+   a car garage_send refuses. restriction_lift lifts (lifted 1) or puts back (0) the game mode's option restrictions
+   named by the bits of restrictions: SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP (no_flying_lap, which takes Flying Lap out
+   of the garage's track options) and SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE (no_return_to_garage). It uses the
+   game's own Game_OptionBinding_Detach and Game_OptionRestriction_Register; SWOFTY_ASSET_LATE when the mode carries
+   none of them. restrictions_lifted answers the bits the core holds lifted. The core puts lifted restrictions back
+   when the session ends. Version 4 also brings session.garage.leave payload version 2 (swofty/systems/pitlane.hpp). */
+#define SWOFTY_SESSION_OPS_VERSION 4
+#define SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP 1u
+#define SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE 2u
 
 typedef struct SwoftySessionOps {
     uint32_t version;
@@ -1784,6 +1797,9 @@ typedef struct SwoftySessionOps {
     int (*clock_pause)(void);
     int (*clock_resume)(void);
     int (*clock_paused)(void);
+    int (*garage_return)(uint32_t car);
+    int (*restriction_lift)(uint32_t restrictions, int lifted);
+    int (*restrictions_lifted)(void);
 } SwoftySessionOps;
 
 /* Content ownership (standard library 1.8, experimental), from the core export SwoftyCoreContentOps; not a
