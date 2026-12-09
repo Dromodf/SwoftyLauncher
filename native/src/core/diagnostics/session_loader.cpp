@@ -150,13 +150,17 @@ void on_add_layer_worlds(safetyhook::Context &c)
 void on_build_extra_world(safetyhook::Context &c)
 {
     uint8_t stat = 0;
-    uint64_t group = 0;
+    uint32_t mode_mask = 0, season_mask = 0, format_mask = 0;
     bool ok = sl::fetch(read_game, c.r8 + 0xc, stat);
-    sl::fetch(read_game, c.r8 + 0x18, group);
+    sl::fetch(read_game, c.r8, mode_mask);
+    sl::fetch(read_game, c.r8 + 0x4, season_mask);
+    sl::fetch(read_game, c.r8 + 0x8, format_mask);
     char flow[160];
     say_flow(flow, sizeof flow);
-    swofty::log("[layer] extra world task requested: extraWorld_track_layer_%u from row 0x%llx (%s), %s", unsigned(stat),
-                (unsigned long long)c.r8, ok ? "stat id read" : "stat id unreadable", flow);
+    swofty::log("[layer] extra world task requested: extraWorld_track_layer_%u from row 0x%llx (%s; mode mask 0x%x, season mask "
+                "0x%x, format mask 0x%x), %s",
+                unsigned(stat), (unsigned long long)c.r8, ok ? "stat id read" : "stat id unreadable", mode_mask, season_mask,
+                format_mask, flow);
     say_frames("extra world");
 }
 
