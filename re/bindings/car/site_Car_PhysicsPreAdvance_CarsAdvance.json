@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "site_Car_PhysicsPreAdvance_CarsAdvance",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1446423f4",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "car",
+  "evidence": "decomp:own capstone disasm Car_Physics_PreAdvance 0x144641610-0x14464265a;xref:0x144641e3e,0x144642199,0x1446421ad,0x144642246",
+  "notes": "movzx eax, byte [g_Sess_VehicleCount] in Car_Physics_PreAdvance (0x144641610): the join after the slipstream pass (jumped to from 0x144641e3e, 0x144642199, 0x1446421ad and 0x144642246), where the function starts advancing the cars: it reads the count again, the job manager from [rsp+0xa8] and the step from xmm6 or [rsp+0x3c], all set before the pass, then runs Car_Physics_AdvanceCar per car serially or through Car_Physics_AdvanceCarJob. Continuing here from site_Car_PhysicsPreAdvance_TowStart skips the slipstream pass. Its rip displacement is a vehicle table plan accessor, so the pattern and the expected bytes stop before it."
+ },
+ "signature": {
+  "id": "car.physics_pre_advance_cars_advance",
+  "section": ".xtls",
+  "pattern": "C5 FA 51 C0 E9 ?? ?? ?? ?? 0F B6 05",
+  "match": "0x1446423eb",
+  "anchor": "0x9",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1446423f4",
+  "kind": "mid",
+  "expect": "0F B6 05",
+  "names": [
+   "site_Car_PhysicsPreAdvance_CarsAdvance"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/cars/tow_pass.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446423eb",
+    "target": "0x1446423f4"
+   },
+   "sigcheck": "passed",
+   "digest": "ae05c1277fd8ec0e2167165fe0b24938c4687b8a3816302f20894d1d0c1bf6e5"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144644c5b",
+    "target": "0x144644c64"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "9f8482dcba2e46d9b22ccc85c7716335019cd59378c680acc3750b5545c60fac"
+  }
+ ]
+}
