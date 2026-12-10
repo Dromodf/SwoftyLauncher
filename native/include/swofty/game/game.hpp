@@ -1223,10 +1223,14 @@ inline constexpr address<"Game_RenderBadgeViewModel_SetupBadgeData"> Game_Render
 using Game_RendererModule_Initialise_t = int(void *module);
 inline constexpr fn<"Game_RendererModule_Initialise", Game_RendererModule_Initialise_t> Game_RendererModule_Initialise{}; // L2 experimental
 inline constexpr address<"Game_Renderer_CreateRenderPasses"> Game_Renderer_CreateRenderPasses{}; // L2 experimental
+using Game_RepairTimes_AddRepair_Thunk_t = void(void *entry, uint32_t id);
+inline constexpr fn<"Game_RepairTimes_AddRepair_Thunk", Game_RepairTimes_AddRepair_Thunk_t> Game_RepairTimes_AddRepair_Thunk{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_FadeIn"> Game_RepairTimes_FadeIn{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_FadeOut"> Game_RepairTimes_FadeOut{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_FinishFadeIn"> Game_RepairTimes_FinishFadeIn{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_OnVehicleStatusFadeIn"> Game_RepairTimes_OnVehicleStatusFadeIn{}; // L2 experimental
+using Game_RepairTimes_QueueDamageRepairs_Thunk_t = void(void *entry);
+inline constexpr fn<"Game_RepairTimes_QueueDamageRepairs_Thunk", Game_RepairTimes_QueueDamageRepairs_Thunk_t> Game_RepairTimes_QueueDamageRepairs_Thunk{}; // L2 experimental
 inline constexpr address<"Game_ReplayBuffer_WriteStats"> Game_ReplayBuffer_WriteStats{}; // L2 experimental
 inline constexpr address<"Game_ReplayCamera_SetFocusVehicle"> Game_ReplayCamera_SetFocusVehicle{}; // L2 experimental
 inline constexpr address<"Game_ReplayFile_ReadFooter"> Game_ReplayFile_ReadFooter{}; // L2 experimental

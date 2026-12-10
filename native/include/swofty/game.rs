@@ -5156,6 +5156,8 @@ pub type Game_Read_TrackLayerRow_t =
 pub type Game_Read_UIMovieBuildSetting_t = unsafe extern "C" fn(self_: *mut c_void) -> u64;
 pub type Game_Refresh_PerformanceComparison_t = unsafe extern "C" fn(comparison: *mut c_void);
 pub type Game_RendererModule_Initialise_t = unsafe extern "C" fn(module: *mut c_void) -> c_int;
+pub type Game_RepairTimes_AddRepair_Thunk_t = unsafe extern "C" fn(entry: *mut c_void, id: u32);
+pub type Game_RepairTimes_QueueDamageRepairs_Thunk_t = unsafe extern "C" fn(entry: *mut c_void);
 pub type Game_ReplaySystem_ReadDbSettings_t = unsafe extern "C" fn(sys: *mut c_void);
 pub type Game_Rnd_CalcUpgradeTypeProgress_t =
     unsafe extern "C" fn(instances: *mut *mut c_void, r#type: u8, state: u8, meta: *const c_void) -> f32;
@@ -5458,6 +5460,8 @@ pub type Sess_RaceStrategy_RedFlagRecompute_t =
     unsafe extern "C" fn(processor: *mut c_void, race_session_data: *mut c_void);
 pub type Sess_RaceStrategy_UpdateVehicle_t =
     unsafe extern "C" fn(proc: *mut c_void, race_session_data: *mut c_void);
+pub type Sess_Race_IsVehicleOutOrCriticallyDamaged_t =
+    unsafe extern "C" fn(self_: *mut c_void, veh_idx: u8) -> u64;
 pub type Sess_Record_GroupTimes_t =
     unsafe extern "C" fn(weekend: *mut c_void, group: u8, entries: *mut c_void);
 pub type Sess_RedFlagRaceStrategy_Enter_t = unsafe extern "C" fn(state: *mut c_void) -> u64;
@@ -13662,6 +13666,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_RepairTimes_AddRepair_Thunk: Binding = Binding {
+        id: "Game_RepairTimes_AddRepair_Thunk",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_RepairTimes_FadeIn: Binding = Binding {
         id: "Game_RepairTimes_FadeIn",
         kind: "func",
@@ -13679,6 +13688,11 @@ pub mod bindings {
     };
     pub const Game_RepairTimes_OnVehicleStatusFadeIn: Binding = Binding {
         id: "Game_RepairTimes_OnVehicleStatusFadeIn",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_RepairTimes_QueueDamageRepairs_Thunk: Binding = Binding {
+        id: "Game_RepairTimes_QueueDamageRepairs_Thunk",
         kind: "func",
         status: Status::Experimental,
     };
@@ -20244,6 +20258,11 @@ pub mod bindings {
     };
     pub const Sess_Race_ComputeUnlapLapState: Binding = Binding {
         id: "Sess_Race_ComputeUnlapLapState",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Sess_Race_IsVehicleOutOrCriticallyDamaged: Binding = Binding {
+        id: "Sess_Race_IsVehicleOutOrCriticallyDamaged",
         kind: "func",
         status: Status::Experimental,
     };
