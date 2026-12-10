@@ -46,6 +46,7 @@ struct Package {                                   // a GP/TT season build: an e
     bool virtual_list = false;                     // since 1.3: the list takes no stat id and no setup mode slot (see Virtual lists)
     std::vector<std::string> from_lists;           // since 1.10: the virtual lists read into this one on a press (see Composed lists)
     bool drivers_by_seat = false;                  // since 1.11: composed seats keep this list's own drivers (see Composed lists)
+    bool piece = false;                            // since 1.11: a virtual list a composed box reads, never a box (see Composed lists)
     StatId stat_id = StatId::automatic;            // the entrant list's id
 };
 
@@ -601,6 +602,8 @@ content::packages.layer(field, [](content::Package &p) { p.from_lists = picked_p
 ```
 
 - **Pieces.** A virtual list that a loaded list's `from_lists` names, that no `era.box` opens (as its package's list or its Time Trial list) and that no virtual list's `from_lists` names is a piece: it takes no scenario, category value or leaderboard, only its rows above the count. A list a virtual box composes keeps them, as in 1.10.
+- **`piece`.** A virtual list whose record says `"piece": true` is a piece whether or not a `from_lists` names it yet, unless an `era.box` opens it. Mark every list a pick can bring into the grid, so the ones outside today's field take no box rows either and their cars are registered at boot.
+- **A pick from outside the field.** The core's `era_picker::recompose(list, lists, why)` composes the pressed box again from `lists` in place of its record's `from_lists`: the same parse and seating as the press, into the list the press filled. `logic::swap_in_piece(lists, picked, same_group, at)` gives those lists for a picked piece: one the field holds stays put, else it takes the place of the field's first piece in its group (the same make), else of the last; `at` is the player's composed team. The record is left as it is, so the next press reads its own field again. It logs `[era] <list> picked: from_lists <rows> read into <list> (<n> cars)`.
 - **Cars.** The game registers only available vehicles, and makes available only the cars of the lists it loads. At boot the core sets `available` on each car an addon added that only pieces name (and on its package, when an addon added that), so every piece's car exists when the box is pressed.
 - **`drivers_by_seat`.** Each composed entrant takes its driver from the box's own entrant in the same seat: the driver, the driver look, the badge and the car number. The pieces give the team, the car, the livery and the team position. Seats past the box's own entrants keep their pieces' drivers. So the pieces can all name the same stand-in drivers, the box's list holds the real roster once, and each seat's driver stays put when a layer changes which pieces make the grid. It works for a virtual box made of other lists too.
 

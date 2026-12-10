@@ -73,6 +73,26 @@ static void press_rows_tests()
     expect(rows.empty() && out.size() == 1, "a loaded list whose named lists are all left out keeps its own entrants");
 }
 
+static void swap_in_piece_tests()
+{
+    auto make = [](const std::string &list) { return list.substr(0, list.find('_')); };
+    auto same_make = [&](const std::string &named, const std::string &picked) { return make(named) == make(picked); };
+    const std::vector<std::string> field = {"bmw_m4", "audi_r8", "bmw_m6", "ford_mustang"};
+    size_t at = 0;
+    auto lists = era::swap_in_piece(field, "audi_r8", same_make, at);
+    expect(lists == field && at == 1, "a pick the field already holds leaves the lists as they are and joins its place");
+    lists = era::swap_in_piece(field, "bmw_z4", same_make, at);
+    expect(lists == std::vector<std::string>{"bmw_z4", "audi_r8", "bmw_m6", "ford_mustang"} && at == 0,
+           "a pick from outside the field replaces the first piece of its make");
+    lists = era::swap_in_piece(field, "lexus_rcf", same_make, at);
+    expect(lists == std::vector<std::string>{"bmw_m4", "audi_r8", "bmw_m6", "lexus_rcf"} && at == 3,
+           "a pick whose make the field lacks replaces the last piece");
+    lists = era::swap_in_piece({}, "lexus_rcf", same_make, at);
+    expect(lists.empty() && at == std::string::npos, "with no lists there is nothing to swap into");
+    lists = era::swap_in_piece(field, "", same_make, at);
+    expect(lists == field && at == std::string::npos, "no pick leaves the lists as they are");
+}
+
 static void take_seats_tests()
 {
     auto record = [](uint8_t *at, uint16_t driver, uint32_t look, uint16_t team, uint16_t car, uint32_t livery, uint32_t badge,
@@ -1695,6 +1715,7 @@ int main()
            "djb2 of addon_select_pressed, select_pressed and addon_tiles");
 
     press_rows_tests();
+    swap_in_piece_tests();
     take_seats_tests();
     drs_swap_tests();
     warmer_swap_tests();

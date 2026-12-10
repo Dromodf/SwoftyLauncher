@@ -139,6 +139,7 @@ void stock_only_tests(const std::string &regs);
 void virtual_list_tests(const std::string &regs);
 void composed_pin_tests(const std::string &regs);
 void composed_list_tests(const std::string &regs);
+void marked_piece_tests(const std::string &regs);
 void setup_mode_cap_tests(const std::string &regs);
 void late_write_tests(const std::string &regs);
 void ahead_tests(const std::string &regs);
