@@ -145,7 +145,8 @@ void on_list_built(safetyhook::Context &c)
     uint64_t hole = first_hole(c.rsi, total);
     if (hole < total && holes.fetch_add(1) < CHECK_LINES)
         swofty::log("[cap] vehicle system: slot %llu of %llu is empty or its car or FuelECU is, which vtable slot 25 and "
-                    "the fuel reader read unchecked", (unsigned long long)hole, (unsigned long long)total);
+                    "the fuel reader read unchecked",
+                    (unsigned long long)hole, (unsigned long long)total);
 }
 
 void run_view(void *controller, uint64_t rdx, uint64_t vehicles, uint32_t id)
