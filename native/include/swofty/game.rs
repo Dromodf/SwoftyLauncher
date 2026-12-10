@@ -14721,6 +14721,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_VehicleSystem_ResetAllCarsState: Binding = Binding {
+        id: "Game_VehicleSystem_ResetAllCarsState",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_VendorA_Initialise: Binding = Binding {
         id: "Game_VendorA_Initialise",
         kind: "func",
