@@ -11,10 +11,11 @@ The sites come from three places in native/src (core, loader, gamelog):
 - tools/patch_sites.txt, which names the targets of every other line that writes code: a safetyhook create, a gated
   install (runtime/loader/hook_install.hpp), a VirtualProtect that grants write access, a patch set byte write, a
   WriteProcessMemory, and each line a "helper" pattern in the list matches; the capacity relocation writes name the
-  accessor tables of the plans ({"<binding>", cap::Field::<field>, ...}), which may hold none yet; a function-scoped
-  row ({.site = "<label>", ..., .fn = {"<function binding>", <FnAt table>}}) is its function's binding plus the
-  offset its FnAt table gives for each build (core/runtime/build_proof.hpp KNOWN ties a build to its PE timestamp),
-  and a build without an offset gets no site, since the plan does not apply there;
+  accessor tables of the plans ({"<binding>", cap::Field::<field>, ...}) and their ready sites (.ready = "<binding>"),
+  which may hold none yet; a function-scoped row ({.site = "<label>", ..., .fn = {"<function binding>", <FnAt
+  table>}}) is its function's binding plus the offset its FnAt table gives for each build
+  (core/runtime/build_proof.hpp KNOWN ties a build to its PE timestamp), and a build without an offset gets no site,
+  since the plan does not apply there;
 - the binding sets, which give each binding's site on each build.
 
 --check fails on a line that writes code and is not listed, on an entry whose line is gone, on a target that names
@@ -44,7 +45,8 @@ PRIMITIVES = re.compile(r'safetyhook::(?:InlineHook|MidHook)::create\(|safetyhoo
                         r'|\bwrite_bytes\(|\bWriteProcessMemory\(')
 WRITES = {'inline', 'mid', 'call', 'vtable', 'import'}
 NO_SITE = {'via', 'outside', 'none'}
-TARGET_WORDS = {'sig', 'sigs-in', 'binding', 'binding-consts', 'accessors-in', 'spec', 'rel32', 'prologue', 'import', 'tag'}
+TARGET_WORDS = {'sig', 'sigs-in', 'binding', 'binding-consts', 'accessors-in', 'ready-in', 'spec', 'rel32', 'prologue', 'import',
+                'tag'}
 ACCESSOR = re.compile(r'\{\s*"([^"]+)"\s*,\s*(?:cap::|capacity::|swofty_core::capacity::)?Field::\w+\b')
 CAP = r'(?:cap::|capacity::|swofty_core::capacity::)?'
 CAP_PREFIX = CAP
@@ -56,6 +58,7 @@ FN_ROW = re.compile(r'\{\s*' + CAP + r'(?:runtime::build_proof::)?Build::(\w+)\s
 KNOWN_BUILD = re.compile(r'\{\s*Build::(\w+)\s*,\s*"[^"]*"\s*,\s*(\d+)u?\s*,')
 BUILD_PROOF = 'core/runtime/build_proof.hpp'
 BUILDS = None
+READY = re.compile(r'\.ready\s*=\s*"([^"]+)"')
 
 KINDS = {'WRAP': 'inline', 'SITE': 'mid', 'VTABLE': 'vtable', 'REDIRECT': 'call', 'PATCH': 'bytes'}
 MIXIN_ENTRY = re.compile(r'\{\s*(?P<target>[A-Za-z_][\w:]*|"[^"]*")\s*,\s*(?:SWOFTY_MIXIN_WITH_ARG\(\s*SWOFTY_MIXIN_'
@@ -352,14 +355,15 @@ def entry_sites(e, ids):
                     raise Fail(f'patch_sites.txt:{e["n"]}: no "{n} = <string>" in {src}')
                 for b in found:
                     binding(src, b)
-        elif w == 'accessors-in':
+        elif w in ('accessors-in', 'ready-in'):
             tables = True
+            rows = ACCESSOR if w == 'accessors-in' else READY
             for g in names():
                 paths = sorted(rel(f) for f in glob.glob(os.path.join(SRC, g))) if any(c in g for c in '*?[') else [g]
                 for path in paths:
                     text = read(path)
-                    scoped = fn_accessors(path, text, e['n'])
-                    for b in ACCESSOR.findall(text):
+                    scoped = fn_accessors(path, text, e['n']) if w == 'accessors-in' else []
+                    for b in rows.findall(text):
                         binding(path, b)
                     for label, fn, offsets in scoped:
                         binding(path, fn)
