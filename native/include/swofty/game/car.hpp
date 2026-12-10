@@ -596,6 +596,8 @@ using Car_SuspensionDamage_OnCollision_t = void(void *susp_damage, void *contact
 inline constexpr fn<"Car_SuspensionDamage_OnCollision", Car_SuspensionDamage_OnCollision_t> Car_SuspensionDamage_OnCollision{}; // L2 experimental
 inline constexpr address<"Car_Systems_FindOrCreate"> Car_Systems_FindOrCreate{}; // L2 experimental
 inline constexpr address<"Car_Systems_Reset_Thunk"> Car_Systems_Reset_Thunk{}; // L3 stable
+using Car_TerminalDamage_UpdateVehicle_t = void(void *system, uint8_t veh);
+inline constexpr fn<"Car_TerminalDamage_UpdateVehicle", Car_TerminalDamage_UpdateVehicle_t> Car_TerminalDamage_UpdateVehicle{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetChassisZCom"> Car_Tuning_SetChassisZCom{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetEngineBrakingAndRadiator"> Car_Tuning_SetEngineBrakingAndRadiator{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetFinalDrive"> Car_Tuning_SetFinalDrive{}; // L2 experimental
@@ -655,6 +657,7 @@ inline constexpr site<"site_Car_LiveCarBuilt"> site_Car_LiveCarBuilt{}; // L3 st
 inline constexpr site<"site_Car_RearWingRenderFraction"> site_Car_RearWingRenderFraction{}; // L2 experimental
 inline constexpr site<"site_Car_RegisterVehicleId"> site_Car_RegisterVehicleId{}; // L3 experimental
 inline constexpr site<"site_Car_SetupTuningApplied"> site_Car_SetupTuningApplied{}; // L3 stable
+inline constexpr site<"site_Car_TerminalDamage_RecordAppend"> site_Car_TerminalDamage_RecordAppend{}; // L2 experimental
 inline constexpr site<"site_Car_UpgradeSectionApplyCall"> site_Car_UpgradeSectionApplyCall{}; // L2 experimental
 inline constexpr site<"site_Car_VehicleTableRemove"> site_Car_VehicleTableRemove{}; // L3 stable
 inline constexpr vtable<"vt_Car_SystemsContainer", 1> vt_Car_SystemsContainer{}; // L2 experimental
