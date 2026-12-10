@@ -1247,6 +1247,8 @@ using Game_Rnd_CalcUpgradeTypeProgress_t = float(void *const *instances, uint8_t
 inline constexpr fn<"Game_Rnd_CalcUpgradeTypeProgress", Game_Rnd_CalcUpgradeTypeProgress_t> Game_Rnd_CalcUpgradeTypeProgress{}; // L2 experimental
 using Game_Rnd_FillVehicleUpgrades_t = void(void *component, uint8_t car, uint8_t a3, uint8_t a4);
 inline constexpr fn<"Game_Rnd_FillVehicleUpgrades", Game_Rnd_FillVehicleUpgrades_t> Game_Rnd_FillVehicleUpgrades{}; // L2 experimental
+using Game_RollingStartSystem_PlaceVehicle_t = void(void *sys, uint8_t car, bool skip_gap, bool charge, bool place);
+inline constexpr fn<"Game_RollingStartSystem_PlaceVehicle", Game_RollingStartSystem_PlaceVehicle_t> Game_RollingStartSystem_PlaceVehicle{}; // L2 experimental
 inline constexpr address<"Game_RttTaskManager_CleanupTask"> Game_RttTaskManager_CleanupTask{}; // L2 experimental
 inline constexpr address<"Game_RttTaskManager_OnTaskComplete"> Game_RttTaskManager_OnTaskComplete{}; // L2 experimental
 inline constexpr address<"Game_RttTaskManager_ProcessCompletedTasks"> Game_RttTaskManager_ProcessCompletedTasks{}; // L2 experimental
