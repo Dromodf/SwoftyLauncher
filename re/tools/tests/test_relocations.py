@@ -293,6 +293,52 @@ class Extensions(unittest.TestCase):
         self.assertIn('do not name the walk start', out)
         self.assertIn('is not an instruction before the step', out)
 
+    def test_overlaps_refuses_rows_of_two_plans_on_the_same_bytes(self):
+        mine = self.write('mine.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'ext_count', '0xc20', '', '', '.xtls', 'scan', 'count'],
+            [hex(BASE + EXT_INDEX), 'ext_index', '0x70', '', '', '.xtls', 'scan', 'record offset, hooked to +0x6'],
+        ]))
+        apart = self.write('apart.tsv', tsv([
+            [hex(BASE + EXT_SCALED), 'ext_scaled', '0xb0', '', '', '.xtls', 'scan', 'another table'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_overlaps, tsv=[mine, apart], kb=self.exe)
+        self.assertEqual(code, 0, out)
+        self.assertIn('3 patched rows in 2 plan(s), 0 problem(s)', out)
+        same = self.write('same.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'ext_count', '0xc20', '', '', '.xtls', 'scan', 'the same count'],
+            [hex(BASE + EXT_INDEX + 4), 'disp', '0x0', '', '', '.xtls', 'scan', 'inside the other plan\'s hooked span'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_overlaps, tsv=[mine, same], kb=self.exe)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count('two plans patch the same bytes'), 2, out)
+
+    def test_overlaps_takes_a_plan_s_hooks(self):
+        hooks = self.write('hooks.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'hook', '', '', 'Some_Function', '.xtls', 'scan', 'a finish hook at its entry'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=hooks, kb=self.exe)
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cmd(relocations.cmd_emit, tsv=hooks)
+        self.assertEqual(out.strip(), '', out)
+        other = self.write('other.tsv', tsv([
+            [hex(BASE + EXT_COUNT + 4), 'disp', '0x0', '', '', '.xtls', 'scan', 'inside the hook of another plan'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_overlaps, tsv=[hooks, other], kb=self.exe)
+        self.assertEqual(code, 1)
+        self.assertIn('two plans patch the same bytes', out)
+
+    def test_overlaps_lets_one_plan_share_an_instruction_but_not_a_hooked_span(self):
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'ext_count', '0xc20', '', '', '.xtls', 'scan', 'count'],
+            [hex(BASE + EXT_COUNT), 'disp', '0xc20', '', '', '.xtls', 'scan', 'in place, the same instruction'],
+            [hex(BASE + EXT_INDEX), 'ext_index', '0x70', '', '', '.xtls', 'scan', 'hooked'],
+            [hex(BASE + EXT_INDEX + 4), 'disp', '0x0', '', '', '.xtls', 'scan', 'inside the hooked span'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_overlaps, tsv=[path], kb=self.exe)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count('FAIL'), 1, out)
+        self.assertIn('a hooked span of one plan holds another accessor', out)
+
     def test_emit_writes_extension_rows(self):
         path = self.write('plan.tsv', tsv([
             [hex(BASE + EXT_COUNT), 'ext_count', '0xc20', '', 'site_Count', '.xtls', 'scan', ''],
