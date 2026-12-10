@@ -33,8 +33,6 @@ constexpr cap::FnAt AT_142F444EF[] = {{cap::Build::kb, 0xdf, "488b8680010000"}, 
 static_assert(cap::fn_table_ok(AT_142F444EF));
 constexpr cap::FnAt AT_142F44510[] = {{cap::Build::kb, 0x100, "488b940eb0000000"}, {cap::Build::steam_1_0_145, 0x100, "488b940eb0000000"}, {cap::Build::ea, 0x100, "488b940eb0000000"}, {cap::Build::ea_1_0_145, 0x100, "488b940eb0000000"}};
 static_assert(cap::fn_table_ok(AT_142F44510));
-constexpr cap::FnAt AT_1436AE48D[] = {{cap::Build::kb, 0x1d, "488b84d0b0000000"}, {cap::Build::steam_1_0_145, 0x1d, "488b84d0b0000000"}, {cap::Build::ea, 0x1d, "488b84d0b0000000"}, {cap::Build::ea_1_0_145, 0x1d, "488b84d0b0000000"}};
-static_assert(cap::fn_table_ok(AT_1436AE48D));
 constexpr cap::FnAt AT_1436AE6CF[] = {{cap::Build::kb, 0x7f, "4839b980010000"}, {cap::Build::steam_1_0_145, 0x7f, "4839b980010000"}, {cap::Build::ea, 0x7f, "4839b980010000"}, {cap::Build::ea_1_0_145, 0x7f, "4839b980010000"}};
 static_assert(cap::fn_table_ok(AT_1436AE6CF));
 constexpr cap::FnAt AT_1436AE6D8[] = {{cap::Build::kb, 0x88, "488b8cf9b0000000"}, {cap::Build::steam_1_0_145, 0x88, "488b8cf9b0000000"}, {cap::Build::ea, 0x88, "488b8cf9b0000000"}, {cap::Build::ea_1_0_145, 0x88, "488b8cf9b0000000"}};
@@ -96,7 +94,7 @@ constexpr cap::Accessor ACCESSORS[] = {
     {.site = "Game_VehicleSystem_ResetAllCarsState+0x100", .field = cap::Field::ext_scaled, .old_value = 0xb0, .fn = {"Game_VehicleSystem_ResetAllCarsState", AT_142F44510}},
     {"site_Game_VehicleSystem_CarsStateBitCount", cap::Field::ext_count, 0x180},
     {"site_Game_VehicleSystem_CarsStateBitSlot", cap::Field::ext_scaled, 0xb0},
-    {.site = "Sess_Get_VehicleTrackFactor+0x1d", .field = cap::Field::ext_scaled, .old_value = 0xb0, .fn = {"Sess_Get_VehicleTrackFactor", AT_1436AE48D}},
+    {"site_Sess_VehicleTrackFactor_VehicleSlot", cap::Field::ext_scaled, 0xb0},
     {.site = "Sess_Get_CarScaledTrackOrPracticeMetric+0x7f", .field = cap::Field::ext_count, .old_value = 0x180, .fn = {"Sess_Get_CarScaledTrackOrPracticeMetric", AT_1436AE6CF}},
     {.site = "Sess_Get_CarScaledTrackOrPracticeMetric+0x88", .field = cap::Field::ext_scaled, .old_value = 0xb0, .fn = {"Sess_Get_CarScaledTrackOrPracticeMetric", AT_1436AE6D8}},
     {.site = "Game_Read_DistanceTravelledConfig+0xa4c", .field = cap::Field::ext_count, .old_value = 0x180, .fn = {"Game_Read_DistanceTravelledConfig", AT_14376290C}},

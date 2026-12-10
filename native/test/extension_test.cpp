@@ -194,8 +194,7 @@ static void counts()
     expect(p.ok && p.hooked && p.to == 0x390, "an ext_index imul by the stride is hooked with the records' gap");
     imul.imm = 0x68;
     expect(!cap::patch(DAMAGE, l, index[0], imul, {}).ok, "an imul by another stride is refused");
-    constexpr cap::Accessor scaled[] = {{"site_s", cap::Field::ext_scaled, 0x50},
-                                        {"site_p", cap::Field::ext_scaled, 0x50, 0}};
+    constexpr cap::Accessor scaled[] = {{"site_s", cap::Field::ext_scaled, 0x50}, {"site_p", cap::Field::ext_scaled, 0x50, 0}};
     p = cap::patch(DAMAGE, l, scaled[0], disp(0x50, 4), {});
     expect(p.ok && p.hooked && p.to == 0x390, "an ext_scaled at the table's offset is hooked with the records' gap");
     p = cap::patch(DAMAGE, l, scaled[1], disp(0, 0), {});
