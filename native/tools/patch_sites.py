@@ -11,7 +11,8 @@ The sites come from three places in native/src (core, loader, gamelog):
 - tools/patch_sites.txt, which names the targets of every other line that writes code: a safetyhook create, a gated
   install (runtime/loader/hook_install.hpp), a VirtualProtect that grants write access, a patch set byte write, a
   WriteProcessMemory, and each line a "helper" pattern in the list matches; the capacity relocation writes name the
-  accessor tables of the plans ({"<binding>", cap::Field::<field>, ...}), which may hold none yet;
+  accessor tables of the plans ({"<binding>", cap::Field::<field>, ...}) and their ready sites (.ready = "<binding>"),
+  which may hold none yet;
 - the binding sets, which give each binding's site on each build.
 
 --check fails on a line that writes code and is not listed, on an entry whose line is gone, on a target that names
@@ -41,8 +42,10 @@ PRIMITIVES = re.compile(r'safetyhook::(?:InlineHook|MidHook)::create\(|safetyhoo
                         r'|\bwrite_bytes\(|\bWriteProcessMemory\(')
 WRITES = {'inline', 'mid', 'call', 'vtable', 'import'}
 NO_SITE = {'via', 'outside', 'none'}
-TARGET_WORDS = {'sig', 'sigs-in', 'binding', 'binding-consts', 'accessors-in', 'spec', 'rel32', 'prologue', 'import', 'tag'}
+TARGET_WORDS = {'sig', 'sigs-in', 'binding', 'binding-consts', 'accessors-in', 'ready-in', 'spec', 'rel32', 'prologue', 'import',
+                'tag'}
 ACCESSOR = re.compile(r'\{\s*"([^"]+)"\s*,\s*(?:cap::|capacity::|swofty_core::capacity::)?Field::\w+\b')
+READY = re.compile(r'\.ready\s*=\s*"([^"]+)"')
 
 KINDS = {'WRAP': 'inline', 'SITE': 'mid', 'VTABLE': 'vtable', 'REDIRECT': 'call', 'PATCH': 'bytes'}
 MIXIN_ENTRY = re.compile(r'\{\s*(?P<target>[A-Za-z_][\w:]*|"[^"]*")\s*,\s*(?:SWOFTY_MIXIN_WITH_ARG\(\s*SWOFTY_MIXIN_'
@@ -309,12 +312,13 @@ def entry_sites(e, ids):
                     raise Fail(f'patch_sites.txt:{e["n"]}: no "{n} = <string>" in {src}')
                 for b in found:
                     binding(src, b)
-        elif w == 'accessors-in':
+        elif w in ('accessors-in', 'ready-in'):
             tables = True
+            rows = ACCESSOR if w == 'accessors-in' else READY
             for g in names():
                 paths = sorted(rel(f) for f in glob.glob(os.path.join(SRC, g))) if any(c in g for c in '*?[') else [g]
                 for path in paths:
-                    for b in ACCESSOR.findall(read(path)):
+                    for b in rows.findall(read(path)):
                         binding(path, b)
         elif w == 'spec':
             for n in names():

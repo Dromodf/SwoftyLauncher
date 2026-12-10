@@ -274,6 +274,13 @@ class Check(Fixture):
         put(self.list, LIST + RELOCATE_ENTRY)
         self.assertEqual(self.problems(), [])
 
+    def test_ready_sites_name_bindings(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS + 'constexpr cap::Plan P{.ready = "site_Nope"};\n')
+        put(self.list, LIST + RELOCATE_ENTRY.replace('accessors-in', 'ready-in'))
+        bad = self.problems()
+        self.assertTrue(any('site_Nope is not a binding' in b for b in bad), bad)
+
     def test_accessor_rows_name_bindings(self):
         self.write('core/a/relocate.cpp', RELOCATE)
         self.write('core/a/plans.cpp', PLANS.replace('"Game_Call"', '"Game_Nope"'))
@@ -315,6 +322,15 @@ class Generate(Fixture):
         size = rows[(KB_SHA, 'site_Game', 'bytes')]
         self.assertEqual((size['rva'], size['length'], size['owner']), (0x5100, 8, 'core/a/plans.cpp'))
         self.assertEqual(rows[(KB_SHA, 'Game_Call', 'bytes')]['rva'], 0x5200)
+
+    def test_ready_rows(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS + 'constexpr cap::Plan P{.ready = "site_Game"};\n')
+        put(self.list, LIST + RELOCATE_ENTRY.replace('accessors-in', 'ready-in'))
+        _, rows = self.generate()
+        ready = rows[(KB_SHA, 'site_Game', 'bytes')]
+        self.assertEqual((ready['rva'], ready['owner']), (0x5100, 'core/a/plans.cpp'))
+        self.assertNotIn((KB_SHA, 'Game_Call', 'bytes'), rows)
 
     def test_signature_sites_stay_unresolved(self):
         _, rows = self.generate()
