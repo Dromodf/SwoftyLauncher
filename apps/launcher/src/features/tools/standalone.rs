@@ -25,14 +25,53 @@ const CREATOR_DOCS: &str = "https://launcher.swofty.net/reference/tools/publishi
 pub(super) struct Standalone {
     installed: Option<Result<Vec<Tool>, String>>,
     catalog: Option<Vec<catalog::Listing>>,
+    catalog_loading: bool,
+    catalog_error: Option<String>,
     busy: bool,
     running: BTreeSet<String>,
     lobby_channels: BTreeMap<String, SyncSender<Snapshot>>,
 }
 
+impl super::Carousel {
+    pub(crate) fn new(data: &std::path::Path) -> Self {
+        Self {
+            standalone: Standalone {
+                installed: Some(Tools::new(data).list().map_err(|e| e.to_string())),
+                ..Standalone::default()
+            },
+            ..Self::default()
+        }
+    }
+}
+
 impl Shell {
     pub(crate) fn standalone_tools_busy(&self) -> bool {
         self.tools.standalone.busy || !self.tools.standalone.running.is_empty()
+    }
+
+    pub(crate) fn has_installed_tools(&self) -> bool {
+        self.tools
+            .standalone
+            .installed
+            .as_ref()
+            .is_some_and(|items| items.as_ref().is_ok_and(|tools| !tools.is_empty()))
+    }
+
+    pub(crate) fn enter_tools(&mut self, cx: &mut Context<Self>) {
+        if !self.tools.standalone.busy {
+            self.set_tool_inventory(Tools::new(&self.store.root).list().map_err(|e| e.to_string()));
+        }
+        if self.tools.standalone.catalog.is_none() {
+            self.fetch_tool_catalog(cx);
+        }
+    }
+
+    fn set_tool_inventory(&mut self, installed: Result<Vec<Tool>, String>) {
+        let had_tools = self.has_installed_tools();
+        self.tools.standalone.installed = Some(installed);
+        if had_tools != self.has_installed_tools() {
+            self.navigation.cursor = None;
+        }
     }
 
     pub(crate) fn publish_tool_lobbies(&self) {
@@ -52,15 +91,7 @@ impl Shell {
         }
     }
 
-    pub(crate) fn standalone_tools(
-        &mut self,
-        p: Palette,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        if self.tools.standalone.installed.is_none() && !self.tools.standalone.busy {
-            self.change_tools(window, cx, |_| Ok(None));
-        }
+    pub(crate) fn standalone_tools(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let state = &self.tools.standalone;
         let installed = state.installed.as_ref().and_then(|items| items.as_ref().ok());
         let actions = h_flex()
@@ -81,8 +112,8 @@ impl Shell {
                     } else {
                         tr("Browse catalog")
                     })
-                    .disabled(state.busy)
-                    .on_click(cx.listener(|this, _, window, cx| this.fetch_tool_catalog(window, cx))),
+                    .disabled(state.catalog_loading)
+                    .on_click(cx.listener(|this, _, _, cx| this.fetch_tool_catalog(cx))),
             )
             .child(
                 Button::new("tool-publish")
@@ -113,6 +144,12 @@ impl Shell {
             for tool in installed {
                 section = section.child(self.installed_tool(tool, p, cx));
             }
+        }
+        if state.catalog_loading {
+            section = section.child(div().text_color(p.text_muted).child(tr("Loading Tool catalog…")));
+        }
+        if let Some(error) = &state.catalog_error {
+            section = section.child(div().text_color(p.text_muted).child(error.clone()));
         }
         if let Some(catalog) = &state.catalog {
             section = section.child(
@@ -156,11 +193,11 @@ impl Shell {
                             let listing = listing.clone();
                             this.change_tools(window, cx, move |tools| {
                                 tools.install_release(&listing).map(|item| {
-                                    Some(trf!(
+                                    trf!(
                                         "Installed {name} {version}",
                                         name = item.manifest.name,
                                         version = item.manifest.version
-                                    ))
+                                    )
                                 })
                             });
                         })),
@@ -223,7 +260,7 @@ impl Shell {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let id = remove.clone();
                         this.change_tools(window, cx, move |tools| {
-                            tools.remove(&id).map(|()| Some(tr("Tool removed").to_owned()))
+                            tools.remove(&id).map(|()| tr("Tool removed").to_owned())
                         });
                     })),
             );
@@ -265,11 +302,11 @@ impl Shell {
             this.update_in(cx, |this, window, cx| {
                 this.change_tools(window, cx, move |tools| {
                     tools.install(&path).map(|item| {
-                        Some(trf!(
+                        trf!(
                             "Installed {name} {version}",
                             name = item.manifest.name,
                             version = item.manifest.version
-                        ))
+                        )
                     })
                 });
             })
@@ -282,7 +319,7 @@ impl Shell {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-        change: impl FnOnce(&Tools) -> swofty_core::Result<Option<String>> + Send + 'static,
+        change: impl FnOnce(&Tools) -> swofty_core::Result<String> + Send + 'static,
     ) {
         if self.tools.standalone.busy {
             return;
@@ -298,12 +335,11 @@ impl Shell {
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.tools.standalone.installed = Some(installed);
+                this.set_tool_inventory(installed);
                 this.tools.standalone.busy = false;
                 match result {
-                    Ok(Some(message)) => window.notify(Notification::success(message), cx),
+                    Ok(message) => window.notify(Notification::success(message), cx),
                     Err(e) => window.notify(Notification::error(e.to_string()), cx),
-                    Ok(None) => {}
                 }
                 cx.notify();
             })
@@ -313,21 +349,24 @@ impl Shell {
         cx.notify();
     }
 
-    fn fetch_tool_catalog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tools.standalone.busy {
+    fn fetch_tool_catalog(&mut self, cx: &mut Context<Self>) {
+        let state = &mut self.tools.standalone;
+        if state.catalog_loading {
             return;
         }
-        self.tools.standalone.busy = true;
-        cx.spawn_in(window, async move |this, cx| {
+        state.catalog_loading = true;
+        state.catalog_error = None;
+        cx.spawn(async move |this, cx| {
             let catalog = cx
                 .background_executor()
                 .spawn(async { catalog::Catalog::fetch() })
                 .await;
-            this.update_in(cx, |this, window, cx| {
-                this.tools.standalone.busy = false;
+            this.update(cx, |this, cx| {
+                let state = &mut this.tools.standalone;
+                state.catalog_loading = false;
                 match catalog {
                     Ok(catalog) => {
-                        this.tools.standalone.catalog = Some(
+                        state.catalog = Some(
                             catalog
                                 .tools
                                 .into_iter()
@@ -338,7 +377,7 @@ impl Shell {
                                 .collect(),
                         );
                     }
-                    Err(e) => window.notify(Notification::error(e.to_string()), cx),
+                    Err(e) => state.catalog_error = Some(e.to_string()),
                 }
                 cx.notify();
             })
