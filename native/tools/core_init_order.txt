@@ -13,6 +13,7 @@
 init
   src/core/capacity/pit_stream_trace.cpp
   src/core/capacity/pit_lane.cpp
+  src/core/guards/ai/ai_vehicle_slots_guard.cpp
   src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
@@ -415,6 +416,7 @@ exit
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
   src/core/audio/radio.cpp
   src/core/frontend/showroom_tiles.cpp
+  src/core/guards/ai/ai_vehicle_slots_guard.cpp
   src/core/capacity/pit_lane.cpp
   src/core/capacity/pit_stream_trace.cpp
 mixins
