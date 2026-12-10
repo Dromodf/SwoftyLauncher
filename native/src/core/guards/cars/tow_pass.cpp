@@ -26,8 +26,9 @@
 // and the step from xmm6 and the stack, which hold what they held on entry.
 //
 // SWOFTY_TOW_PASS_CHECK=1 (diagnostics) also runs the core's pass beside the game's up to 26 cars, writes nothing, and
-// compares the two at site_Car_PhysicsPreAdvance_CarsAdvance. `[tow] check` lines give the passes compared, the cars
-// that were towed and the cars whose fields differ, the first 8 in full.
+// compares the two at site_Car_PhysicsPreAdvance_CarsAdvance. `[tow] check` lines, at 1, 4, 16, ... steps and every 30
+// seconds, give the steps compared, the cars compared over them, the pairs that pulled (a car in another's tow), the
+// cars towed and the cars whose fields differ, the first 8 in full.
 //
 // SWOFTY_TOW_PASS=0 turns it off.
 
@@ -42,6 +43,7 @@ constexpr const char *START = "site_Car_PhysicsPreAdvance_TowStart";
 constexpr const char *ADVANCE = "site_Car_PhysicsPreAdvance_CarsAdvance";
 constexpr const char *CHECK_ENV = "SWOFTY_TOW_PASS_CHECK";
 constexpr uint32_t SHOWN = 8;
+constexpr uint64_t SUMMARY_MS = 30000;
 
 constexpr const char *GATE_BINDINGS[] = {START, ADVANCE};
 const runtime::build_proof::Gate GATE{"the slipstream pass", &tp::FIELDS, GATE_BINDINGS};
@@ -54,11 +56,12 @@ std::atomic<uint32_t> last_cars{0};
 struct Check {
     bool armed = false;
     uint32_t n = 0;
+    uint32_t pairs = 0;
     uintptr_t cars[tp::CARS] = {};
     tp::Tow want[tp::CARS] = {};
 };
 thread_local Check *pending = nullptr;
-std::atomic<uint64_t> passes{0}, towed{0}, differing{0};
+std::atomic<uint64_t> steps{0}, compared_cars{0}, pulled{0}, towed{0}, differing{0}, summary_at{0};
 
 template <class T> T load(uintptr_t address)
 {
@@ -117,11 +120,17 @@ uint32_t solve(const uintptr_t *table, uint32_t n, float dt, uintptr_t *cars, tp
         cars[i] = table[i];
         read(cars[i], in[i]);
     }
-    tp::solve(in, n, dt, out);
-    return n;
+    return tp::solve(in, n, dt, out);
 }
 
-bool counted(uint64_t pass) { return pass && (pass & (pass - 1)) == 0 && (__builtin_ctzll(pass) % 2) == 0; }
+bool summary_due(uint64_t step)
+{
+    uint64_t now = GetTickCount64(), last = summary_at.load();
+    bool power = (step & (step - 1)) == 0 && (__builtin_ctzll(step) % 2) == 0;
+    if (!power && now - last < SUMMARY_MS)
+        return false;
+    return summary_at.compare_exchange_strong(last, now) || power;
+}
 
 void start(SwoftyContext *c)
 {
@@ -131,7 +140,8 @@ void start(SwoftyContext *c)
     if (n > tp::STOCK_CARS) {
         uintptr_t cars[tp::CARS];
         tp::Tow out[tp::CARS];
-        n = solve(table, n, dt, cars, out);
+        solve(table, n, dt, cars, out);
+        n = n < tp::CARS ? n : tp::CARS;
         for (uint32_t i = 0; i < n; i++)
             write(cars[i], out[i]);
         if (last_cars.exchange(n) != n)
@@ -144,7 +154,8 @@ void start(SwoftyContext *c)
         return;
     if (!pending)
         pending = new Check;
-    pending->n = solve(table, n, dt, pending->cars, pending->want);
+    pending->pairs = solve(table, n, dt, pending->cars, pending->want);
+    pending->n = n;
     pending->armed = true;
 }
 
@@ -153,7 +164,7 @@ void compared(SwoftyContext *)
     if (!pending || !pending->armed)
         return;
     pending->armed = false;
-    uint64_t pass = passes.fetch_add(1) + 1, led = 0;
+    uint64_t step = steps.fetch_add(1) + 1, led = 0;
     for (uint32_t i = 0; i < pending->n; i++) {
         tp::Tow got = written(pending->cars[i]);
         const tp::Tow &want = pending->want[i];
@@ -162,15 +173,18 @@ void compared(SwoftyContext *)
         if (!fields)
             continue;
         if (differing.fetch_add(1) < SHOWN)
-            swofty::log("[tow] check: pass %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x "
+            swofty::log("[tow] check: step %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x "
                         "leader %u, core %08x %08x %08x %u",
-                        (unsigned long long)pass, i, pending->n, fields, tp::float_bits(got.factor), tp::float_bits(got.time),
+                        (unsigned long long)step, i, pending->n, fields, tp::float_bits(got.factor), tp::float_bits(got.time),
                         tp::float_bits(got.gap), got.leader, tp::float_bits(want.factor), tp::float_bits(want.time),
                         tp::float_bits(want.gap), want.leader);
     }
+    uint64_t cars_now = compared_cars.fetch_add(pending->n) + pending->n;
+    uint64_t pulled_now = pulled.fetch_add(pending->pairs) + pending->pairs;
     uint64_t towed_now = towed.fetch_add(led) + led;
-    if (counted(pass))
-        swofty::log("[tow] check: %llu passes compared, %llu cars towed, %llu cars differ", (unsigned long long)pass,
+    if (summary_due(step))
+        swofty::log("[tow] check: %llu steps compared (%llu cars, %llu pairs pulled, %llu cars towed), %llu cars differ",
+                    (unsigned long long)step, (unsigned long long)cars_now, (unsigned long long)pulled_now,
                     (unsigned long long)towed_now, (unsigned long long)differing.load());
 }
 

@@ -184,8 +184,8 @@
 
 [log cars/tow_pass.cpp]
 [tow] slipstream pass: %u cars, more than the game's pass holds (%u): the core runs it
-[tow] check: pass %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x leader %u, core %08x %08x %08x %u
-[tow] check: %llu passes compared, %llu cars towed, %llu cars differ
+[tow] check: step %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x leader %u, core %08x %08x %08x %u
+[tow] check: %llu steps compared (%llu cars, %llu pairs pulled, %llu cars towed), %llu cars differ
 [tow] check on (%s): the core's pass runs beside the game's up to %u cars and the two are compared
 
 [log cars/tyre_curve_guard.cpp]

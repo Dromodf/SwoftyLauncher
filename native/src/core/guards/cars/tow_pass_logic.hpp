@@ -116,10 +116,12 @@ inline float rcp(float x) { return _mm_cvtss_f32(_mm_rcp_ss(_mm_set_ss(x))); }
 
 __attribute__((target("sse4.1"))) inline float dot4(__m128 a, __m128 b) { return _mm_cvtss_f32(_mm_dp_ps(a, b, 0xff)); }
 
-// The pass over cars[0, n) after a step of dt seconds: out[i] is what the game's pass leaves in car i's core aero.
-__attribute__((target("sse4.1"))) inline void solve(const Car *cars, uint32_t n, float dt, Tow *out)
+// The pass over cars[0, n) after a step of dt seconds: out[i] is what the game's pass leaves in car i's core aero. It
+// returns how many pairs pulled (a car in another's tow, pull above 0).
+__attribute__((target("sse4.1"))) inline uint32_t solve(const Car *cars, uint32_t n, float dt, Tow *out)
 {
     float reach[CARS], reach_rcp[CARS];
+    uint32_t pairs = 0;
     n = n < CARS ? n : CARS;
     for (uint32_t i = 0; i < n; i++) {
         out[i] = Tow{};
@@ -130,7 +132,7 @@ __attribute__((target("sse4.1"))) inline void solve(const Car *cars, uint32_t n,
         reach_rcp[i] = rcp(reach[i]);
     }
     if (n < 2)
-        return;
+        return 0;
     for (uint32_t b = 0; b < n; b++) {
         const Car &f = cars[b];
         if (!f.racing || !f.may_tow)
@@ -161,6 +163,7 @@ __attribute__((target("sse4.1"))) inline void solve(const Car *cars, uint32_t n,
             const float clamped = 1.0f < pull ? 1.0f : pull;
             if (!(clamped > 0.0f))
                 continue;
+            pairs++;
             out[b].factor = (1.0f - clamped) * out[b].factor;
             out[b].time = time;
             if (!(pull > best))
@@ -171,6 +174,7 @@ __attribute__((target("sse4.1"))) inline void solve(const Car *cars, uint32_t n,
             out[b].led = true;
         }
     }
+    return pairs;
 }
 
 // The same bits, a NaN matching any NaN.

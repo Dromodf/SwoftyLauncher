@@ -85,7 +85,7 @@ static void gates()
     cars[1].racing = false;
     tp::solve(cars, 2, 0.5f, out);
     CHECK(!out[1].led);
-    tp::solve(cars, 1, 0.5f, out);
+    CHECK(tp::solve(cars, 1, 0.5f, out) == 0);
     CHECK(out[0].factor == 1.0f && !out[0].led);
 
     const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -116,7 +116,7 @@ static void strongest_pull_leads()
 {
     tp::Car cars[3] = {car(1, 0), car(2, -1.0f), car(3, -2.0f)};
     tp::Tow out[3];
-    tp::solve(cars, 3, 0.5f, out);
+    CHECK(tp::solve(cars, 3, 0.5f, out) == 3);
     CHECK(out[2].led && out[2].leader == 2);
     CHECK(close_to(out[2].gap, 1.0f, 1e-6f));
     float pull_far = 1.0f - (0.0f - (0.01f + -2.0f)) * tp::rcp(2.0f);
@@ -128,14 +128,15 @@ static void strongest_pull_leads()
 }
 
 // Sixty cars a metre apart: each is towed by the car ahead, with no car n and n + 32 sharing a slot as in the game's
-// 32-bit mask, and the front car by none.
+// 32-bit mask, and the front car by none. The car two ahead (1.99 m along its velocity, its wake reaches 2 m) pulls too,
+// barely, so every car from the third on has two pairs; with car 39 out, it pulls none and 40 and 41 lose one each.
 static void sixty_cars()
 {
     static tp::Car cars[60];
     static tp::Tow out[60];
     for (uint32_t i = 0; i < 60; i++)
         cars[i] = car(uint8_t(i), -float(i));
-    tp::solve(cars, 60, 0.5f, out);
+    CHECK(tp::solve(cars, 60, 0.5f, out) == 1 + 58 * 2);
     CHECK(!out[0].led && out[0].factor == 1.0f);
     for (uint32_t i = 1; i < 60; i++) {
         CHECK(out[i].led && out[i].leader == i - 1);
@@ -147,7 +148,7 @@ static void sixty_cars()
     CHECK(out[1].factor > out[2].factor);
 
     cars[39].racing = false;
-    tp::solve(cars, 60, 0.5f, out);
+    CHECK(tp::solve(cars, 60, 0.5f, out) == 1 + 58 * 2 - 4);
     CHECK(out[40].led && out[40].leader == 38);
     CHECK(out[8].led && out[8].leader == 7);
 }
