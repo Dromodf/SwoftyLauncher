@@ -41,11 +41,60 @@
   "made_on_target": "0x142f2b8a0",
   "twin": "made on steam-26566308; the target 0x142f2b8a0 is KB 0x142f29310: Sess_RaceState_VehicleHasNamedEntry (0x2f2b450) and Sess_SafetyCar_CanVehicleRejoin (0x2f2ba60) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vr",
+   "kind": "func",
+   "item": "Sess_Race_IsVehicleOutOrCriticallyDamaged",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142f29310.c;xref:0x142f29587,0x141033c3c",
+   "notes": "V285003 blind L2 check from my own capstone disasm (106 insns, pdata 0x142f29310-0x142f294c7) and the decomp 142f29310.c (sha256 OK); I read only the record. Every claim holds. Car 0xff gives 0. The cache self+0xa0+car*8 is filled from the +0x88..+0x90 list by byte [[rec+0x18]+0x58]+0xe8 (store 0x142f293f5). Byte rec+0x31 & 0x40 gives 1. It returns 0 without rec+0x18, for car > 0x1a (0x142f29345) or without the car. The terminal damage read [[self+0x1b0]+0x2d8] (cmp at 0x142f2936f, imul at 0x142f29378, +0x78, 0 past the count) applies type 0 -> 3..5 and type 1 -> 1..5, any other type -> 0. Then come the part-state bytes +0x38 over [car+0x5c8]+0xb0..+0xb8 and the clamp sum (clamps 2.0 at 0x1453ca8c8/0x1453ca9c0, 1.0 at 0x145381184) against 1.0 at 0x145f9645c. Census: the 2 calls listed. Identical on all four builds (0x142f2b8a0, 0x142f1d2f0, 0x142f1f880), sig unique. Nit on the proto: the result is a bool in al. The false paths zero eax; the true paths only set al (at 0x142f294c3 rax can still hold [car+0x5c8]). Both callers test al, so uint64_t reads true as nonzero but not as 1; bool or uint8_t would be exact."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f2b8a0",
+    "target": "0x142f2b8a0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "71c8d29ff1b57b7566bfe04b0f39c90906646ef9523778a4e0a9c8543d150e5a"
+  },
+  {
+   "by": "gt3-vr",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f29310",
+    "target": "0x142f29310"
+   },
+   "sigcheck": "passed",
+   "digest": "25cf9e56d0df1d58204b17af5c063c2cf06a7ca7b2c226690157e06e8bc47304"
+  },
+  {
+   "by": "gt3-vr",
+   "date": "2026-12-10",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
