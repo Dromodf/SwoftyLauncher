@@ -119,10 +119,12 @@ inline uint64_t stepped(const Extension &x, const ExtLayout &l, uint64_t owner, 
     return p == owner + stock_end(x) ? owner + l.start : p;
 }
 
-// ext_end: a walk's end pointer `owner + base + n*stride` for n slots, past the stock table, moved into the extension.
+// A walk's end pointer `owner + base + n*stride` for n >= cap slots moved into the extension, as an ext_scaled lea or
+// an ext_index imul leaves it: a walk of exactly the stock slots ends at the extension's start, where its stepped
+// pointer arrives (ext_step).
 inline uint64_t end_pointer(const Extension &x, const ExtLayout &l, uint64_t owner, uint64_t e)
 {
-    return e > owner + stock_end(x) ? e + uint64_t(l.gap) : e;
+    return e >= owner + stock_end(x) ? e + uint64_t(l.gap) : e;
 }
 
 }

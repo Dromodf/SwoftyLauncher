@@ -389,9 +389,32 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
     }
     case Field::ext_index:
     case Field::ext_scaled:
-    case Field::ext_step:
+    case Field::ext_step: {
+        int x = extension_of(p, a.field, a.old_value);
+        if (x < 0)
+            return fail(out, x == -2 ? "names two extensions" : "names no extension of the plan");
+        if (image)
+            return fail(out, "an extension needs a heap owner");
+        if (d.rip_relative)
+            return fail(out, "is rip-relative");
+        if (a.field == Field::ext_scaled && d.disp != a.old_value) {
+            std::snprintf(text, sizeof text, "displacement 0x%llx, the plan says 0x%llx", (unsigned long long)d.disp,
+                          (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        if (a.field != Field::ext_scaled && (!d.imm_size || int64_t(d.imm) != a.old_value) &&
+            !(a.field == Field::ext_step && d.disp == a.old_value)) {
+            std::snprintf(text, sizeof text, "does not step or multiply by the plan's 0x%llx", (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        out.hooked = true;
+        out.from = a.old_value;
+        out.to = l.ext[size_t(x)].gap;
+        out.ok = true;
+        return out;
+    }
     case Field::ext_end:
-        return fail(out, "is an extension stub site, which this core cannot place yet");
+        return fail(out, "is an ext_end, which ext_scaled (lea) or ext_index (imul) covers");
     case Field::imm_wide:
     case Field::imm: {
         bool hooked = a.field == Field::imm_wide;

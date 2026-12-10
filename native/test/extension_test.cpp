@@ -112,7 +112,8 @@ static void slots()
     expect(cap::stepped(x, e, owner, owner + 0xc20) == owner + 0xfb0, "a step onto the stock end goes to the extension");
     expect(cap::end_pointer(x, e, owner, owner + 0x50 + 22 * 0x70) == owner + 0x50 + 22 * 0x70,
            "an end inside the stock table stays");
-    expect(cap::end_pointer(x, e, owner, owner + 0x50 + 27 * 0x70) == owner + 0xc20, "the stock end stays the stock end");
+    expect(cap::end_pointer(x, e, owner, owner + 0x50 + 27 * 0x70) == owner + 0xfb0,
+           "a walk of the stock slots ends at the extension's start, where its stepped pointer arrives");
     expect(cap::end_pointer(x, e, owner, owner + 0x50 + 60 * 0x70) == owner + 0xfb0 + 33 * 0x70,
            "an end past it moves into the extension");
 }
@@ -134,7 +135,18 @@ static void counts()
     expect(!cap::patch(DAMAGE, l, stranger[0], disp(0xc28, 4), {}).ok, "an ext_count naming no extension's count is refused");
     constexpr cap::Accessor index[] = {{"site_i", cap::Field::ext_index, 0x70}};
     expect(cap::extension_of(DAMAGE, cap::Field::ext_index, 0x70) == 0, "an ext_index finds its extension by stride");
-    expect(!cap::patch(DAMAGE, l, index[0], disp(0, 0), {}).ok, "stub sites are refused until the stubs are built");
+    cap::Decoded imul;
+    imul.length = 4;
+    imul.imm_size = 1;
+    imul.imm_offset = 3;
+    imul.imm = 0x70;
+    imul.operand_width = 64;
+    p = cap::patch(DAMAGE, l, index[0], imul, {});
+    expect(p.ok && p.hooked && p.to == 0x390, "an ext_index imul by the stride is hooked with the records' gap");
+    imul.imm = 0x68;
+    expect(!cap::patch(DAMAGE, l, index[0], imul, {}).ok, "an imul by another stride is refused");
+    constexpr cap::Accessor end[] = {{"site_e", cap::Field::ext_end, 0x50}};
+    expect(!cap::patch(DAMAGE, l, end[0], disp(0x50, 4), {}).ok, "ext_end is refused: lea and imul sites cover it");
 }
 
 int main()

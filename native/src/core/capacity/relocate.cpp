@@ -1,3 +1,4 @@
+#include "core/capacity/extension_stub_logic.hpp"
 #include "core/capacity/hooked_logic.hpp"
 #include "core/capacity/relocate.hpp"
 #include "core/capacity/rip_scan.hpp"
@@ -14,10 +15,15 @@
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves through
@@ -55,6 +61,48 @@ struct State {
 constinit State states[MAX_PLANS];
 constinit size_t state_count = 0;
 
+// What a plan's ready hook needs, filled before the hook is enabled: the grown owner's bytes past the stock size are
+// zeroed, and each extension's step table gets the owner's stock end and extension start (ring of STEP_SLOTS owners).
+struct Ready {
+    const cap::Plan *plan = nullptr;
+    cap::Layout layout;
+    std::atomic<size_t> made{0};
+};
+
+constinit Ready readies[MAX_PLANS];
+constinit cap::extstub::StepTable step_tables[MAX_PLANS][cap::MAX_EXTENSIONS];
+
+void on_ready(size_t slot, uint64_t owner)
+{
+    Ready &r = readies[slot];
+    if (!r.plan || !owner)
+        return;
+    uint32_t stock = r.plan->owner.size;
+    std::memset(reinterpret_cast<void *>(owner + stock), 0, r.layout.size - stock);
+    size_t k = r.made.fetch_add(1) % cap::extstub::STEP_SLOTS;
+    for (size_t x = 0; x < r.plan->extensions.size(); x++) {
+        cap::extstub::StepTable &t = step_tables[slot][x];
+        t.end[k] = 0;
+        t.start[k] = owner + r.layout.ext[x].start;
+        t.end[k] = owner + cap::stock_end(r.plan->extensions[x]);
+    }
+}
+
+template <size_t N> void ready_hook(safetyhook::Context &c) { on_ready(N, c.rax); }
+
+template <size_t... N> constexpr std::array<safetyhook::MidHookFn, sizeof...(N)> ready_hooks(std::index_sequence<N...>)
+{
+    return {&ready_hook<N>...};
+}
+
+constexpr auto READY_HOOKS = ready_hooks(std::make_index_sequence<MAX_PLANS>{});
+
+std::vector<safetyhook::MidHook> &held_ready()
+{
+    static auto *all = new std::vector<safetyhook::MidHook>();
+    return *all;
+}
+
 // The other threads of the process while a plan writes.
 struct Frozen {
     HANDLE threads[MAX_THREADS] = {};
@@ -73,10 +121,16 @@ struct Pending {
     cap::Accessor accessor;
     cap::Patch patch;
     cap::hooked::Encoded encoded = {};
+    cap::extstub::Stub stub = {};
     cap::hooked::Span span = {};
     uint64_t old = 0;
     uint8_t length = 0;
 };
+
+bool extension_stub(cap::Field f)
+{
+    return f == cap::Field::ext_index || f == cap::Field::ext_scaled || f == cap::Field::ext_step;
+}
 
 // True when the heap owner's instance global (an image global, checked readable before the freeze) holds an object. A
 // plain read, so it runs with the other threads held.
@@ -87,7 +141,7 @@ bool owner_made(uint64_t instance)
     return existing != 0;
 }
 
-constexpr size_t STUB = 32;
+constexpr size_t STUB = cap::extstub::MAX_STUB;
 constexpr uint8_t JUMP_ABS[6] = {0xff, 0x25, 0, 0, 0, 0};
 
 std::vector<safetyhook::InlineHook> &held_hooks()
@@ -235,8 +289,9 @@ bool freeze()
     return frozen.complete = false;
 }
 
-// Fills x.encoded and x.span for a hooked accessor, or says in x.patch.error why it cannot be hooked.
-bool check_hooked(Pending &x)
+// Fills x.encoded (or x.stub for an extension site) and x.span for a hooked accessor, or says in x.patch.error why it
+// cannot be hooked. slot is the plan's index in states, whose step tables an ext_step stub reads.
+bool check_hooked(const cap::Plan &p, size_t slot, Pending &x)
 {
     uint8_t buf[cap::hooked::MAX_INSN];
     if (!swofty::mem::readable(uintptr_t(x.at), sizeof buf)) {
@@ -244,11 +299,33 @@ bool check_hooked(Pending &x)
         return false;
     }
     std::memcpy(buf, reinterpret_cast<const void *>(x.at), sizeof buf);
-    bool disp = x.accessor.field == cap::Field::disp8 || x.accessor.field == cap::Field::ext_count;
-    x.encoded = disp ? cap::hooked::with_disp(buf, sizeof buf, x.patch.to) : cap::hooked::with_imm(buf, sizeof buf, x.patch.to);
-    if (!x.encoded.ok) {
-        std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.encoded.error);
-        return false;
+    if (extension_stub(x.accessor.field)) {
+        int e = cap::extension_of(p, x.accessor.field, x.accessor.old_value);
+        const cap::Extension &ext = p.extensions[size_t(e)];
+        switch (x.accessor.field) {
+        case cap::Field::ext_index:
+            x.stub = cap::extstub::index(buf, sizeof buf, ext, x.patch.to);
+            break;
+        case cap::Field::ext_scaled:
+            x.stub = cap::extstub::scaled(buf, sizeof buf, ext, x.patch.to);
+            break;
+        default:
+            x.stub = cap::extstub::step(buf, sizeof buf, ext, &step_tables[slot][size_t(e)]);
+            break;
+        }
+        if (!x.stub.ok) {
+            std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.stub.error);
+            return false;
+        }
+        x.encoded.original = x.stub.original;
+    } else {
+        bool disp = x.accessor.field == cap::Field::disp8 || x.accessor.field == cap::Field::ext_count;
+        x.encoded =
+            disp ? cap::hooked::with_disp(buf, sizeof buf, x.patch.to) : cap::hooked::with_imm(buf, sizeof buf, x.patch.to);
+        if (!x.encoded.ok) {
+            std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.encoded.error);
+            return false;
+        }
     }
     DWORD64 base = 0;
     PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(DWORD64(x.at), &base, nullptr);
@@ -274,8 +351,8 @@ bool check_hooked(Pending &x)
     return true;
 }
 
-// Creates x's inline hook disabled and fills its stub: the re-encoded instruction, then a jump into the trampoline
-// past its copy of the site's instruction. Null on success, else why.
+// Creates x's inline hook disabled and fills its stub: the re-encoded instruction (or the extension stub), then a jump
+// into the trampoline past its copy of the site's instruction. Null on success, else why.
 const char *create_hooked(const Pending &x, uint8_t *stub, std::vector<safetyhook::InlineHook> &out)
 {
     auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(x.at), stub, safetyhook::InlineHook::StartDisabled);
@@ -286,9 +363,14 @@ const char *create_hooked(const Pending &x, uint8_t *stub, std::vector<safetyhoo
     if (!tramp || orig.size() < x.encoded.original || std::memcmp(tramp, orig.data(), x.encoded.original) != 0)
         return "the trampoline does not start with the site's instruction";
     uint64_t back = reinterpret_cast<uint64_t>(tramp) + x.encoded.original;
-    std::memcpy(stub, x.encoded.bytes, x.encoded.length);
-    std::memcpy(stub + x.encoded.length, JUMP_ABS, sizeof JUMP_ABS);
-    std::memcpy(stub + x.encoded.length + sizeof JUMP_ABS, &back, sizeof back);
+    if (extension_stub(x.accessor.field)) {
+        std::memcpy(stub, x.stub.bytes, x.stub.length);
+        std::memcpy(stub + x.stub.back, &back, sizeof back);
+    } else {
+        std::memcpy(stub, x.encoded.bytes, x.encoded.length);
+        std::memcpy(stub + x.encoded.length, JUMP_ABS, sizeof JUMP_ABS);
+        std::memcpy(stub + x.encoded.length + sizeof JUMP_ABS, &back, sizeof back);
+    }
     out.push_back(std::move(*made));
     return nullptr;
 }
@@ -366,7 +448,7 @@ bool apply(const cap::Plan &p)
         decode_insn(x.at, d);
         w.site = x.at;
         x.patch = cap::patch(p, l, x.accessor, d, w);
-        if (x.patch.ok && x.patch.hooked && !check_hooked(x))
+        if (x.patch.ok && x.patch.hooked && !check_hooked(p, state_count, x))
             x.patch.ok = false;
         if (!x.patch.ok) {
             if (base)
@@ -388,6 +470,49 @@ bool apply(const cap::Plan &p)
         std::snprintf(why, sizeof why, "its hooked span holds the accessor %s", pending[clash_other].accessor.site);
         return refuse(p, pending[clash_hooked].accessor.site, why);
     }
+    size_t slot = state_count;
+    std::optional<safetyhook::MidHook> ready;
+    if (!p.extensions.empty()) {
+        uint64_t at = p.ready ? swofty::api->resolve(p.ready) : 0;
+        const char *why = !p.ready ? "an extension plan needs a ready site" : !at ? "does not resolve" : nullptr;
+        if (!why) {
+            Ready &r = readies[slot];
+            r.plan = nullptr;
+            r.layout = l;
+            r.made.store(0);
+            std::memset(step_tables[slot], 0, sizeof step_tables[slot]);
+            auto hook =
+                safetyhook::MidHook::create(reinterpret_cast<void *>(at), READY_HOOKS[slot], safetyhook::MidHook::StartDisabled);
+            if (hook)
+                ready.emplace(std::move(*hook));
+            else
+                why = "its mid hook could not be created";
+            uint64_t covered = ready ? ready->original_bytes().size() : 0;
+            for (size_t i = 0; ready && i < pending.size() && !why; i++) {
+                uint64_t from = pending[i].at, to = from + std::max<uint64_t>(pending[i].length, pending[i].span.length);
+                if (from < at + covered && at < to)
+                    why = "its mid hook's bytes hold an accessor of the plan";
+            }
+            if (why && ready) {
+                held_ready().push_back(std::move(*ready));
+                ready.reset();
+            }
+        }
+        if (why) {
+            if (base)
+                VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
+            return refuse(p, p.ready, why);
+        }
+        readies[slot].plan = &p;
+    }
+    auto drop_ready = [&] {
+        readies[slot].plan = nullptr;
+        if (ready) {
+            (void)ready->disable();
+            held_ready().push_back(std::move(*ready));
+            ready.reset();
+        }
+    };
     uint8_t *stubs = nullptr;
     std::vector<safetyhook::InlineHook> made;
     if (hooked) {
@@ -411,6 +536,7 @@ bool apply(const cap::Plan &p)
             why = "the stubs could not be made executable";
         if (why) {
             made.clear();
+            drop_ready();
             if (stubs)
                 VirtualFree(stubs, 0, MEM_RELEASE);
             if (base)
@@ -435,6 +561,7 @@ bool apply(const cap::Plan &p)
         uint64_t owner, block, instance;
         bool image;
         size_t &threads;
+        std::optional<safetyhook::MidHook> &ready;
         bool first = true;
         const char *why = nullptr;
         bool freeze()
@@ -469,9 +596,22 @@ bool apply(const cap::Plan &p)
         }
         bool enable(size_t i) { return bool(made[hook_of[i]].enable()); }
         void disable(size_t i) { (void)made[hook_of[i]].disable(); }
-        bool finish() { return !p.finish || p.finish(owner, block); }
-    } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads};
+        bool finish()
+        {
+            if (ready && !ready->enable()) {
+                why = "its ready hook could not be enabled";
+                return false;
+            }
+            if (!p.finish || p.finish(owner, block))
+                return true;
+            if (ready)
+                (void)ready->disable();
+            return false;
+        }
+    } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads, ready};
     cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
+    if (!done)
+        drop_ready();
     if (!done) {
         using Stage = cap::Committed::Stage;
         bool at_site = done.stage == Stage::write || done.stage == Stage::enable;
@@ -487,7 +627,7 @@ bool apply(const cap::Plan &p)
                             p.name);
                 return false;
             }
-            return refuse(p, nullptr, "what keeps the old owner current did not install; every write undone");
+            return refuse(p, nullptr, ops.why ? ops.why : "what keeps the old owner current did not install; every write undone");
         }
         if (done.stage == Stage::enable) {
             // Hooks ran live before the failure: a thread can still be in a trampoline, a stub or the block, so the
@@ -522,10 +662,15 @@ bool apply(const cap::Plan &p)
     size_t written = pending.size();
     for (auto &h : made)
         held_hooks().push_back(std::move(h));
-    size_t counts[5] = {};
+    if (ready) {
+        held_ready().push_back(std::move(*ready));
+        ready.reset();
+    }
+    size_t counts[size_t(cap::Field::ext_end) + 1] = {}, extension = 0;
     for (size_t i = 0, logged = 0; i < pending.size(); i++) {
         const cap::Patch &x = pending[i].patch;
         counts[size_t(pending[i].accessor.field)]++;
+        extension += pending[i].accessor.field >= cap::Field::ext_count ? 1 : 0;
         if (logged < LOGGED_PATCHES || x.hooked) {
             logged++;
             unsigned long long at = pending[i].at, from = x.from, to = x.to;
@@ -540,9 +685,13 @@ bool apply(const cap::Plan &p)
     unsigned long long where = block;
     const char *what = image ? "block" : "owner";
     uint32_t was = image ? 0 : p.owner.size;
-    swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm, %zu hooked), "
-                "%zu threads held",
-                p.name, what, was, l.size, where, written, counts[0], counts[2], counts[3], hooked, threads);
+    swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm, %zu extension, "
+                "%zu hooked), %zu threads held",
+                p.name, what, was, l.size, where, written, counts[0], counts[2], counts[3], extension, hooked, threads);
+    for (size_t i = 0; i < p.extensions.size(); i++)
+        swofty::log("[cap] %s: extension %s: ids %u to %u at +0x%x (gap 0x%llx)%s", p.name, p.extensions[i].name,
+                    p.extensions[i].cap, cap::VEHICLES - 1, l.ext[i].start, (unsigned long long)l.ext[i].gap,
+                    cap::has_count(p.extensions[i]) ? ", total in its header" : "");
     return true;
 }
 
@@ -599,6 +748,38 @@ uint64_t block_of(const Plan &p)
 {
     const State *s = state_of(p);
     return s ? s->block : 0;
+}
+
+namespace ext {
+
+void *slot(const Plan &p, size_t x, uint64_t owner, uint32_t id)
+{
+    if (x >= p.extensions.size() || !owner)
+        return nullptr;
+    const State *s = state_of(p);
+    const Extension &e = p.extensions[x];
+    int64_t at = s ? slot_offset(e, s->layout.ext[x], id) : id < e.cap ? int64_t(e.base) + int64_t(id) * e.stride : -1;
+    return at < 0 ? nullptr : reinterpret_cast<void *>(owner + uint64_t(at));
+}
+
+uint64_t total(const Plan &p, size_t x, uint64_t owner)
+{
+    if (x >= p.extensions.size() || !owner || !has_count(p.extensions[x]))
+        return 0;
+    const State *s = state_of(p);
+    uint64_t at = owner + (s ? s->layout.ext[x].header : p.extensions[x].count);
+    return *reinterpret_cast<const volatile uint64_t *>(at);
+}
+
+bool set_total(const Plan &p, size_t x, uint64_t owner, uint64_t n)
+{
+    const State *s = state_of(p);
+    if (!s || x >= p.extensions.size() || !owner || !has_count(p.extensions[x]))
+        return false;
+    *reinterpret_cast<volatile uint64_t *>(owner + s->layout.ext[x].header) = n;
+    return true;
+}
+
 }
 
 }
