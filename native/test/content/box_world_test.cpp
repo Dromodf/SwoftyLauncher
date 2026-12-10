@@ -327,7 +327,9 @@ static void test_named_lowering()
     bw::WorldTracks tracks = [](const std::string &) -> std::optional<std::vector<std::string>> {
         return std::vector<std::string>{"monza"};
     };
-    Value branding_block = Value::object({{"timing_tower_logo", "lc_f1_1950_logo"}, {"broadcast_show_f1_logo", false}});
+    Value branding_block = Value::object({{"timing_tower_logo", "lc_f1_1950_logo"},
+                                          {"broadcast_show_f1_logo", false},
+                                          {"team_select_title", "lng_gt3_manufacturer_select"}});
     Value world = Value::object({{"name", "e1950"}, {"season", "e1950s"}, {"branding", branding_block}});
     Value rec = Value::object({{"entrant_list", "f5_1950"}, {"world", world}});
     content::Plan plan;
@@ -354,6 +356,8 @@ static void test_named_lowering()
               (*branding)["broadcast_show_f1_logo"].as_string() == "False" && (*branding)["stat_id"].as_string() == "13" &&
               (*branding)["seasons"].as_string() == "swofty_world_e1950s",
           "the branding row carries the lap counter logo and the season");
+    check(branding && (*branding)["team_select_mini_title"].as_string() == "lng_gt3_manufacturer_select",
+          "the branding row carries the team select title");
     check(row["season"].as_string() == "swofty_world_e1950s", "the list row carries the shared season");
     check(!plan.lines.empty() && plan.lines.back().find("1 track(s) hold it (monza)") != std::string::npos,
           "one line names the rows and the tracks");

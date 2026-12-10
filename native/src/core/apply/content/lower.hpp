@@ -844,6 +844,8 @@ inline void lower_named_world(const std::string &id, const Value &rec, const std
             set["timing_tower_logo_texture_path"] = std::string(b["timing_tower_logo"].as_string());
         if (b["broadcast_show_f1_logo"].is_bool())
             set["broadcast_show_f1_logo"] = std::string(b["broadcast_show_f1_logo"].as_bool() ? "True" : "False");
+        if (b["team_select_title"].is_string())
+            set["team_select_mini_title"] = std::string(b["team_select_title"].as_string());
         push_row(plan, bw::BRANDING, std::string(bw::BRANDING) + "." + bw::BRANDING_ROW + "[_metadata_=" + c.from_branding + "]",
                  std::move(set));
     }
