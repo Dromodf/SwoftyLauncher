@@ -3138,6 +3138,34 @@
    "used_by": [
     "native/src/core/capacity/pit_lane.cpp"
    ]
+  },
+  {
+   "id": "game.pit_lane_serialize_state_to_stream",
+   "section": ".xtls",
+   "pattern": "48 8B 42 08 44 8B 81 ?? ?? ?? ?? 44 89 00 48 8B 42 08 4C 8D 40 04 4C 89 42 08 44 8B 81 ?? ?? ?? ?? 44 89 40 04 48 8B 42 08 4C 8D 40 04 4C 89 42 08 44 8B 81 ?? ?? ?? ?? 44 89 40 04 48 8B 42 08 4C 8D 40 04 4C 89 42 08 44 8B 81 ?? ?? ?? ?? 44 89 40 04 48 8B 42 08 4C 8D 40 04 4C 89 42 08 44 8B 81 ?? ?? ?? ?? 44 89 40 04 48 8B 42 08",
+   "match": "0x1434ce100",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1434ce100",
+   "kind": "mid",
+   "expect": "48 8B 42 08 44 8B 81",
+   "names": [
+    "site_Game_PitLane_SerializeStateToStream"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-10",
+     "by": "pit",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/capacity/plans_pit.cpp"
+   ],
+   "func_start": "0x1434ce100"
   }
  ]
 }

@@ -38696,6 +38696,7 @@ addr	name
 0x1434cd460	Game_PitLaneSystem_VSlot24
 0x1434cd950	Game_PitLaneSystem_VSlot2
 0x1434ce0c0	Ne_RobinHoodMap_U64_Lookup
+0x1434ce100	Game_PitLane_Serialize_StateToStream
 0x1434ce470	Game_PitLane_Deserialize_StateFromStream
 0x1434cebe0	Game_PitLane_OnGarageCrewMessage
 0x1434cf7c0	Game_PitLane_VehicleEntering
