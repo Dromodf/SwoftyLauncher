@@ -69,12 +69,13 @@ struct Package {
     bool virtual_list = false;
     std::vector<std::string> from_lists;           // content.package 1.10: virtual lists read into this one on a press
     bool drivers_by_seat = false;                  // content.package 1.11: composed seats keep this list's own drivers
+    bool piece = false;                            // content.package 1.11: a virtual list a composed box reads, never a box
     std::optional<World> world;                    // content.package 1.7, with SWOFTY_BOX_OWN_WORLDS=1
     StatId stat_id = StatId::automatic;
     json::Value extra;
 };
 SWOFTY_RECORD(Package, title, entrant_list, season, calendar, teams, rules, setup_mode, leaderboard, virtual_list,
-              from_lists, drivers_by_seat, world, stat_id)
+              from_lists, drivers_by_seat, piece, world, stat_id)
 
 struct TimeTrial {
     std::string entrant_list;

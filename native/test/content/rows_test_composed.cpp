@@ -214,3 +214,48 @@ void composed_list_tests(const std::string &regs)
               counted.count(content::VIRTUAL_HOST_LIST),
           "the loaded composed box stays counted, the virtual lists move above the count");
 }
+
+// Pieces a pick swaps in later ("piece": true): a virtual list no from_lists names is still a piece, with no scenario,
+// category value or leaderboard, and its car set available; one an era.box opens stays a box.
+void marked_piece_tests(const std::string &regs)
+{
+    registry::reset_store();
+    auto &st = registry::store();
+    st.set_order({"mod.mp"});
+    st.set_validator(&registry::schema_validator());
+    declare(regs, "1.11");
+    auto marked = [](std::string pkg) {
+        pkg.insert(pkg.rfind('}'), R"(, "piece": true )");
+        return pkg;
+    };
+    std::string json = "{ " + cars_json("mod.mp", "mp_", {"car_a", "car_b", "car_c"}) + R"(,
+      "content.package": { "box": )" +
+                       package("mp_box", false, "mod.mp/car_c", R"("mp_piece_a")") + R"(, "piece_a": )" +
+                       marked(package("mp_piece_a", true, "mod.mp/car_a", "")) + R"(, "spare": )" +
+                       marked(package("mp_spare", true, "mod.mp/car_b", "")) + R"(, "opened": )" +
+                       marked(package("mp_opened", true, "", "")) + R"( },
+      "era.box": { "box": { "package": "mod.mp/box" }, "opened": { "package": "mod.mp/opened" } } })";
+    check(registry::load_data_file("mod.mp", "registry/content.json", json) == SWOFTY_ASSET_OK, "pieces marked piece register");
+    st.end_register();
+    Db db;
+    stock_package_rows(db);
+    car_rows(db);
+    apply::ids::Store ids;
+    auto x = expand_on(db, st, ids);
+    auto &e = x.engine;
+    auto scenario = [&](const char *list) {
+        return e.resolve(std::string(content::SCENARIOS) + "[_metadata_=" + list + "]").has_value();
+    };
+    auto category = [&](const char *list) {
+        return e.resolve(std::string(content::CATEGORY) + ".value[_metadata_=" + list + "]").has_value();
+    };
+    auto board = [&](const char *list) {
+        return e.resolve(std::string(content::LEADERBOARD_ROWS) + "[_metadata_=swofty_" + list + "]").has_value();
+    };
+    check(!scenario("mp_spare") && !category("mp_spare") && !board("mp_spare"),
+          "a marked piece no from_lists names gets no scenario row, category value or leaderboard");
+    check(!scenario("mp_piece_a") && !category("mp_piece_a"), "a marked piece the box names is a piece too");
+    check(scenario("mp_opened") && category("mp_opened"), "a marked list an era.box opens stays a box");
+    auto at = e.resolve(std::string(content::VEHICLES) + "[_metadata_=mp_car_b]");
+    check(at && e.text(*at + ".available").value_or("") == "True", "the car only a marked piece names is set available");
+}

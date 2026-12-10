@@ -65,6 +65,11 @@
       },
       "maxItems": 32
     },
+    "piece": {
+      "type": "boolean",
+      "description": "With virtual_list: the list is a piece a composed box can read, named by its from_lists now or swapped in later (a team select pick of a model outside the field), never a box of its own: no scenario, category value or leaderboard, and an addon car only pieces name is set available at boot. A list an era.box opens stays a box.",
+      "default": false
+    },
     "drivers_by_seat": {
       "type": "boolean",
       "description": "With from_lists: each composed entrant takes its driver (driver, driver look, badge, car number) from this list's own entrant in the same seat, in order; the named lists give the teams, cars and liveries. Seats past this list's own entrants keep the named lists' drivers. So the drivers stay put when a layer changes which lists make the grid.",

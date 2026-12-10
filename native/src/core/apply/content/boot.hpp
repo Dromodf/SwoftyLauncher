@@ -430,10 +430,11 @@ inline void settle_virtual_lists(Expansion &x, const StatIds &stat)
 }
 
 // The pieces of composed lists the game loads (content.package 1.11): the virtual lists a loaded list's from_lists
-// names that no era.box opens (its package's list or its Time Trial list) and no virtual list's from_lists names.
-// They are never a box, so they take no scenario, category value or leaderboard, and the cars only they name are set
-// available (available_piece_vehicles). A virtual box's from_lists (1.10) leaves its lists as they were. Package ids
-// and their entrant lists.
+// names that no era.box opens (its package's list or its Time Trial list) and no virtual list's from_lists names, and
+// every virtual list whose record says "piece": true that no era.box opens, named or not (a piece a pick swaps into the
+// grid later, era_picker::recompose). They are never a box, so they take no scenario, category value or leaderboard,
+// and the cars only they name are set available (available_piece_vehicles). A virtual box's from_lists (1.10) leaves
+// its lists as they were. Package ids and their entrant lists.
 struct Pieces {
     std::set<std::string> packages, lists;
 };
@@ -441,7 +442,8 @@ struct Pieces {
 inline Pieces composed_pieces(registry::Store &st, const Lookup &lookup)
 {
     auto is_virtual = [](const Value &pkg) { return pkg["virtual_list"].is_bool() && pkg["virtual_list"].as_bool(); };
-    std::set<std::string> by_loaded, by_virtual, opened;
+    auto is_marked = [](const Value &pkg) { return pkg["piece"].is_bool() && pkg["piece"].as_bool(); };
+    std::set<std::string> by_loaded, by_virtual, marked, opened;
     for (auto &pid : in_load_order(st, "content.package"))
         if (const Value *pkg = lookup("content.package", pid)) {
             const Value &from = (*pkg)["from_lists"];
@@ -449,9 +451,11 @@ inline Pieces composed_pieces(registry::Store &st, const Lookup &lookup)
             for (std::size_t i = 0; from.is_array() && i < from.size(); i++)
                 if (from[i].is_string())
                     into.insert(std::string(from[i].as_string()));
+            if (is_virtual(*pkg) && is_marked(*pkg) && (*pkg)["entrant_list"].is_string())
+                marked.insert(std::string((*pkg)["entrant_list"].as_string()));
         }
     Pieces out;
-    if (by_loaded.empty())
+    if (by_loaded.empty() && marked.empty())
         return out;
     for (auto &bid : in_load_order(st, "era.box"))
         if (const Value *box = lookup("era.box", bid)) {
@@ -468,7 +472,7 @@ inline Pieces composed_pieces(registry::Store &st, const Lookup &lookup)
             if (!is_virtual(*pkg) || !(*pkg)["entrant_list"].is_string())
                 continue;
             std::string list((*pkg)["entrant_list"].as_string());
-            if (by_loaded.count(list) && !by_virtual.count(list) && !opened.count(list)) {
+            if (!opened.count(list) && ((by_loaded.count(list) && !by_virtual.count(list)) || marked.count(list))) {
                 out.packages.insert(pid);
                 out.lists.insert(list);
             }
