@@ -263,6 +263,7 @@ src/core/frontend/tt_blocked.cpp
 src/core/guards/ai/ai_marker_cap_guard.cpp
 src/core/guards/tracks/collision_pool_guard.cpp
 src/core/guards/tracks/trackinfo_tiles_guard.cpp
+src/core/guards/session/humans_first_guard.cpp
 src/core/audio/radio.cpp
 src/core/frontend/showroom_tiles.cpp
 src/core/diagnostics/field_census.cpp

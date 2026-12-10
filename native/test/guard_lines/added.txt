@@ -75,3 +75,9 @@ off [trackinfo] height tiles off (SWOFTY_TRACKINFO_TILES=%s)
 unresolved [trackinfo] height tiles off: needs site_Game_TrackInfoHeightBlockAlloc, site_Game_TrackInfoHeightBlockClear, site_Game_TrackInfoHeightTileGrowLimit and site_Game_TrackInfoBin_HeightTileCopy, which this build does not resolve
 armed [trackinfo] height tiles armed: the TrackInformationSystem's height-tile block holds SWOFTY_TRACKINFO_TILES tiles instead of the game's 100, so a trackinfobin with more than 100 tiles loads without writing past the block and the game adds tiles up to that count
 not_installed [trackinfo] height tiles did not install (see the [core] lines)
+
+[humans_first]
+off [cap] humans first guard off (SWOFTY_HUMANS_FIRST=%s)
+unresolved [cap] humans first guard off: needs site_Game_GameMode_BuildParticipantDescs_EntrantHead, site_Game_GameMode_BuildParticipantDescs_EntrantNext and site_Game_GameMode_BuildParticipantDescs_EntrantsDone, which this build does not resolve
+armed [cap] humans first guard armed: a session of more than 27 cars gives its human drivers the first vehicle ids instead of the last, outside LAN and crossplay rooms
+not_installed [cap] humans first guard did not install (see the [core] lines)
