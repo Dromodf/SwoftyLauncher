@@ -62,8 +62,10 @@
 // The table has no holes: the list builder appends one slot per entity in entity order (empty only for an entity
 // without the vehicle component), and its own loop right after the append and vtable slot 25 read the slot and the
 // slot's car at +0x58 for every id below the count with no null check, as the stock game relies on every entity being
-// a car. The extension's slots come from that same append, so the grown table is as full as the stock one. The
-// ListBuilt hook still walks the slots below the total and logs the first empty slot or car it finds.
+// a car. The extension's slots come from that same append, so the grown table is as full as the stock one, and a car
+// from 26 is made by the game's own car create, which gives every car its FuelECU at +0x548, the block
+// Sess_Get_CarScaledTrackOrPracticeMetric reads unchecked. The ListBuilt hook still walks the slots below the total and
+// logs the first empty slot, car or FuelECU it finds.
 //
 // SWOFTY_CAP_VEHICLE_SYSTEM_CHECK=1 also runs the port for ids below 26, on the stock slot, against the game's call:
 // it reads each input component's result object (vtable slot 3, as the body does), runs the port, keeps its three
@@ -118,13 +120,14 @@ void on_list_start(safetyhook::Context &c)
     *reinterpret_cast<volatile uint64_t *>(c.rsi + COUNT) = 0;
 }
 
-// The first id below the total whose slot or car is empty, or the total when every slot is filled.
+// The first id below the total whose slot, car or car's FuelECU is empty, or the total when every slot is filled.
 uint64_t first_hole(uint64_t vehicles, uint64_t total)
 {
     for (uint32_t id = 0; id < total && id < VEHICLES; id++) {
         void *at = ext::slot(plan, EXT_VEHICLES, vehicles, id);
         uint64_t component = at ? word(uint64_t(at)) : 0;
-        if (!component || !word(component + SLOT_CAR))
+        uint64_t car = component ? word(component + SLOT_CAR) : 0;
+        if (!car || !word(car + CAR_FUEL_ECU))
             return id;
     }
     return total;
@@ -141,8 +144,9 @@ void on_list_built(safetyhook::Context &c)
                     (unsigned long long)total, GetCurrentThreadId(), (unsigned long long)game_count(total));
     uint64_t hole = first_hole(c.rsi, total);
     if (hole < total && holes.fetch_add(1) < CHECK_LINES)
-        swofty::log("[cap] vehicle system: slot %llu of %llu is empty or has no car; vtable slot 25 reads every slot "
-                    "below the total with no null check", (unsigned long long)hole, (unsigned long long)total);
+        swofty::log("[cap] vehicle system: slot %llu of %llu is empty or its car or FuelECU is, which vtable slot 25 and "
+                    "the fuel reader read unchecked",
+                    (unsigned long long)hole, (unsigned long long)total);
 }
 
 void run_view(void *controller, uint64_t rdx, uint64_t vehicles, uint32_t id)

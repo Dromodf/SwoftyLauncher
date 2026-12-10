@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t (void *sys, void *msg)",
-  "evidence": "decomp:re/decomp/142f43bd0.c;xref:0x142f41ad4,0x142f4358d;decomp:own disasm 0x142f43bd0-0x142f43bff;xref:0x142f43bd8,0x142f43be1",
-  "notes": "Message callback (lea sites 0x142f41ad4 in Init, 0x142f4358d in Terminate verified). If msg byte(+0x10) < this[0x180] and slot ptr this[0xb0+idx*8] != 0 calls FUN_144632350(ptr,0xffffffff) (Car_Physics_ApplyGroundedPose). Returns 0. (lane owner review requested) Capacity: bounded read cmp [rcx+0x180], id (0x142f43bd8); mov rcx, [rcx+id*8+0xb0] (0x142f43be1)"
+  "evidence": "decomp:re/decomp/142f43bd0.c;xref:0x142f41ad4,0x142f4358d,0x142f43bd8,0x142f43be1",
+  "notes": "Message callback (lea sites 0x142f41ad4 in Init, 0x142f4358d in Terminate verified). If msg byte(+0x10) < this[0x180] and slot ptr this[0xb0+idx*8] != 0 calls FUN_144632350(ptr,0xffffffff) (Car_Physics_ApplyGroundedPose). Returns 0. (lane owner review requested) Capacity: bounded read cmp [rcx+0x180], id (0x142f43bd8); mov rcx, [rcx+id*8+0xb0] (0x142f43be1). Own disasm read: 0x142f43bd0-0x142f43bff."
  },
  "signature": {
   "id": "game.vehicle_system_clear_slot_callback",

@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "session",
-  "evidence": "decomp:own disasm 0x142f45960-0x142f46206;xref:0x142f45991",
-  "notes": "mov [rsp+0x28], rcx in Sess_Setup_VehicleComponents right after mov qword [rsi+0x180], 0 (0x142f45991), where the list builder starts the VehicleSystem table over; rsi is the VehicleSystem. Straight-line code, no branch lands on it. The vehicle system capacity plan retargets that store to the extension header's total and zeroes the game's own count here, so the readers it leaves on the game's count skip every car while the list is rebuilt, as on a stock build"
+  "evidence": "decomp:re/decomp/142f45960.c;xref:0x142f45991",
+  "notes": "mov [rsp+0x28], rcx in Sess_Setup_VehicleComponents right after mov qword [rsi+0x180], 0 (0x142f45991), where the list builder starts the VehicleSystem table over; rsi is the VehicleSystem. Straight-line code, no branch lands on it. The vehicle system capacity plan retargets that store to the extension header's total and zeroes the game's own count here, so the readers it leaves on the game's count skip every car while the list is rebuilt, as on a stock build. Own disasm read: 0x142f45960-0x142f46206."
  },
  "signature": {
   "id": "session.setup_vehicle_components_list_start",

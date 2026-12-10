@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "session",
-  "evidence": "decomp:own disasm 0x142f45960-0x142f46206;xref:0x142f459a7,0x142f45cca,0x142f45d0e",
-  "notes": "mov rax, [rsi+0x30] in Sess_Setup_VehicleComponents where the empty path (je at 0x142f459a7), the no-count path (je at 0x142f45cca) and the end of the car-flag walk (0x142f45d0e) join, after every write of the VehicleSystem table (+0xb0) and count (+0x180); rsi is the VehicleSystem. Only branched to at its first byte. The vehicle system plan's hook there sets the game's count to min(total, 26)"
+  "evidence": "decomp:re/decomp/142f45960.c;xref:0x142f459a7,0x142f45c0d,0x142f45cca,0x142f45d0e",
+  "notes": "mov rax, [rsi+0x30] in Sess_Setup_VehicleComponents where the empty path (je at 0x142f459a7), the zero-count path after the build loop (je at 0x142f45c0d, reached from the loop end je 0x142f45a28 -> 0x142f45c05), the no-count path (je at 0x142f45cca) and the end of the car-flag walk (0x142f45d0e) join, after every write of the VehicleSystem table (+0xb0) and count (+0x180); rsi is the VehicleSystem. Only branched to at its first byte. The vehicle system plan's hook there sets the game's count to min(total, 26). Own disasm read: 0x142f45960-0x142f46206."
  },
  "signature": {
   "id": "session.setup_vehicle_components_list_built",

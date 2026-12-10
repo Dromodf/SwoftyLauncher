@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f44410.c;xref:0x1592f063c;decomp:own disasm 0x142f44410-0x142f445cd;xref:0x1457f8318",
-  "notes": "Loops all car entities at [this+0x28..0x30]: clears bit 0x2000 on the +0x58 object, sets bit 2 in dword +0x9ea8 of each [this+0xb0] item, posts per-car event via thunk_FUN_1519eb350 (arg 1,10), zeroes [+0x558]+0x338, calls per-car helper 0x142f44fc0(this,i,0) and 0x142f448f0, then per car looks up a provider and calls FUN_140c11550 or Game_Unk_142f45350. Whole-field per-car state reset, not a class-specific slot. Old name Game_VehicleSystem_VSlot17. Capacity: walks the table by byte offset up to count*8 (count 0x142f444ef, read mov rdx,[rsi+rcx+0xb0] 0x142f44510)"
+  "evidence": "decomp:re/decomp/142f44410.c;xref:0x1592f063c,0x1457f8318",
+  "notes": "Loops all car entities at [this+0x28..0x30]: clears bit 0x2000 on the +0x58 object, sets bit 2 in dword +0x9ea8 of each [this+0xb0] item, posts per-car event via thunk_FUN_1519eb350 (arg 1,10), zeroes [+0x558]+0x338, calls per-car helper 0x142f44fc0(this,i,0) and 0x142f448f0, then per car looks up a provider and calls FUN_140c11550 or Game_Unk_142f45350. Whole-field per-car state reset, not a class-specific slot. Old name Game_VehicleSystem_VSlot17. Capacity: walks the table by byte offset up to count*8 (count 0x142f444ef, read mov rdx,[rsi+rcx+0xb0] 0x142f44510). Own disasm read: 0x142f44410-0x142f445cd."
  },
  "signature": {
   "id": "game.vehicle_system_reset_all_cars_state",

@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "game",
-  "evidence": "decomp:own disasm 0x1407e82ad-0x1407e8479;xref:0x1407e82bf,0x1407e8357,0x1407e835e",
-  "notes": "mov edx, 0x290 in Game_GameConfig_AddAllSystems: the allocation size of the VehicleSystem (allocator call [rax+0x18] at 0x1407e82bf, alignment 0x10); the result is constructed inline (vtable 0x1457f8290 at 0x1407e835e, singleton store 0x146ce66b0 at 0x1407e8357, count +0x180 = 0 at 0x1407e838a). The size site of the vehicle system capacity plan"
+  "evidence": "decomp:re/decomp/1407e5420.c;xref:0x1407e82bf,0x1407e8357,0x1407e835e",
+  "notes": "mov edx, 0x290 in Game_GameConfig_AddAllSystems: the allocation size of the VehicleSystem (allocator call [rax+0x18] at 0x1407e82bf, alignment 0x10); the result is constructed inline (vtable 0x1457f8290 at 0x1407e835e, singleton store 0x146ce66b0 at 0x1407e8357, count +0x180 = 0 at 0x1407e838a). The size site of the vehicle system capacity plan. Own disasm read: 0x1407e82ad-0x1407e8479."
  },
  "signature": {
   "id": "game.vehicle_system_alloc_size",

@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "game",
-  "evidence": "decomp:own disasm 0x1407e82ad-0x1407e8479;xref:0x1407e82bf,0x1407e8357",
-  "notes": "mov rdi, rax right after the VehicleSystem allocation call [rax+0x18] at 0x1407e82bf in Game_GameConfig_AddAllSystems (size 0x290 at 0x1407e82b4): rax is the new owner before its inline constructor runs. The ready site of the vehicle system capacity plan (lanes/COMMON.md item 11)"
+  "evidence": "decomp:re/decomp/1407e5420.c;xref:0x1407e82bf,0x1407e8357",
+  "notes": "mov rdi, rax right after the VehicleSystem allocation call [rax+0x18] at 0x1407e82bf in Game_GameConfig_AddAllSystems (size 0x290 at 0x1407e82b4): rax is the new owner before its inline constructor runs. The ready site of the vehicle system capacity plan (lanes/COMMON.md item 11). Own disasm read: 0x1407e82ad-0x1407e8479."
  },
  "signature": {
   "id": "game.vehicle_system_allocated",
