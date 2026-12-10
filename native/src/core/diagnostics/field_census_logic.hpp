@@ -191,9 +191,6 @@ inline const char *kind_text(uint8_t kind)
     }
 }
 
-inline uint8_t kind_of(uint64_t access)
-{
-    return access == 1 ? KIND_WRITE : access == 8 ? KIND_EXECUTE : KIND_READ;
-}
+inline uint8_t kind_of(uint64_t access) { return access == 1 ? KIND_WRITE : access == 8 ? KIND_EXECUTE : KIND_READ; }
 
 }

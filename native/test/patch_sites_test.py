@@ -65,6 +65,21 @@ VERSION = '''static int set_slot(void **slot, void *value)
 }
 '''
 
+RELOCATE = '''bool write_code(uint64_t at, uint64_t bytes, size_t n)
+{
+    if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old))
+        return false;
+}
+'''
+
+RELOCATE_ENTRY = ('core/a/relocate.cpp: if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old)) '
+                  '=> bytes=8 accessors-in core/a/plans*.cpp\n')
+
+PLANS = '''constexpr cap::Accessor ACCESSORS[] = {
+    {"site_Game", cap::Field::imm, 0x290},
+    {"Game_Call", cap::Field::disp, 0xb0, cap::VEHICLES * 8}};
+'''
+
 LIST = '''# fixture
 helper core/a/hooks.cpp \\barm_one\\(
 core/a/hooks.cpp: auto a = safetyhook::InlineHook::create(reinterpret_cast<void *>(runtime::find(S_ONE)), &d); => inline sig S_ONE
@@ -254,6 +269,18 @@ class Check(Fixture):
         with self.assertRaises(ps.Fail):
             self.problems()
 
+    def test_accessor_tables_may_be_empty(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        self.assertEqual(self.problems(), [])
+
+    def test_accessor_rows_name_bindings(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS.replace('"Game_Call"', '"Game_Nope"'))
+        put(self.list, LIST + RELOCATE_ENTRY)
+        bad = self.problems()
+        self.assertTrue(any('Game_Nope is not a binding' in b for b in bad), bad)
+
     def test_generate_refuses_an_unlisted_tree(self):
         self.write('core/a/hooks.cpp', HOOKS.replace('    check(', UNLISTED + '    check('))
         with redirect_stdout(io.StringIO()), self.assertRaises(ps.Fail):
@@ -279,6 +306,15 @@ class Generate(Fixture):
         self.assertEqual((vt['rva'], vt['length'], vt['exact']), (0x9000, 32, True))
         self.assertEqual(rows[(KB_SHA, 'site_Game', 'mid')]['rva'], 0x5100)
         self.assertEqual(rows[(KB_SHA, 'Game_Call', 'call')]['length'], 5)
+
+    def test_accessor_rows(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        _, rows = self.generate()
+        size = rows[(KB_SHA, 'site_Game', 'bytes')]
+        self.assertEqual((size['rva'], size['length'], size['owner']), (0x5100, 8, 'core/a/plans.cpp'))
+        self.assertEqual(rows[(KB_SHA, 'Game_Call', 'bytes')]['rva'], 0x5200)
 
     def test_signature_sites_stay_unresolved(self):
         _, rows = self.generate()
