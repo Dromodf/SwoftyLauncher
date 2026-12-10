@@ -38,7 +38,18 @@
    "native/src/core/guards/cars/tow_pass.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-v1",
+   "kind": "global",
+   "item": "site_Car_PhysicsPreAdvance_TowStart",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144641610.c;xref:0x1446416ae,0x1446416c6",
+   "notes": "V270000 blind re-derivation from the Ghidra decomp of 0x144641610 (kb=061b9b31d439) and own capstone disasm of the KB exe. 0x1446416cd is xor edi,edi (31 ff) then xor r13d,r13d: the zeroing of the per-car byte offset and of the active-car bitmask of the first loop (0x1446416e0). Reached by fall-through only, on the count >= 2 side of cmp r12d,1; jbe 0x14464187a at 0x1446416ae (census steam 0x46416cd). State at the site: r12 = movzx g_Sess_VehicleCount (0x146ce86dc), rdx = &g_Sess_VehicleTable (lea at 0x1446416c6), rax = count*4, rsi = rsp+0x1230, ecx = 0, xmm1 = xmm6 = dt (the float later passed to Car_Physics_AdvanceCar), [rsp+0x38] = [rsp+0x3c] = dt, [rsp+0xa8] = [arg1+0x140]. 0x1446416cd..0x1446423f4 is the slipstream pass: it gathers the cars whose CarCoreAero.slip_streaming (+0x28) is set, resets CoreAero +0x30 slipstream_density to 1.0 and +0x34/+0x3c to 0 per car, then lowers +0x30 and writes +0x34 (time in tow, prev + dt), +0x3c (distance) and +0x40 (the towing car's vehicle_id). Its 2-D stack matrices at rsp+0x530/0x1230/0x1d90/0x28f0/0x35f0 hold 26 active-car rows (0xd00 = 26*0x80, 0xb60 = 26*0x70), the last one ending at the xmm6 save slot rsp+0x42f0, so the pass overruns its frame above 26 active cars. The 5-byte window covers two whole instructions; no in-function branch and no rel32 in any executable section lands in 0x1446416ce..0x1446416d1. sigcheck OK on d873a1c8 (1 hit); on steam-26566308 the function 0x144643e80 is the same code instruction for instruction (771 insns, same relative offsets) and the match 0x144643f3d is the same instruction at +0xbd."
+  }
+ ],
  "proofs": [
   {
    "by": "Swofty-Developments",
@@ -61,6 +72,44 @@
   },
   {
    "by": "Swofty-Developments",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144643f3d",
+    "target": "0x144643f3d"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "6730cf267456fc4528c8f534e2648d69dde8036f7cba5a46e4c1714910414130"
+  },
+  {
+   "by": "gt3-v1",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446416cd",
+    "target": "0x1446416cd"
+   },
+   "sigcheck": "passed",
+   "digest": "856f640ab4c0bdc6283507406b4b34821ad4e28c3d81a7fc6040699dc09b8e6f"
+  },
+  {
+   "by": "gt3-v1",
    "date": "2026-12-10",
    "tool": "binding.py verify",
    "exe": {
