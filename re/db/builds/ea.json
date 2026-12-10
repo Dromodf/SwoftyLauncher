@@ -2349,6 +2349,12 @@
   },
   "Ne_AnimPacketS4_SampleTrack": {
    "match": "0x3a28f50"
+  },
+  "site_Car_PhysicsPreAdvance_TowStart": {
+   "match": "0x463795d"
+  },
+  "site_Car_PhysicsPreAdvance_CarsAdvance": {
+   "match": "0x463867b"
   }
  },
  "unresolvable": {

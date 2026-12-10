@@ -23353,6 +23353,16 @@ pub mod bindings {
         kind: "site",
         status: Status::Stable,
     };
+    pub const site_Car_PhysicsPreAdvance_CarsAdvance: Binding = Binding {
+        id: "site_Car_PhysicsPreAdvance_CarsAdvance",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_PhysicsPreAdvance_TowStart: Binding = Binding {
+        id: "site_Car_PhysicsPreAdvance_TowStart",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Car_RearWingRenderFraction: Binding = Binding {
         id: "site_Car_RearWingRenderFraction",
         kind: "site",

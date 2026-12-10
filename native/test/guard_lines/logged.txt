@@ -201,6 +201,12 @@
 [damage] check: vehicle %u's repairs: the game queued %s, the core %s (#%d)%s
 [damage] terminal damage: the vehicle table or CarLive's is_ai is not proven or does not resolve on this build, so no vehicle past the game's 27 records gets one
 
+[log cars/tow_pass.cpp]
+[tow] slipstream pass: %u cars, more than the game's pass holds (%u): the core runs it
+[tow] check: step %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x leader %u, core %08x %08x %08x %u
+[tow] check: %llu steps compared (%llu cars, %llu pairs pulled, %llu cars towed), %llu cars differ
+[tow] check on (%s): the core's pass runs beside the game's up to %u cars and the two are compared
+
 [log cars/tyre_curve_guard.cpp]
 [car] a tyre curve lookup got a key that is not a number, so it uses the curve's first point%s
 

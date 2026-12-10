@@ -91,6 +91,7 @@ src/core/guards/cars/chassis_registry.cpp: guards::SiteGuard guard{guards::CoreS
 src/core/guards/cars/terminal_damage.cpp: guards::SiteGuard guard{
 src/core/guards/cars/ers_mode.cpp: guards::SiteGuard guard{guards::CoreSetId::ers_mode,
 src/core/guards/cars/ers_newlap.cpp: guards::SiteGuard guard{guards::CoreSetId::ers_newlap,
+src/core/guards/cars/tow_pass.cpp: TowPass guard;
 src/core/guards/cars/tyre_curve_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::tyre_curve,
 src/core/guards/cars/tyre_slots.cpp: guards::SiteGuard guard{
 src/core/guards/engine/anim_clip_time_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::anim_clip_time,
