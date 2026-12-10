@@ -1166,6 +1166,11 @@ inline constexpr address<"Game_PitStopLogic_NeSequenceClipTargetImpl"> Game_PitS
 inline constexpr address<"Game_PitStopLogic_SetTransition"> Game_PitStopLogic_SetTransition{}; // L2 experimental
 inline constexpr address<"Game_PitStopLogic_StateInGarage"> Game_PitStopLogic_StateInGarage{}; // L2 experimental
 inline constexpr address<"Game_PitStopLogic_StateJobComplete"> Game_PitStopLogic_StateJobComplete{}; // L2 experimental
+using Game_PitStops_CacheCarDiscLocators_t = void(void *ps);
+inline constexpr fn<"Game_PitStops_CacheCarDiscLocators", Game_PitStops_CacheCarDiscLocators_t> Game_PitStops_CacheCarDiscLocators{}; // L2 experimental
+inline constexpr address<"Game_PitStops_SetupCrew"> Game_PitStops_SetupCrew{}; // L2 experimental
+using Game_PitStops_UpdateCrewEquipmentTransforms_t = void(void *ps, float step);
+inline constexpr fn<"Game_PitStops_UpdateCrewEquipmentTransforms", Game_PitStops_UpdateCrewEquipmentTransforms_t> Game_PitStops_UpdateCrewEquipmentTransforms{}; // L2 experimental
 inline constexpr address<"Game_Pitlane_Multiplayer_resetToTrack"> Game_Pitlane_Multiplayer_resetToTrack{}; // L2 experimental
 inline constexpr address<"Game_Pitlane_Multiplayer_teleportToGarage"> Game_Pitlane_Multiplayer_teleportToGarage{}; // L2 experimental
 inline constexpr address<"Game_Pitlane_Multiplayer_triggerGarageDriveOut"> Game_Pitlane_Multiplayer_triggerGarageDriveOut{}; // L2 experimental
@@ -1617,6 +1622,8 @@ inline constexpr site<"site_Game_PitLane_BoxSlotRead"> site_Game_PitLane_BoxSlot
 inline constexpr site<"site_Game_PitLane_ManagerAllocSize"> site_Game_PitLane_ManagerAllocSize{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_SerializeStateToStream"> site_Game_PitLane_SerializeStateToStream{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_SystemAllocSize"> site_Game_PitLane_SystemAllocSize{}; // L2 experimental
+inline constexpr site<"site_Game_PitStopInstance_AllocSize"> site_Game_PitStopInstance_AllocSize{}; // L2 experimental
+inline constexpr site<"site_Game_PitStopInstance_Allocated"> site_Game_PitStopInstance_Allocated{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateRead"> site_Game_PitStops_CrewTemplateRead{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateSkip"> site_Game_PitStops_CrewTemplateSkip{}; // L2 experimental
 inline constexpr site<"site_Game_SaveData_ContainersChildren"> site_Game_SaveData_ContainersChildren{}; // L3 stable

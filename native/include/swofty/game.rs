@@ -5148,6 +5148,8 @@ pub type Game_PitLane_VehicleWantsToLeaveGarage_Thunk_t =
     unsafe extern "C" fn(pit_lane_system: *mut c_void, vehicle_idx: u8, instant: bool);
 pub type Game_PitStopAction_FrontJackAndWingChange_t =
     unsafe extern "C" fn(action: *mut c_void, logic: *mut c_void, dt: f32) -> *mut c_void;
+pub type Game_PitStops_CacheCarDiscLocators_t = unsafe extern "C" fn(ps: *mut c_void);
+pub type Game_PitStops_UpdateCrewEquipmentTransforms_t = unsafe extern "C" fn(ps: *mut c_void, step: f32);
 pub type Game_Pitlane_SetVehicleStatus_t = unsafe extern "C" fn(self_: *mut c_void, vehicle: u8, status: u32);
 pub type Game_Place_Vehicle_t = unsafe extern "C" fn(
     car: *mut c_void,
@@ -6598,6 +6600,11 @@ pub mod bindings {
     };
     pub const Car_Tyres_CompletePitstopForCarList: Binding = Binding {
         id: "Car_Tyres_CompletePitstopForCarList",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_Tyres_UpdateTyreVisibilityFromState: Binding = Binding {
+        id: "Car_Tyres_UpdateTyreVisibilityFromState",
         kind: "func",
         status: Status::Experimental,
     };
@@ -13423,6 +13430,21 @@ pub mod bindings {
     };
     pub const Game_PitStopLogic_StateJobComplete: Binding = Binding {
         id: "Game_PitStopLogic_StateJobComplete",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitStops_CacheCarDiscLocators: Binding = Binding {
+        id: "Game_PitStops_CacheCarDiscLocators",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitStops_SetupCrew: Binding = Binding {
+        id: "Game_PitStops_SetupCrew",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitStops_UpdateCrewEquipmentTransforms: Binding = Binding {
+        id: "Game_PitStops_UpdateCrewEquipmentTransforms",
         kind: "func",
         status: Status::Experimental,
     };
@@ -24478,6 +24500,16 @@ pub mod bindings {
     };
     pub const site_Game_PitLane_SystemAllocSize: Binding = Binding {
         id: "site_Game_PitLane_SystemAllocSize",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitStopInstance_AllocSize: Binding = Binding {
+        id: "site_Game_PitStopInstance_AllocSize",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitStopInstance_Allocated: Binding = Binding {
+        id: "site_Game_PitStopInstance_Allocated",
         kind: "site",
         status: Status::Experimental,
     };
