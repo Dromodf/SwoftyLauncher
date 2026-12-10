@@ -312,7 +312,8 @@ int main()
         Value named = pkg;
         named["world"] = Value::object({{"name", Value("gt3")}});
         db["entrants.entrant_lists.entrant_list_5.season"] = "swofty_world_gt3";
-        content::box_world::WorldTracks held = [](const std::string &world) -> std::optional<std::vector<std::string>> {
+        swofty_core::apply::content::box_world::WorldTracks held =
+            [](const std::string &world) -> std::optional<std::vector<std::string>> {
             return world == "gt3" ? std::optional<std::vector<std::string>>(std::vector<std::string>{"melbourne"}) : std::nullopt;
         };
         trk::BoxInfo own = trk::box_from_package("cs/f1_2016", named, lookup, read, held, live);
