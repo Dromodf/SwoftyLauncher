@@ -172,6 +172,7 @@ int Runtime::attach(SwoftyApi *a)
     }
     scanner().save();
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach scan cache save");
+    start(Start::code_first);
     start(Start::attach_code);
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach code subsystems");
     loader::api->log(perf::STEP_LINE, steps.total_ms(), "attach total");
@@ -185,10 +186,6 @@ int Runtime::init_addon(const wchar_t *name, SwoftyAddonInitFn init) { return mi
 int Runtime::commit_pass()
 {
     std::lock_guard<std::recursive_mutex> c(commit_lock());
-    if (!code_first_started_) {
-        code_first_started_ = true;
-        start(Start::code_first);
-    }
     mixins().offer_core_sets();
     size_t from = mixins().settled();
     size_t count[7] = {};

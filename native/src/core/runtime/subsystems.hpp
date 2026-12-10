@@ -5,9 +5,8 @@
 namespace runtime {
 
 // Where in the core's lifecycle a subsystem starts. attach: in SwoftyCoreAttach, before the binding set loads.
-// code_first: at the first SwoftyCoreCommit ahead of its install pass, once the game code reads decrypted, so before
-// any mixin installs and after the core's own init gave swofty::api (on a packed build in the pass where the code first
-// reads decrypted, before the deferred hooks install).
+// code_first: at the end of SwoftyCoreAttach, once the game code reads decrypted, ahead of every hook the core puts on
+// game code (on a packed build in the pass where the code first reads decrypted, before the deferred hooks install).
 // attach_code: at the end of SwoftyCoreAttach, once the game code reads decrypted. commit_code: at the first
 // SwoftyCoreCommit, after the first install pass, once the code reads decrypted. ready: in the runtime setup the
 // first commit queues last (runtime::ready), which also closes the addons' asset registrations.

@@ -56,7 +56,6 @@ private:
     std::wstring dir_;
     std::vector<CodeTask> code_tasks_;
     volatile LONG retries_started_ = 0;
-    bool code_first_started_ = false;
     /* Standard library 1.6: once every addon has loaded (the window-stage commit, and on a packed build the
        last deferred addon's init too, or the retries giving up), the core arms the game hook points, reports
        undefined points and missing services, and fires game.boot, outside commit_lock. */
