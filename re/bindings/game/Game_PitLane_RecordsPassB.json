@@ -48,6 +48,16 @@
    "verdict": "agree",
    "evidence": "xref:0x1433020f9;sig:game.pit_lane_records_pass_b;imm:0xc2b",
    "notes": "V240001 from the disassembly of 0x1434b6e80..0x1434b7039 on the KB build, no decompile: the same 27 unrolled calls as Game_PitLane_RecordsPassA under cmp byte [rcx+0xc2b],0, to 0x1434b7040, rcx = [this+0x938+k*0x10], no null test. The only caller 0x143301f40 calls it at 0x1433020f9 with rcx = [[0x1460bfe10]+0x48] (the PitLaneSystem's +0x48 object, as for pass A). The records' vehicle role is by count only. The call-site signature resolves once on the KB build and on 1.0.145 (0x1434b9400, same prologue)"
+  },
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vtable-blind",
+   "kind": "func",
+   "item": "Game_PitLane_RecordsPassB",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:build/cap/decomp-vtable/1434b6e80.c;decomp:build/cap/decomp-vtable/143301f40.c;decomp:build/cap/decomp-vtable/1434c72f0.c;xref:0x1433020f9;sig:game.pit_lane_records_pass_b",
+   "notes": "V240005 supersedes V240001 with decompiles (KB build): the same guard on param_1+0xc2b and the same 27 records +0x938+k*0x10 (the 27th inlined), each passed to FUN_1434b7040 with param_2, a bit stream it reads (+0x10 buffer, +0x24 bit position); no record test in the pass. 0x143301f40 calls it with *(DAT_1460bfe10+0x48), the PitLaneSystem's 0xca0 object as for pass A. The records' vehicle role is by count only"
   }
  ],
  "proofs": [

@@ -48,6 +48,16 @@
    "verdict": "agree",
    "evidence": "xref:0x1434c75db,0x1434c81fa;sig:game.pit_lane_manager_alloc_size;imm:0xca0",
    "notes": "V240002 mov edx,0xca0 at 0x1434c75cd in Game_PitLane_Ctor (0x1434c72f0..0x1434c835f) is the size of the allocator call [rax+0x18] at 0x1434c75db (alignment 0x10); the result stays in rbx (no write to it on the way) and is stored at [this+0x48] at 0x1434c81fa, the object both record passes get, whose offsets they read stay under 0xca0 (+0xc2b at most). Resolves once on the KB build and on 1.0.145 (0x1434c9b4d, mov edx,0xca0)"
+  },
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vtable-blind",
+   "kind": "global",
+   "item": "site_Game_PitLane_ManagerAllocSize",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:build/cap/decomp-vtable/1434c72f0.c;xref:0x1434c75db,0x1434c81fa;sig:game.pit_lane_manager_alloc_size;imm:0xca0",
+   "notes": "V240006 supersedes V240002 with the decompile of the containing Game_PitLane_Ctor (KB build): lVar8 = alloc->vtable[0x18](alloc, 0xca0, 0x10) is the instruction's allocation, and *(self+0x48) = lVar8 keeps it; the self of that ctor carries vtable 0x145843d00 (the PitLaneSystem key getter in slot 0), and both record passes take *(PitLaneSystem+0x48), reading it up to +0xc2b < 0xca0. Resolves once on the KB build and on 1.0.145 (0x1434c9b4d)"
   }
  ],
  "proofs": [
