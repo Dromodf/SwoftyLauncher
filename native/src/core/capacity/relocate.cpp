@@ -1,0 +1,253 @@
+#include "core/capacity/relocate.hpp"
+#include "core/runtime/runtime.hpp"
+#include "core/runtime/stage.hpp"
+
+#include <windows.h>
+
+#include "Zydis.h"
+
+#include <swofty/mem.hpp>
+#include <swofty/mixin.hpp>
+
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+// Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves through
+// its KB binding, decodes, and holds the old value the plan names; then the image owner's block is allocated near the
+// image and filled with the moved bytes, and every field is written. One failure and the plan patches nothing and says
+// why. Plans run once, when the game code reads decrypted (at the end of attach on a plain build), so no mixin has hooked
+// an accessor yet; a site a hook already covers does not decode as the plan expects and the plan is refused.
+
+namespace {
+
+namespace cap = swofty_core::capacity;
+
+constexpr size_t MAX_PLANS = 32;
+constexpr size_t LOGGED_PATCHES = 8;
+constexpr uint64_t REACH = 0x7fff0000ull;
+constexpr uint64_t GRANULE = 0x10000;
+
+struct State {
+    const cap::Plan *plan = nullptr;
+    cap::Layout layout;
+    uint64_t block = 0;
+};
+
+constinit State states[MAX_PLANS];
+constinit size_t state_count = 0;
+
+struct Pending {
+    uint64_t at = 0;
+    cap::Patch patch;
+    const char *site = nullptr;
+};
+
+const State *state_of(const cap::Plan &p)
+{
+    for (size_t i = 0; i < state_count; i++)
+        if (states[i].plan == &p)
+            return &states[i];
+    return nullptr;
+}
+
+bool off(const char *name, char (&value)[16])
+{
+    if (!name)
+        return false;
+    DWORD n = GetEnvironmentVariableA(name, value, sizeof value);
+    return n && n < sizeof value && (!std::strcmp(value, "0") || !std::strcmp(value, "off"));
+}
+
+bool decode(uint64_t at, cap::Decoded &d)
+{
+    uint8_t buf[15];
+    if (!swofty::mem::readable(uintptr_t(at), sizeof buf))
+        return false;
+    std::memcpy(buf, reinterpret_cast<const void *>(at), sizeof buf);
+    ZydisDecoder z;
+    ZydisDecoderInit(&z, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64);
+    ZydisDecodedInstruction i;
+    if (!ZYAN_SUCCESS(ZydisDecoderDecodeInstruction(&z, nullptr, buf, sizeof buf, &i)))
+        return false;
+    d.length = i.length;
+    d.disp_size = uint8_t(i.raw.disp.size / 8);
+    d.disp_offset = i.raw.disp.offset;
+    d.disp = i.raw.disp.value;
+    d.rip_relative = (i.attributes & ZYDIS_ATTRIB_HAS_MODRM) && i.raw.modrm.mod == 0 && i.raw.modrm.rm == 5;
+    d.imm_size = uint8_t(i.raw.imm[0].size / 8);
+    d.imm_offset = i.raw.imm[0].offset;
+    d.imm_relative = i.raw.imm[0].is_relative;
+    d.imm = i.raw.imm[0].value.u;
+    d.operand_width = i.operand_width;
+    return true;
+}
+
+uint64_t image_base() { return reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr)); }
+
+uint64_t image_end()
+{
+    uint64_t base = image_base();
+    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(base + dos->e_lfanew);
+    return base + nt->OptionalHeader.SizeOfImage;
+}
+
+uint64_t allocate_near(uint64_t size)
+{
+    uint64_t base = image_base(), end = image_end();
+    for (uint64_t at = (end + GRANULE - 1) & ~(GRANULE - 1); at + size - base < REACH; at += GRANULE) {
+        MEMORY_BASIC_INFORMATION m;
+        if (!VirtualQuery(reinterpret_cast<void *>(at), &m, sizeof m))
+            break;
+        if (m.State != MEM_FREE) {
+            at = ((reinterpret_cast<uint64_t>(m.BaseAddress) + m.RegionSize + GRANULE - 1) & ~(GRANULE - 1)) - GRANULE;
+            continue;
+        }
+        void *p = VirtualAlloc(reinterpret_cast<void *>(at), size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (p)
+            return reinterpret_cast<uint64_t>(p);
+    }
+    return 0;
+}
+
+bool write_code(uint64_t at, uint64_t bytes, size_t n)
+{
+    DWORD old = 0;
+    if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old))
+        return false;
+    std::memcpy(reinterpret_cast<void *>(at), &bytes, n);
+    DWORD ignored = 0;
+    VirtualProtect(reinterpret_cast<void *>(at), n, old, &ignored);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(at), n);
+    return true;
+}
+
+bool refuse(const cap::Plan &p, const char *site, const char *why)
+{
+    swofty::log("[cap] %s: not applied: %s%s%s", p.name, site ? site : "", site ? ": " : "", why);
+    return false;
+}
+
+bool apply(const cap::Plan &p)
+{
+    char value[16] = {};
+    if (off(p.env, value)) {
+        swofty::log("[cap] %s: off (%s=%s)", p.name, p.env, value);
+        return false;
+    }
+    if (state_count == MAX_PLANS)
+        return refuse(p, nullptr, "more plans than the core keeps");
+    cap::Layout l = cap::layout(p);
+    if (!l.ok)
+        return refuse(p, nullptr, l.error);
+    bool image = p.owner.kind == cap::OwnerKind::image;
+    uint64_t owner = 0;
+    if (image) {
+        owner = swofty::api->resolve(p.owner.binding);
+        if (!owner)
+            return refuse(p, p.owner.binding, "does not resolve");
+    } else if (p.owner.instance) {
+        uint64_t at = swofty::api->resolve(p.owner.instance), existing = 0;
+        if (!at)
+            return refuse(p, p.owner.instance, "does not resolve");
+        if (swofty::mem::readable(uintptr_t(at), 8))
+            std::memcpy(&existing, reinterpret_cast<const void *>(at), 8);
+        if (existing)
+            return refuse(p, p.owner.instance, "the owner exists already, so a larger allocation comes too late");
+    }
+    std::vector<Pending> pending;
+    pending.reserve(p.accessors.size());
+    cap::Where w{0, image_base(), owner, 0};
+    for (const cap::Accessor &a : p.accessors) {
+        w.site = swofty::api->resolve(a.site);
+        if (!w.site)
+            return refuse(p, a.site, "does not resolve");
+        cap::Decoded d;
+        if (!decode(w.site, d))
+            return refuse(p, a.site, "does not decode");
+        pending.push_back({w.site, {}, a.site});
+    }
+    uint64_t block = 0;
+    if (image) {
+        block = allocate_near(l.size);
+        if (!block)
+            return refuse(p, nullptr, "no free block within rip-relative reach of the image");
+    }
+    w.block = block;
+    for (size_t i = 0; i < p.accessors.size(); i++) {
+        cap::Decoded d;
+        decode(pending[i].at, d);
+        w.site = pending[i].at;
+        pending[i].patch = cap::patch(p, l, p.accessors[i], d, w);
+        if (!pending[i].patch.ok) {
+            if (block)
+                VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
+            return refuse(p, pending[i].site, pending[i].patch.error);
+        }
+    }
+    if (image)
+        for (size_t i = 0; i < p.moves.size(); i++)
+            std::memcpy(reinterpret_cast<void *>(block + l.offset[i]), reinterpret_cast<const void *>(owner + p.moves[i].from),
+                        p.moves[i].to - p.moves[i].from);
+    size_t written = 0, counts[4] = {};
+    for (size_t i = 0; i < pending.size(); i++) {
+        const cap::Patch &x = pending[i].patch;
+        if (!write_code(pending[i].at + x.offset, x.bytes, x.size)) {
+            unsigned long long at = pending[i].at;
+            swofty::log("[cap] %s: %s at 0x%llx could not be written after %zu others; the game is half patched", p.name,
+                        pending[i].site, at, written);
+            return false;
+        }
+        written++;
+        counts[size_t(p.accessors[i].field)]++;
+        if (i < LOGGED_PATCHES) {
+            unsigned long long at = pending[i].at, from = x.from, to = x.to;
+            swofty::log("[cap] %s: %s at 0x%llx: 0x%llx -> 0x%llx", p.name, pending[i].site, at, from, to);
+        }
+    }
+    states[state_count++] = {&p, l, block};
+    unsigned long long where = image ? block : 0;
+    swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm)", p.name,
+                image ? "block" : "owner", image ? 0 : p.owner.size, l.size, where, written, counts[0], counts[2], counts[3]);
+    return true;
+}
+
+void apply_all()
+{
+    char value[16] = {};
+    if (off("SWOFTY_CAPACITY", value)) {
+        swofty::log("[cap] relocations off (SWOFTY_CAPACITY=%s)", value);
+        return;
+    }
+    size_t done = 0;
+    for (const cap::Plan *p : cap::plans())
+        done += p && apply(*p);
+    swofty::log("[cap] vehicle capacity %u: %zu of %zu relocation plans applied", cap::VEHICLES, done, cap::plans().size());
+}
+
+}
+
+namespace swofty_core::capacity {
+
+bool applied(const Plan &p) { return state_of(p) != nullptr; }
+
+uint32_t offset_of(const Plan &p, uint32_t old_offset)
+{
+    const State *s = state_of(p);
+    return s ? uint32_t(moved(p, s->layout, old_offset)) : old_offset;
+}
+
+uint64_t block_of(const Plan &p)
+{
+    const State *s = state_of(p);
+    return s ? s->block : 0;
+}
+
+}
+
+namespace runtime {
+
+void capacity_setup() { when_code_ready("capacity relocations", apply_all); }
+
+}

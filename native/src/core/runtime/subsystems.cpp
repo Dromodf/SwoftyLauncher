@@ -23,6 +23,7 @@ constexpr Subsystem SUBSYSTEMS[] = {
     {"perf", Start::attach, perf::attach},
     {"team logo slices ahead of the database load", Start::attach, swofty_core::apply::content::encode_logos_ahead},
     {"crash: Ne_ReportMemoryError hook", Start::attach_code, crash_game_hooks},
+    {"capacity relocations", Start::attach_code, capacity_setup},
     {"popup: message system hook", Start::commit_code, popup_setup},
     {"mfd: development switch", Start::commit_code, mfd_setup},
     {"mfd: addon rows", Start::commit_code, mfd_rows_setup},
