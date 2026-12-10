@@ -51,6 +51,9 @@ rva	calls	callers	sections	thunks	thunk_calls	thunk_callers	jumps	lea	pointers
 0x2fd95e0	0	0	-	0	0	0	0	0	1
 0x30913f0	11	11	.xtls:11	0	0	0	1	0	0
 0x315d880	0	0	-	0	0	0	0	0	1
+0x34b47f0	2	2	.xtls:2	0	0	0	0	0	0
+0x34b8130	0	0	-	0	0	0	0	2	0
+0x34e6ad0	3	3	.xtls:3	0	0	0	0	0	0
 0x3651030	2	2	.xtls:2	0	0	0	0	0	0
 0x36abb70	2	2	.xtls:2	0	0	0	1	0	0
 0x36f9890	0	0	-	0	0	0	0	0	1
