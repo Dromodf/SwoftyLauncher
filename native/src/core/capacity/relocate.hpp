@@ -31,8 +31,13 @@ void *slot(const Plan &p, size_t x, uint64_t owner, uint32_t id);
 // without a count).
 uint64_t total(const Plan &p, size_t x, uint64_t owner);
 
-// Sets the total in the header. False when the plan was not applied or the table has no count.
+// Sets the total in the header: the full count, stock slots included (the game's own count stays min(total, cap)).
+// False when the plan was not applied or the table has no count.
 bool set_total(const Plan &p, size_t x, uint64_t owner, uint64_t n);
+
+// Zeroes the extension slots (ids cap to VEHICLES - 1), for a writer that starts the table over. False when the plan
+// was not applied.
+bool clear(const Plan &p, size_t x, uint64_t owner);
 
 }
 

@@ -120,6 +120,9 @@ static void scaled_stubs()
     expect(!stub::scaled(scale4, sizeof scale4, CACHE, CACHE_GAP).ok, "an index scaled by another stride is refused");
     const uint8_t same_reg[] = {0x48, 0x8b, 0x84, 0xc0, 0xa0, 0x00, 0x00, 0x00};
     expect(!stub::scaled(same_reg, sizeof same_reg, CACHE, CACHE_GAP).ok, "a base that is also the index is refused");
+    const uint8_t store_base[] = {0x48, 0x89, 0x8c, 0xd1, 0xa0, 0x00, 0x00, 0x00};
+    expect(!stub::scaled(store_base, sizeof store_base, CACHE, CACHE_GAP).ok,
+           "a store of the base register itself is refused: it would store the raised value");
 }
 
 constexpr cap::Accessor STEP[] = {{"site_step", cap::Field::ext_step, 0x70}};
@@ -154,29 +157,73 @@ static void step_stubs()
 
 #if defined(__x86_64__) && defined(__linux__)
 
-// The step stub's bytes run for real: copied into an executable page with the jump back aimed at a ret after them, and
-// called with rbx = p.
-static uint64_t run_rbx(const stub::Stub &s, uint64_t p)
+// Stub bytes run for real: copied into an executable page with the jump back aimed at a ret after them, and called
+// with rax, rbx, rcx, rdx and r14 set from (and read back into) a Regs.
+struct Regs {
+    uint64_t rax = 0, rbx = 0, rcx = 0, rdx = 0, r14 = 0;
+};
+
+static Regs run(const stub::Stub &s, Regs r)
 {
     static uint8_t *page =
         static_cast<uint8_t *>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
-    if (page == MAP_FAILED)
-        return 0;
+    if (page == MAP_FAILED || !s.ok)
+        return {};
     std::memcpy(page, s.bytes, s.length);
     page[s.length] = 0xc3;
     uint64_t back = reinterpret_cast<uint64_t>(page + s.length);
     std::memcpy(page + s.back, &back, sizeof back);
     __builtin___clear_cache(reinterpret_cast<char *>(page), reinterpret_cast<char *>(page + s.length + 1));
-    uint64_t out = 0;
     asm volatile("sub $128, %%rsp\n\t"
-                 "mov %[p], %%rbx\n\t"
-                 "call *%[code]\n\t"
-                 "mov %%rbx, %[out]\n\t"
+                 "push %%rsi\n\t"
+                 "mov 0(%%rsi), %%rax\n\t"
+                 "mov 8(%%rsi), %%rbx\n\t"
+                 "mov 16(%%rsi), %%rcx\n\t"
+                 "mov 24(%%rsi), %%rdx\n\t"
+                 "mov 32(%%rsi), %%r14\n\t"
+                 "call *%%rdi\n\t"
+                 "pop %%rsi\n\t"
+                 "mov %%rax, 0(%%rsi)\n\t"
+                 "mov %%rbx, 8(%%rsi)\n\t"
+                 "mov %%rcx, 16(%%rsi)\n\t"
+                 "mov %%rdx, 24(%%rsi)\n\t"
+                 "mov %%r14, 32(%%rsi)\n\t"
                  "add $128, %%rsp"
-                 : [out] "=&r"(out)
-                 : [p] "r"(p), [code] "r"(page)
-                 : "rax", "rbx", "rcx", "memory", "cc");
-    return out;
+                 :
+                 : "S"(&r), "D"(page)
+                 : "rax", "rbx", "rcx", "rdx", "r14", "memory", "cc");
+    return r;
+}
+
+static uint64_t run_rbx(const stub::Stub &s, uint64_t p) { return run(s, {.rbx = p}).rbx; }
+
+static void index_scaled_runs()
+{
+    uint64_t stray = 0;
+    const uint8_t imul[] = {0x4c, 0x6b, 0xf3, 0x70};
+    stub::Stub s = stub::index(imul, sizeof imul, RECORDS, RECORDS_GAP, &stray);
+    bool ids = true;
+    for (uint64_t id = 0; id < cap::VEHICLES; id++)
+        ids = ids && run(s, {.rbx = id}).r14 == id * 0x70 + (id >= 27 ? uint64_t(RECORDS_GAP) : 0);
+    expect(ids && stray == 0, "the update's imul stub leaves every id's record offset, the gap from id 27 on");
+    Regs past = run(s, {.rbx = 64});
+    expect(past.r14 == 64 * 0x70 + uint64_t(RECORDS_GAP) && stray == 1,
+           "an id at VEHICLES still gets the gap and bumps the stray count");
+    uint64_t table[0x200] = {};
+    for (size_t k = 0; k < 0x200; k++)
+        table[k] = 0x1000 + k;
+    uint64_t base = reinterpret_cast<uint64_t>(table);
+    const uint8_t read[] = {0x48, 0x8b, 0x84, 0xd1, 0xa0, 0x00, 0x00, 0x00};
+    s = stub::scaled(read, sizeof read, CACHE, CACHE_GAP, &stray);
+    bool reads = true;
+    for (uint64_t id = 0; id < cap::VEHICLES; id++) {
+        Regs r = run(s, {.rcx = base, .rdx = id});
+        uint64_t at = 0xa0 + id * 8 + (id >= 27 ? uint64_t(CACHE_GAP) : 0);
+        reads = reads && r.rax == table[at / 8] && r.rcx == base && r.rdx == id;
+    }
+    expect(reads && stray == 1, "the cache read stub reads every id's slot, the gap from id 27 on, and puts the base back");
+    run(s, {.rcx = base, .rdx = 70});
+    expect(stray == 2, "a cache index past VEHICLES bumps the stray count");
 }
 
 // What the ready hook does to a new owner: the grown bytes zeroed and the tag written. The stock bytes are left as the
@@ -257,6 +304,7 @@ int main()
     step_stubs();
 #if defined(__x86_64__) && defined(__linux__)
     step_runs();
+    index_scaled_runs();
 #endif
     if (failed) {
         std::printf("extension_stub_test: %d failure(s)\n", failed);

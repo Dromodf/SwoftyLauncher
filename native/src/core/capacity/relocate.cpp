@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -69,6 +70,11 @@ struct Ready {
 };
 
 constinit Ready readies[MAX_PLANS];
+
+// Per plan: how often an extension stub saw an id at or past VEHICLES (the stubs lock inc it), and whether that was
+// logged.
+constinit uint64_t strays[MAX_PLANS] = {};
+constinit std::atomic<bool> strays_logged[MAX_PLANS] = {};
 
 void on_ready(size_t slot, uint64_t owner)
 {
@@ -299,7 +305,7 @@ bool freeze()
 
 // Fills x.encoded (or x.stub for an extension site) and x.span for a hooked accessor, or says in x.patch.error why it
 // cannot be hooked. key is the plan's step tag key.
-bool check_hooked(const cap::Plan &p, const cap::Layout &l, uint64_t key, Pending &x)
+bool check_hooked(const cap::Plan &p, const cap::Layout &l, uint64_t key, uint64_t *stray, Pending &x)
 {
     uint8_t buf[cap::hooked::MAX_INSN];
     if (!swofty::mem::readable(uintptr_t(x.at), sizeof buf)) {
@@ -312,10 +318,10 @@ bool check_hooked(const cap::Plan &p, const cap::Layout &l, uint64_t key, Pendin
         const cap::Extension &ext = p.extensions[size_t(e)];
         switch (x.accessor.field) {
         case cap::Field::ext_index:
-            x.stub = cap::extstub::index(buf, sizeof buf, ext, x.patch.to);
+            x.stub = cap::extstub::index(buf, sizeof buf, ext, x.patch.to, stray);
             break;
         case cap::Field::ext_scaled:
-            x.stub = cap::extstub::scaled(buf, sizeof buf, ext, x.patch.to);
+            x.stub = cap::extstub::scaled(buf, sizeof buf, ext, x.patch.to, stray);
             break;
         default:
             x.stub = cap::extstub::step(buf, sizeof buf, ext, l.ext[size_t(e)], key);
@@ -357,6 +363,47 @@ bool check_hooked(const cap::Plan &p, const cap::Layout &l, uint64_t key, Pendin
         return false;
     }
     return true;
+}
+
+// True when the instruction ending at `at` is a call.
+bool call_before(uint64_t at)
+{
+    for (uint64_t k = 2; k <= 7; k++) {
+        uint8_t buf[cap::hooked::MAX_INSN] = {};
+        if (!swofty::mem::readable(uintptr_t(at - k), size_t(k)))
+            continue;
+        std::memcpy(buf, reinterpret_cast<const void *>(at - k), size_t(k));
+        ZydisDecodedInstruction i;
+        ZydisDecodedOperand ops[ZYDIS_MAX_OPERAND_COUNT];
+        if (cap::hooked::decode(buf, size_t(k), i, ops) && i.length == k && i.mnemonic == ZYDIS_MNEMONIC_CALL)
+            return true;
+    }
+    return false;
+}
+
+uint64_t function_of(uint64_t at)
+{
+    DWORD64 base = 0;
+    PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(DWORD64(at), &base, nullptr);
+    return f ? base + f->BeginAddress : 0;
+}
+
+// Why a plan's ready site at `at` is refused (item 11 amendment 5): it must follow a call, in the function of the
+// owner's size site (the imm row that takes the grown size). Null when it is fine.
+const char *ready_site(const cap::Plan &p, const std::vector<Pending> &pending, uint64_t at)
+{
+    uint64_t size_at = 0;
+    for (const Pending &x : pending)
+        if ((x.accessor.field == cap::Field::imm || x.accessor.field == cap::Field::imm_wide) &&
+            x.accessor.old_value == int64_t(p.owner.size) && x.accessor.value == cap::DERIVE)
+            size_at = x.at;
+    if (!size_at)
+        return "an extension plan needs its owner's size site among its accessors";
+    if (!function_of(at) || function_of(at) != function_of(size_at))
+        return "is not in the function of the owner's size site";
+    if (!call_before(at))
+        return "does not follow a call";
+    return nullptr;
 }
 
 // Creates x's inline hook disabled and fills its stub: the re-encoded instruction (or the extension stub), then a jump
@@ -452,12 +499,14 @@ bool apply(const cap::Plan &p)
     }
     w.block = block;
     uint64_t key = p.extensions.empty() ? 0 : step_key(state_count);
+    strays[state_count] = 0;
+    strays_logged[state_count].store(false);
     for (Pending &x : pending) {
         cap::Decoded d;
         decode_insn(x.at, d);
         w.site = x.at;
         x.patch = cap::patch(p, l, x.accessor, d, w);
-        if (x.patch.ok && x.patch.hooked && !check_hooked(p, l, key, x))
+        if (x.patch.ok && x.patch.hooked && !check_hooked(p, l, key, &strays[state_count], x))
             x.patch.ok = false;
         if (!x.patch.ok) {
             if (base)
@@ -484,6 +533,8 @@ bool apply(const cap::Plan &p)
     if (!p.extensions.empty()) {
         uint64_t at = p.ready ? swofty::api->resolve(p.ready) : 0;
         const char *why = !p.ready ? "an extension plan needs a ready site" : !at ? "does not resolve" : nullptr;
+        if (!why)
+            why = ready_site(p, pending, at);
         if (!why) {
             Ready &r = readies[slot];
             r.plan = nullptr;
@@ -760,11 +811,27 @@ uint64_t block_of(const Plan &p)
 
 namespace ext {
 
+namespace {
+
+void check(const Plan &p, const State *s)
+{
+    if (!s)
+        return;
+    size_t slot = size_t(s - states);
+    uint64_t n = std::atomic_ref<uint64_t>(strays[slot]).load(std::memory_order_relaxed);
+    if (n && !strays_logged[slot].exchange(true))
+        swofty::log("[cap] %s: %llu extension stub hits with an id at or past %u: a bound the census missed", p.name,
+                    (unsigned long long)n, VEHICLES);
+}
+
+}
+
 void *slot(const Plan &p, size_t x, uint64_t owner, uint32_t id)
 {
     if (x >= p.extensions.size() || !owner)
         return nullptr;
     const State *s = state_of(p);
+    check(p, s);
     const Extension &e = p.extensions[x];
     int64_t at = s ? slot_offset(e, s->layout.ext[x], id) : id < e.cap ? int64_t(e.base) + int64_t(id) * e.stride : -1;
     return at < 0 ? nullptr : reinterpret_cast<void *>(owner + uint64_t(at));
@@ -784,7 +851,18 @@ bool set_total(const Plan &p, size_t x, uint64_t owner, uint64_t n)
     const State *s = state_of(p);
     if (!s || x >= p.extensions.size() || !owner || !has_count(p.extensions[x]))
         return false;
+    check(p, s);
     *reinterpret_cast<volatile uint64_t *>(owner + s->layout.ext[x].header) = n;
+    return true;
+}
+
+bool clear(const Plan &p, size_t x, uint64_t owner)
+{
+    const State *s = state_of(p);
+    if (!s || x >= p.extensions.size() || !owner)
+        return false;
+    const ExtLayout &l = s->layout.ext[x];
+    std::memset(reinterpret_cast<void *>(owner + l.start), 0, l.end - l.start);
     return true;
 }
 

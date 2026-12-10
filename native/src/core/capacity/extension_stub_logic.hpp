@@ -160,6 +160,34 @@ inline bool writes(const ZydisDecodedInstruction &i, const ZydisDecodedOperand *
     return false;
 }
 
+inline bool reads_other(const ZydisDecodedInstruction &i, const ZydisDecodedOperand *ops, int mem, ZydisRegister r64)
+{
+    for (int k = 0; k < i.operand_count; k++)
+        if (k != mem && ops[k].type == ZYDIS_OPERAND_TYPE_REGISTER && (ops[k].actions & ZYDIS_OPERAND_ACTION_MASK_READ) &&
+            wide(ops[k].reg.value) == r64)
+            return true;
+    return false;
+}
+
+// The stray count of item 11 amendment 7: when `reg` (an id, or an id times the stride) is at or past `limit`, bump the
+// u64 at `counter` (lock inc through a scratch register that is neither a nor b). Nothing when counter is null.
+inline void count_stray(Emit &e, ZydisRegister reg, int64_t limit, ZydisRegister a, ZydisRegister b, uint64_t *counter)
+{
+    if (!counter)
+        return;
+    ZydisRegister t = ZYDIS_REGISTER_RAX;
+    while (t == a || t == b)
+        t = ZydisRegister(t + 1);
+    reg_imm(e, ZYDIS_MNEMONIC_CMP, reg, limit);
+    size_t inside = e.jump(JB);
+    push_pop(e, t, true);
+    reg_imm(e, ZYDIS_MNEMONIC_MOV, t, int64_t(reinterpret_cast<uintptr_t>(counter)));
+    const uint8_t lock_inc[] = {0xf0, 0x48, 0xff, reg_number(t)};
+    e.raw(lock_inc, sizeof lock_inc);
+    push_pop(e, t, false);
+    e.land(inside);
+}
+
 inline Stub refused(const char *why) { return hooked::failed(Stub{}, why); }
 
 inline Stub finish(Stub &s, Emit &e, const char *what)
@@ -172,8 +200,10 @@ inline Stub finish(Stub &s, Emit &e, const char *what)
 }
 
 // ext_index: `imul dst, src, stride` (src a register or a memory operand that is not rip-relative, dst 32 or 64 bits).
-// The stub runs it, then adds the gap when dst >= cap * stride: for ids below 2^32 / stride that is id >= cap.
-inline Stub index(const uint8_t *code, size_t avail, const Extension &x, int64_t gap)
+// The stub runs it, then adds the gap when dst >= cap * stride: for ids below 2^32 / stride that is id >= cap. It
+// compares the product rather than the id, so the imul runs once and may overwrite its source or read it from memory;
+// the flags the imul set are saved around the compare. A product at or past VEHICLES * stride bumps `stray`.
+inline Stub index(const uint8_t *code, size_t avail, const Extension &x, int64_t gap, uint64_t *stray = nullptr)
 {
     ZydisDecodedInstruction i;
     ZydisDecodedOperand ops[ZYDIS_MAX_OPERAND_COUNT];
@@ -198,6 +228,7 @@ inline Stub index(const uint8_t *code, size_t avail, const Extension &x, int64_t
     e.byte(PUSHFQ);
     reg_imm(e, ZYDIS_MNEMONIC_CMP, dst, int64_t(x.cap) * x.stride);
     size_t done = e.jump(JB);
+    count_stray(e, dst, int64_t(VEHICLES) * x.stride, wide(dst), wide(dst), stray);
     reg_mem(e, ZYDIS_MNEMONIC_LEA, dst, wide(dst), gap);
     e.land(done);
     e.byte(POPFQ);
@@ -205,8 +236,9 @@ inline Stub index(const uint8_t *code, size_t avail, const Extension &x, int64_t
 }
 
 // ext_scaled: an instruction whose one memory operand is [base + index*stride + disp]. For index >= cap the stub runs
-// it with base raised by the gap and lowers base after, unless the instruction wrote it.
-inline Stub scaled(const uint8_t *code, size_t avail, const Extension &x, int64_t gap)
+// it with base raised by the gap (lea, flags restored first) and lowers base after, unless the instruction wrote it.
+// Refused when another operand reads base: it would see the raised value. An index at or past VEHICLES bumps `stray`.
+inline Stub scaled(const uint8_t *code, size_t avail, const Extension &x, int64_t gap, uint64_t *stray = nullptr)
 {
     ZydisDecodedInstruction i;
     ZydisDecodedOperand ops[ZYDIS_MAX_OPERAND_COUNT];
@@ -230,6 +262,8 @@ inline Stub scaled(const uint8_t *code, size_t avail, const Extension &x, int64_
         return refused("does not address [base + index*scale] with two other registers");
     if (m.scale != x.stride)
         return refused("scales its index by another stride");
+    if (reads_other(i, ops, k, base))
+        return refused("another operand reads its base register");
     if (!fits_signed(gap, 32))
         return refused("its gap does not fit 32 bits");
     Stub s;
@@ -238,6 +272,7 @@ inline Stub scaled(const uint8_t *code, size_t avail, const Extension &x, int64_
     e.byte(PUSHFQ);
     reg_imm(e, ZYDIS_MNEMONIC_CMP, m.index, int64_t(x.cap));
     size_t stock = e.jump(JB);
+    count_stray(e, m.index, int64_t(VEHICLES), base, idx, stray);
     e.byte(POPFQ);
     reg_mem(e, ZYDIS_MNEMONIC_LEA, base, base, gap);
     e.raw(code, i.length);
