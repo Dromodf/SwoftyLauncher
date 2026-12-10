@@ -25,6 +25,7 @@ constexpr Subsystem SUBSYSTEMS[] = {
     {"capacity: pit lane hooks", Start::code_first, pit_lane_capacity_setup},
     {"capacity relocations", Start::code_first, capacity_setup},
     {"crash: Ne_ReportMemoryError hook", Start::attach_code, crash_game_hooks},
+    {"capacity: pit stream trace", Start::commit_code, pit_stream_trace_setup},
     {"popup: message system hook", Start::commit_code, popup_setup},
     {"mfd: development switch", Start::commit_code, mfd_setup},
     {"mfd: addon rows", Start::commit_code, mfd_rows_setup},

@@ -337,6 +337,8 @@ void field_census_setup();
 void capacity_setup();
 // Places the hooks the pit lane capacity plans need, ahead of the plans (capacity/pit_lane.cpp).
 void pit_lane_capacity_setup();
+// SWOFTY_PIT_STREAM_TRACE=1: trace-only hooks on the pit lane replay recordable pair (capacity/pit_stream_trace.cpp).
+void pit_stream_trace_setup();
 void part_pool_flow(uint32_t to, const char *name);
 // Forgets the session's parsed barrier components as a session unloads or loads, and the material pair overrides as
 // it unloads; logs the parsed barrier components as a session starts and its barrier activity as it ends
