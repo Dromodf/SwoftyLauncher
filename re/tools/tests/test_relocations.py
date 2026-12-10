@@ -149,6 +149,16 @@ def fn_image(at, code, pdata=True):
     return pe(sections, exception=(0x3000, 12) if pdata else (0, 0))
 
 
+class DisplacementSize(unittest.TestCase):
+    def test_the_size_follows_modrm_for_vex_forms(self):
+        from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+        md = Cs(CS_ARCH_X86, CS_MODE_64)
+        md.detail = True
+        for hexed, size in (('c5f97e840180000000', 4), ('c5fa11840180000000', 4), ('488b4368', 1), ('8b8380010000', 4)):
+            i = next(md.disasm(bytes.fromhex(hexed), BASE))
+            self.assertEqual(relocations.disp_size(i), size, hexed)
+
+
 class FunctionScoped(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -224,6 +234,19 @@ class FunctionScoped(unittest.TestCase):
         self.assertIn('does not start an instruction of the function on steam-26566308', out)
         self.assertIn(f'holds {STORE_210.hex()} on ea', out)
         self.assertIn("site 'steam' is not a build overlay", out)
+
+    def test_a_leaf_function_runs_to_the_next_pdata_start(self):
+        leaf = STORE_210 + bytes.fromhex('c3') + b'\xcc' * 9
+        code = leaf + function(0x100, 0x200)
+        sections = {'.xtls': (0x1000, CODE, page((FN - 0x1000, code)))}
+        sections['.pdata'] = (0x3000, DATA, page((0, struct.pack('<III', FN + len(leaf), FN + len(code), 0))))
+        kb = relocations.Exe(self.file('leaf.exe', pe(sections, exception=(0x3000, 12))))
+        f = relocations.KbFunction(kb, BASE + FN)
+        self.assertTrue(f.ok)
+        self.assertEqual(f.end, BASE + FN + len(leaf))
+        self.assertIn(BASE + FN, f.index)
+        self.assertFalse(relocations.KbFunction(kb, BASE + FN + len(leaf) + 1).ok, 'a start inside a .pdata function')
+        self.assertTrue(relocations.KbFunction(kb, BASE + FN + len(leaf)).ok)
 
     def test_a_site_off_the_kb_function_is_refused(self):
         row = self.kb_row()
