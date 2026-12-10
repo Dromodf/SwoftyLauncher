@@ -2,7 +2,6 @@
 #include "core/capacity/relocate.hpp"
 #include "core/capacity/rip_scan.hpp"
 #include "core/runtime/loader/bindings.hpp"
-#include "core/runtime/loader/host_api.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -19,7 +18,6 @@
 #include <cstring>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 // Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves through
@@ -607,14 +605,6 @@ uint64_t block_of(const Plan &p)
 
 namespace runtime {
 
-// The plans apply at Start::code_first, before the core's own SwoftyAddonInit sets swofty::api: without the loader's
-// table here, swofty::log drops every [cap] line and swofty::api->resolve reads through null. It is the table that init
-// sets later, and no core hook on game code is live yet to see it early.
-void capacity_setup()
-{
-    const SwoftyApi *before = std::exchange(swofty::api, swofty::api ? swofty::api : loader::api);
-    apply_all();
-    swofty::api = before;
-}
+void capacity_setup() { apply_all(); }
 
 }
