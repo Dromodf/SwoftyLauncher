@@ -80,6 +80,16 @@ def mem_operands(i):
             for op in i.operands if op.type == X86_OP_MEM]
 
 
+def disp_size(i):
+    """The displacement's size in bytes. In 64-bit code it follows ModRM.mod alone, which capstone 5 does not do for
+    some VEX forms with an implied 66 prefix (vmovd [rcx+rax+0x80], xmm0 comes back as a 2-byte displacement)."""
+    if i.modrm is not None and i.modrm >> 6 == 1:
+        return 1
+    if i.modrm is not None and i.modrm >> 6 == 2:
+        return 4
+    return i.disp_size
+
+
 def classify(i, offset):
     """(field, old) for an instruction the census saw touch owner+offset: a displacement that reaches the offset by
     itself, or as the start of an indexed table; anything else reaches it through a computed pointer."""
@@ -88,7 +98,7 @@ def classify(i, offset):
         return 'rip', offset
     for disp, _, indexed, size in mems:
         if disp <= offset < disp + max(size, 1) or (indexed and 0 < disp <= offset):
-            return ('disp' if i.disp_size == 4 else 'disp8'), disp
+            return ('disp' if disp_size(i) == 4 else 'disp8'), disp
     return 'indirect', mems[0][0] if mems else 0
 
 
@@ -303,7 +313,7 @@ def field_why(r, i, kb, va):
             return f'immediate is not {r["old"]}'
     elif r['field'] in ('disp', 'disp8'):
         want = 4 if r['field'] == 'disp' else 1
-        if i.disp_size != want or int.from_bytes(kb.read(va + i.disp_offset, want), 'little', signed=True) != int(r['old'], 16):
+        if disp_size(i) != want or int.from_bytes(kb.read(va + i.disp_offset, want), 'little', signed=True) != int(r['old'], 16):
             return f'not a disp{8 * want} of {r["old"]}'
     elif r['field'] == 'rip' and not any(m[1] for m in mem_operands(i)):
         return 'not rip-relative'

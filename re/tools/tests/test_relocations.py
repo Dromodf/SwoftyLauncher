@@ -149,6 +149,16 @@ def fn_image(at, code, pdata=True):
     return pe(sections, exception=(0x3000, 12) if pdata else (0, 0))
 
 
+class DisplacementSize(unittest.TestCase):
+    def test_the_size_follows_modrm_for_vex_forms(self):
+        from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+        md = Cs(CS_ARCH_X86, CS_MODE_64)
+        md.detail = True
+        for hexed, size in (('c5f97e840180000000', 4), ('c5fa11840180000000', 4), ('488b4368', 1), ('8b8380010000', 4)):
+            i = next(md.disasm(bytes.fromhex(hexed), BASE))
+            self.assertEqual(relocations.disp_size(i), size, hexed)
+
+
 class FunctionScoped(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
