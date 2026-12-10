@@ -32,10 +32,18 @@ inline bool has_race_seat(const std::vector<Row> &rows, uint32_t team)
     return false;
 }
 
+inline bool any_race_seat(const std::vector<Row> &rows)
+{
+    for (const Row &r : rows)
+        if (race_seat(r))
+            return true;
+    return false;
+}
+
 inline bool skip(const std::vector<Row> &rows, uint32_t team_key)
 {
     uint32_t team = team_of(team_key);
-    return team != NO_TEAM && !rows.empty() && !has_race_seat(rows, team);
+    return team != NO_TEAM && any_race_seat(rows) && !has_race_seat(rows, team);
 }
 
 }
