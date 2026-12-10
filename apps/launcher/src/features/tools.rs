@@ -1,560 +1,500 @@
-//! The Tools page: a sideways row of large cards for the tools that make or
-//! edit Swofty addons, listed in `assets/tools.json` with their art in
-//! `assets/tools/`.
+//! Browse, install, and run standalone Tools.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, LazyLock};
-use std::time::Duration;
-use swofty_i18n::{tr, trf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, SyncSender};
 
-use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
-use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
+use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use serde::Deserialize;
-use swofty_core::platform::app_control::Block;
+use swofty_core::tools::{
+    Permissions, Platform, Tool, Tools, catalog,
+    online::{self, Snapshot},
+};
+use swofty_i18n::{tr, trf};
 
-use crate::shell::{Page, Shell};
-use crate::ui::Card;
-use crate::ui::theme::{Palette, scrollbar_x};
+use crate::shell::Shell;
+use crate::shell::notices::{Notification, Notify};
+use crate::ui::scale::px;
+use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
-mod standalone;
+const CREATOR_DOCS: &str = "https://launcher.swofty.net/reference/tools/publishing";
 
-mod art {
-    include!(concat!(env!("OUT_DIR"), "/tools_art.rs"));
-}
-
-const GAP: f32 = 24.;
-/// The strip under the cards that holds the scrollbar.
-const BAR: f32 = 18.;
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Link {
-    pub label: String,
-    pub url: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Tool {
-    pub name: String,
-    pub maker: String,
-    pub about: String,
-    #[serde(default)]
-    pub image: Option<String>,
-    #[serde(default)]
-    pub credit: Option<String>,
-    #[serde(default)]
-    pub icon: Option<String>,
-    #[serde(default)]
-    pub open: Option<String>,
-    #[serde(default)]
-    pub get: Option<String>,
-    #[serde(default)]
-    pub more: Option<Link>,
-}
-
-#[derive(Deserialize)]
-struct List {
-    tools: Vec<Tool>,
-}
-
-pub fn tools() -> &'static [Tool] {
-    static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
-        serde_json::from_str::<List>(include_str!("../../assets/tools.json"))
-            .map(|l| l.tools)
-            .unwrap_or_default()
-    });
-    &TOOLS
-}
-
-fn format(bytes: &[u8]) -> Option<ImageFormat> {
-    match bytes {
-        [0x89, b'P', b'N', b'G', ..] => Some(ImageFormat::Png),
-        [0xff, 0xd8, ..] => Some(ImageFormat::Jpeg),
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some(ImageFormat::Webp),
-        _ => None,
-    }
-}
-
-fn image(name: &str) -> Option<Arc<Image>> {
-    static IMAGES: LazyLock<HashMap<&str, Arc<Image>>> = LazyLock::new(|| {
-        art::ART
-            .iter()
-            .filter_map(|(name, bytes)| {
-                Some((*name, Arc::new(Image::from_bytes(format(bytes)?, bytes.to_vec()))))
-            })
-            .collect()
-    });
-    IMAGES.get(name).cloned()
-}
-
-fn icon(name: &str) -> IconName {
-    match name {
-        "database" => IconName::Database,
-        "folder-input" => IconName::FolderInput,
-        "app-window" => IconName::AppWindow,
-        "user-pen" => IconName::UserPen,
-        "users" => IconName::Users,
-        "package" => IconName::Package,
-        "table" => IconName::Table,
-        "map" => IconName::Map,
-        "palette" => IconName::Palette,
-        "code" => IconName::Code,
-        _ => IconName::Wrench,
-    }
-}
-
-fn program(name: &str) -> Option<PathBuf> {
-    let path = std::env::current_exe()
-        .ok()?
-        .parent()?
-        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-    path.is_file().then_some(path)
-}
-
-pub(crate) fn web_link(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    url: impl Into<String>,
-    p: Palette,
-) -> Stateful<Div> {
-    let url = url.into();
-    h_flex()
-        .id(ElementId::Name(id.into()))
-        .gap(px(6.))
-        .items_center()
-        .cursor_pointer()
-        .text_size(px(14.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(p.accent_hover)
-        .hover(|s| s.underline())
-        .child(label.into())
-        .child(Icon::new(IconName::ExternalLink).size(px(14.)))
-        .on_click(move |_, _, cx| cx.open_url(&url))
-}
-
-enum Action {
-    Go(Page),
-    TurnOn(String),
-    Run(PathBuf),
-    Get(String),
-    None,
-}
-
-/// The row's scroll position, the card it last settled on and the glide in
-/// flight.
 #[derive(Default)]
-pub(crate) struct Carousel {
-    standalone: standalone::Standalone,
-    scroll: ScrollHandle,
-    stride: f32,
-    anchor: f32,
-    settle: Option<Task<()>>,
-    glide: Option<Task<()>>,
+pub(crate) struct ToolsPage {
+    installed: Option<Result<Vec<Tool>, String>>,
+    catalog: Option<Vec<catalog::Listing>>,
+    catalog_loading: bool,
+    catalog_error: Option<String>,
+    busy: bool,
+    running: BTreeSet<String>,
+    lobby_channels: BTreeMap<String, SyncSender<Snapshot>>,
+}
+
+impl ToolsPage {
+    pub(crate) fn new(data: &std::path::Path) -> Self {
+        Self {
+            installed: Some(Tools::new(data).list().map_err(|e| e.to_string())),
+            ..Self::default()
+        }
+    }
 }
 
 impl Shell {
-    fn tool_action(&self, tool: &Tool) -> Action {
-        let get = || tool.get.clone().map_or(Action::None, Action::Get);
-        let Some((kind, target)) = tool.open.as_deref().and_then(|o| o.split_once(':')) else {
-            return get();
-        };
-        match kind {
-            "page" => match target {
-                "database" => Action::Go(Page::Database),
-                "importer" => Action::Go(Page::Importer),
-                "addons" => Action::Go(Page::Addons),
-                _ => get(),
-            },
-            "addon" => match self.library.sections.iter().position(|s| s.addon == target) {
-                Some(i) => Action::Go(Page::Section(i)),
-                None if !self.vanilla() && self.library.addons.iter().any(|a| a.manifest.id == target) => {
-                    Action::TurnOn(target.to_owned())
-                }
-                None => get(),
-            },
-            "program" => program(target).map_or_else(get, Action::Run),
-            _ => get(),
+    pub(crate) fn standalone_tools_busy(&self) -> bool {
+        self.tools.busy || !self.tools.running.is_empty()
+    }
+
+    pub(crate) fn has_installed_tools(&self) -> bool {
+        self.tools
+            .installed
+            .as_ref()
+            .is_some_and(|items| items.as_ref().is_ok_and(|tools| !tools.is_empty()))
+    }
+
+    pub(crate) fn enter_tools(&mut self, cx: &mut Context<Self>) {
+        if !self.tools.busy {
+            self.set_tool_inventory(Tools::new(&self.store.root).list().map_err(|e| e.to_string()));
+        }
+        if self.tools.catalog.is_none() {
+            self.fetch_tool_catalog(cx);
         }
     }
 
-    fn tool_button(&self, index: usize, tool: &Tool, cx: &mut Context<Self>) -> Option<Button> {
-        let id = |what: &str| SharedString::from(format!("tool-{index}-{what}"));
-        let button = match self.tool_action(tool) {
-            Action::None => return None,
-            Action::Get(url) => Button::new(id("get"))
-                .primary()
-                .icon(IconName::ExternalLink)
-                .label(tr("Get"))
-                .on_click(move |_, _, cx| cx.open_url(&url)),
-            Action::Go(page) => Button::new(id("open"))
-                .primary()
-                .label(tr("Open"))
-                .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx))),
-            Action::TurnOn(addon) => Button::new(id("on"))
-                .primary()
-                .icon(IconName::Power)
-                .label(tr("Turn on"))
-                .on_click(
-                    cx.listener(move |this, _, window, cx| this.set_addon_enabled(&addon, true, window, cx)),
-                ),
-            Action::Run(path) => {
-                let name = tool.name.clone();
-                Button::new(id("run"))
-                    .primary()
-                    .label(tr("Open"))
-                    .on_click(move |_, window, cx| {
-                        let mut command = std::process::Command::new(&path);
-                        if let Some(dir) = path.parent() {
-                            command.current_dir(dir);
-                        }
-                        match command.spawn() {
-                            Ok(_) => window.notify(
-                                Notification::info(trf!("{name} opens in your browser", name = name)),
-                                cx,
-                            ),
-                            Err(e) => {
-                                crate::app::app_log::action("start a tool").file(&path).failed(&e);
-                                window.notify(
-                                    match Block::of(&path, &e) {
-                                        Some(b) => Notification::error(b.text()).autohide(false),
-                                        None => Notification::error(e.to_string()),
-                                    }
-                                    .title(trf!("Could not start {name}", name = name)),
-                                    cx,
-                                )
-                            }
-                        }
-                    })
-            }
-        };
-        Some(button)
-    }
-
-    fn tool_art(tool: &Tool, width: f32, height: f32, p: Palette) -> Div {
-        let frame = div()
-            .relative()
-            .w(px(width))
-            .h(px(height))
-            .flex_shrink_0()
-            .overflow_hidden()
-            .border_b_1()
-            .border_color(p.border_variant);
-        let Some(art) = tool.image.as_deref().and_then(image) else {
-            return frame.flex().items_center().justify_center().bg(p.selected).child(
-                Icon::new(icon(tool.icon.as_deref().unwrap_or_default()))
-                    .size(px(height * 0.28))
-                    .text_color(p.accent_hover),
-            );
-        };
-        frame
-            .bg(p.chrome)
-            .child(img(art).size_full().object_fit(ObjectFit::Cover))
-            .children(tool.credit.clone().map(|credit| {
-                div()
-                    .absolute()
-                    .right(px(10.))
-                    .bottom(px(10.))
-                    .px(px(8.))
-                    .py(px(3.))
-                    .rounded(px(5.))
-                    .bg(hsla(0., 0., 0., 0.62))
-                    .text_size(px(11.))
-                    .text_color(hsla(0., 0., 1., 0.86))
-                    .child(credit)
-            }))
-    }
-
-    fn tool_card(
-        &self,
-        index: usize,
-        tool: &Tool,
-        width: f32,
-        art: f32,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let more = tool
-            .more
-            .clone()
-            .map(|l| web_link(format!("tool-{index}-more"), l.label, l.url, p));
-        Card::new()
-            .w(px(width))
-            .flex_shrink_0()
-            .rounded(px(14.))
-            .child(Self::tool_art(tool, width - 2., art, p))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .px(px(24.))
-                    .pt(px(20.))
-                    .pb(px(22.))
-                    .gap(px(12.))
-                    .child(
-                        v_flex()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(21.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(tool.name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .text_color(p.text_placeholder)
-                                    .child(trf!("by {maker}", maker = tool.maker)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(14.))
-                            .line_height(px(21.))
-                            .text_color(p.text_muted)
-                            .child(tool.about.clone()),
-                    )
-                    .child(
-                        h_flex()
-                            .pt(px(6.))
-                            .gap(px(18.))
-                            .items_center()
-                            .children(self.tool_button(index, tool, cx))
-                            .children(more),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    fn tools_pos(&self) -> f32 {
-        -f32::from(self.tools.scroll.offset().x)
-    }
-
-    fn tools_snaps(&self) -> Vec<f32> {
-        let max = f32::from(self.tools.scroll.max_offset().x).max(0.);
-        let mut snaps: Vec<f32> = (0..tools().len())
-            .map(|i| (i as f32 * self.tools.stride).min(max))
-            .collect();
-        snaps.dedup();
-        snaps
-    }
-
-    fn tools_glide(&mut self, to: f32, cx: &mut Context<Self>) {
-        const STEPS: u32 = 16;
-        let from = self.tools_pos();
-        let scroll = self.tools.scroll.clone();
-        self.tools.anchor = to;
-        self.tools.glide = Some(cx.spawn(async move |this, cx| {
-            for step in 1..=STEPS {
-                cx.background_executor().timer(Duration::from_millis(14)).await;
-                let t = 1. - (1. - step as f32 / STEPS as f32).powi(3);
-                scroll.set_offset(point(px(-(from + (to - from) * t)), px(0.)));
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
-                }
-            }
-        }));
-    }
-
-    fn tools_step(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let pos = self.tools_pos();
-        let snaps = self.tools_snaps();
-        let target = if forward {
-            snaps.iter().copied().find(|s| *s > pos + 1.)
-        } else {
-            snaps.iter().copied().rev().find(|s| *s < pos - 1.)
-        };
-        if let Some(to) = target {
-            self.tools_glide(to, cx);
+    fn set_tool_inventory(&mut self, installed: Result<Vec<Tool>, String>) {
+        let had_tools = self.has_installed_tools();
+        self.tools.installed = Some(installed);
+        if had_tools != self.has_installed_tools() {
+            self.navigation.cursor = None;
         }
     }
 
-    // A wheel or trackpad scroll settles on the next card in the direction it moved.
-    fn tools_settle(&mut self, cx: &mut Context<Self>) {
-        let (pos, anchor) = (self.tools_pos(), self.tools.anchor);
-        let snaps = self.tools_snaps();
-        let nearest = snaps
-            .iter()
-            .copied()
-            .min_by(|a, b| (a - pos).abs().total_cmp(&(b - pos).abs()));
-        let target = if (pos - anchor).abs() < 6. {
-            nearest
-        } else if pos > anchor {
-            snaps.iter().copied().find(|s| *s >= pos - 0.5).or(nearest)
-        } else {
-            snaps.iter().copied().rev().find(|s| *s <= pos + 0.5).or(nearest)
-        };
-        match target {
-            Some(to) if (to - pos).abs() > 0.5 => self.tools_glide(to, cx),
-            Some(to) => self.tools.anchor = to,
-            None => {}
+    pub(crate) fn publish_tool_lobbies(&self) {
+        let channels = &self.tools.lobby_channels;
+        if channels.is_empty() {
+            return;
+        }
+        let session = self.account.session.as_ref();
+        let binding = session.map(|session| online::binding(&session.token));
+        let lobby = binding
+            .as_deref()
+            .filter(|_| self.account.allowed() || self.account.coop())
+            .and_then(|account| self.rooms.tool_lobby(account));
+        let snapshot = Snapshot { binding, lobby };
+        for channel in channels.values() {
+            let _ = channel.try_send(snapshot.clone());
         }
     }
 
-    fn tools_wheel(&mut self, cx: &mut Context<Self>) {
-        self.tools.glide = None;
-        self.tools.settle = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(160)).await;
-            this.update(cx, |s, cx| s.tools_settle(cx)).ok();
-        }));
-    }
-
-    pub(crate) fn tools_page(&mut self, p: Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let content = self.layout.content_width;
-        let card = (content * 0.53).clamp(560., 640.).min(content).floor();
-        let art = ((card - 2.) * 9. / 16.)
-            .min(f32::from(window.viewport_size().height) - 460.)
-            .max(180.)
-            .round();
-        self.tools.stride = card + GAP;
-        let pos = self.tools_pos();
-        let max = f32::from(self.tools.scroll.max_offset().x).max(0.);
-        let (back, ahead) = (pos > 1., pos < max - 1.);
-        let cards: Vec<AnyElement> = tools()
-            .iter()
-            .enumerate()
-            .map(|(i, t)| self.tool_card(i, t, card, art, p, cx))
-            .collect();
-        let snaps = self.tools_snaps();
-        let current = snaps
-            .iter()
-            .enumerate()
-            .min_by(|a, b| (a.1 - pos).abs().total_cmp(&(b.1 - pos).abs()))
-            .map_or(0, |(i, _)| i);
-        let dots = (snaps.len() > 1).then(|| {
-            h_flex()
-                .mr(px(10.))
-                .gap(px(6.))
-                .children(snaps.iter().copied().enumerate().map(|(i, to)| {
-                    let on = i == current;
-                    div()
-                        .id(SharedString::from(format!("tools-dot-{i}")))
-                        .h(px(8.))
-                        .w(px(if on { 22. } else { 8. }))
-                        .rounded(px(4.))
-                        .cursor_pointer()
-                        .bg(if on { p.accent } else { p.border })
-                        .on_click(cx.listener(move |this, _, _, cx| this.tools_glide(to, cx)))
-                }))
-        });
-        let fade = |right: bool| {
-            const BANDS: usize = 14;
-            h_flex()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .when(right, |d| d.right_0())
-                .when(!right, |d| d.left_0())
-                .children((1..=BANDS).map(move |i| {
-                    let k = if right { i } else { BANDS + 1 - i };
-                    div()
-                        .h_full()
-                        .w(px(6.))
-                        .bg(p.background.opacity((k as f32 / BANDS as f32).powf(1.6)))
-                }))
-        };
-        let arrows = h_flex()
+    pub(crate) fn tools_page(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let state = &self.tools;
+        let installed = state.installed.as_ref().and_then(|items| items.as_ref().ok());
+        let actions = h_flex()
             .gap(px(8.))
-            .items_center()
-            .when(!back && !ahead, |d| d.invisible())
-            .children(dots)
+            .flex_wrap()
             .child(
-                Button::new("tools-back")
-                    .outline()
-                    .icon(IconName::ChevronLeft)
-                    .disabled(!back)
-                    .on_click(cx.listener(|this, _, _, cx| this.tools_step(false, cx))),
+                Button::new("tool-install-package")
+                    .primary()
+                    .label(tr("Install package…"))
+                    .disabled(state.busy)
+                    .on_click(cx.listener(|this, _, window, cx| this.pick_tool(window, cx))),
             )
             .child(
-                Button::new("tools-ahead")
+                Button::new("tool-catalog")
                     .outline()
-                    .icon(IconName::ChevronRight)
-                    .disabled(!ahead)
-                    .on_click(cx.listener(|this, _, _, cx| this.tools_step(true, cx))),
+                    .label(if state.catalog.is_some() {
+                        tr("Refresh catalog")
+                    } else {
+                        tr("Browse catalog")
+                    })
+                    .disabled(state.catalog_loading)
+                    .on_click(cx.listener(|this, _, _, cx| this.fetch_tool_catalog(cx))),
+            )
+            .child(
+                Button::new("tool-publish")
+                    .outline()
+                    .label(tr("Publish a Tool"))
+                    .on_click(|_, _, cx| cx.open_url(CREATOR_DOCS)),
             );
-        v_flex()
-            .w_full()
-            .child(self.header(
-                Page::Tools.label(),
-                tr("Tools that make or edit Swofty addons").to_owned(),
-                arrows,
-                p,
-            ))
-            .when(cards.is_empty(), |d| {
-                d.child(
+        let mut section = v_flex()
+            .px(px(GUTTER))
+            .pb(px(24.))
+            .gap(px(12.))
+            .child(div().text_xl().text_color(p.text).child(tr("Standalone Tools")))
+            .child(actions);
+        if state.busy {
+            section = section.child(div().text_color(p.text_muted).child(tr("Working…")));
+        }
+        if let Some(Err(error)) = &state.installed {
+            section = section.child(div().text_color(p.text_muted).child(error.clone()));
+        }
+        if let Some(installed) = installed {
+            if installed.is_empty() && !state.busy {
+                section = section.child(
                     div()
-                        .px(px(GUTTER))
                         .text_color(p.text_muted)
-                        .child(tr("No tools listed")),
+                        .child(tr("No standalone Tools installed")),
+                );
+            }
+            for tool in installed {
+                section = section.child(self.installed_tool(tool, p, cx));
+            }
+        }
+        if state.catalog_loading {
+            section = section.child(div().text_color(p.text_muted).child(tr("Loading Tool catalog…")));
+        }
+        if let Some(error) = &state.catalog_error {
+            section = section.child(div().text_color(p.text_muted).child(error.clone()));
+        }
+        if let Some(catalog) = &state.catalog {
+            section = section.child(
+                div()
+                    .text_lg()
+                    .pt(px(8.))
+                    .text_color(p.text)
+                    .child(tr("Tool catalog")),
+            );
+            if catalog.is_empty() {
+                section = section.child(
+                    div()
+                        .text_color(p.text_muted)
+                        .child(tr("No Tools available for this platform")),
+                );
+            }
+            for tool in catalog {
+                let current =
+                    installed.and_then(|items| items.iter().find(|item| item.manifest.id == tool.id));
+                let busy = state.busy || state.running.contains(&tool.id);
+                if current.is_some_and(|item| item.manifest.version >= tool.version) {
+                    continue;
+                }
+                let label = if current.is_some() {
+                    tr("Update")
+                } else {
+                    tr("Install")
+                };
+                let listing = tool.clone();
+                section = section.child(tool_row(
+                    &tool.name,
+                    &tool.publisher,
+                    &tool.version.to_string(),
+                    &tool.description,
+                    p,
+                    Button::new(SharedString::from(format!("tool-get-{}", tool.id)))
+                        .outline()
+                        .label(label)
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let listing = listing.clone();
+                            this.change_tools(window, cx, move |tools| {
+                                tools.install_release(&listing).map(|item| {
+                                    trf!(
+                                        "Installed {name} {version}",
+                                        name = item.manifest.name,
+                                        version = item.manifest.version
+                                    )
+                                })
+                            });
+                        })),
+                ));
+            }
+        }
+        section.into_any_element()
+    }
+
+    fn installed_tool(&self, tool: &Tool, p: Palette, cx: &mut Context<Self>) -> Div {
+        let m = &tool.manifest;
+        let permissions = m.permissions;
+        let online_access = permissions.account_read || permissions.lobby_read;
+        let grants = [
+            (permissions.game_content, tr("Build game content")),
+            (permissions.game_launch, tr("Launch F1 25")),
+            (permissions.account_read, tr("Read your Launcher profile")),
+            (permissions.lobby_read, tr("Read lobby details")),
+        ];
+        let running = self.tools.running.contains(&m.id);
+        let disabled = self.tools.busy || running;
+        let open = m.id.clone();
+        let access = m.id.clone();
+        let remove = m.id.clone();
+        let actions = h_flex()
+            .gap(px(8.))
+            .flex_wrap()
+            .items_center()
+            .child(
+                Button::new(SharedString::from(format!("tool-open-{}", m.id)))
+                    .primary()
+                    .label(if running { tr("Running") } else { tr("Open") })
+                    .disabled(disabled)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_tool(&open, Permissions::default(), window, cx)
+                    })),
+            )
+            .when(grants.iter().any(|(requested, _)| *requested), |d| {
+                d.child(
+                    Button::new(SharedString::from(format!("tool-open-access-{}", m.id)))
+                        .outline()
+                        .label(if online_access {
+                            tr("Open with requested access")
+                        } else if permissions.game_launch {
+                            tr("Open with game launch access")
+                        } else {
+                            tr("Open with game content access")
+                        })
+                        .disabled(disabled)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_tool(&access, permissions, window, cx)
+                        })),
                 )
             })
             .child(
-                div()
-                    .relative()
-                    .w_full()
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, e: &MouseUpEvent, _, cx| {
-                            if e.position.y > this.tools.scroll.bounds().bottom() - px(BAR) {
-                                this.tools_settle(cx);
-                            }
-                        }),
+                Button::new(SharedString::from(format!("tool-remove-{}", m.id)))
+                    .outline()
+                    .label(tr("Remove"))
+                    .disabled(disabled)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let id = remove.clone();
+                        this.change_tools(window, cx, move |tools| {
+                            tools.remove(&id).map(|()| tr("Tool removed").to_owned())
+                        });
+                    })),
+            );
+        tool_row(
+            &m.name,
+            &m.publisher,
+            &m.version.to_string(),
+            &m.description,
+            p,
+            v_flex()
+                .gap(px(6.))
+                .when(online_access, |d| {
+                    d.child(
+                        div().text_sm().text_color(p.text_muted).child(
+                            grants
+                                .iter()
+                                .filter_map(|(requested, label)| requested.then_some(*label))
+                                .collect::<Vec<_>>()
+                                .join(" · "),
+                        ),
                     )
-                    .child(
-                        h_flex()
-                            .id("tools-row")
-                            .w_full()
-                            .items_stretch()
-                            .overflow_x_scroll()
-                            .track_scroll(&self.tools.scroll)
-                            .on_scroll(cx.listener(|this, _: &ScrollEvent, _, cx| this.tools_wheel(cx)))
-                            .px(px(GUTTER))
-                            .pt(px(4.))
-                            .pb(px(BAR))
-                            .gap(px(GAP))
-                            .children(cards),
-                    )
-                    .when(ahead, |d| d.child(fade(true)))
-                    .when(back, |d| d.child(fade(false)))
-                    .child(scrollbar_x(&self.tools.scroll)),
-            )
-            .into_any_element()
+                })
+                .child(actions),
+        )
+    }
+
+    fn pick_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("Install Tool package").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            this.update_in(cx, |this, window, cx| {
+                this.change_tools(window, cx, move |tools| {
+                    tools.install(&path).map(|item| {
+                        trf!(
+                            "Installed {name} {version}",
+                            name = item.manifest.name,
+                            version = item.manifest.version
+                        )
+                    })
+                });
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn change_tools(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&Tools) -> swofty_core::Result<String> + Send + 'static,
+    ) {
+        if self.tools.busy {
+            return;
+        }
+        self.tools.busy = true;
+        let tools = Tools::new(&self.store.root);
+        cx.spawn_in(window, async move |this, cx| {
+            let (result, installed) = cx
+                .background_executor()
+                .spawn(async move {
+                    let result = change(&tools);
+                    (result, tools.list().map_err(|e| e.to_string()))
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.set_tool_inventory(installed);
+                this.tools.busy = false;
+                match result {
+                    Ok(message) => window.notify(Notification::success(message), cx),
+                    Err(e) => window.notify(Notification::error(e.to_string()), cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn fetch_tool_catalog(&mut self, cx: &mut Context<Self>) {
+        let state = &mut self.tools;
+        if state.catalog_loading {
+            return;
+        }
+        state.catalog_loading = true;
+        state.catalog_error = None;
+        cx.spawn(async move |this, cx| {
+            let catalog = cx
+                .background_executor()
+                .spawn(async { catalog::Catalog::fetch() })
+                .await;
+            this.update(cx, |this, cx| {
+                let state = &mut this.tools;
+                state.catalog_loading = false;
+                match catalog {
+                    Ok(catalog) => {
+                        state.catalog = Some(
+                            catalog
+                                .tools
+                                .into_iter()
+                                .filter(|tool| {
+                                    Platform::current()
+                                        .is_some_and(|platform| tool.packages.contains_key(&platform))
+                                })
+                                .collect(),
+                        );
+                    }
+                    Err(e) => state.catalog_error = Some(e.to_string()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn open_tool(&mut self, id: &str, access: Permissions, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cli) = crate::services::game::cli_path(&self.store) else {
+            window.notify(Notification::error(tr("Swofty command not found")), cx);
+            return;
+        };
+        let id = id.to_owned();
+        if !self.tools.running.insert(id.clone()) {
+            return;
+        }
+        let receiver = access.lobby_read.then(|| {
+            let (send, receive) = mpsc::sync_channel(1);
+            self.tools.lobby_channels.insert(id.clone(), send);
+            self.publish_tool_lobbies();
+            receive
+        });
+        let root = self.store.root.clone();
+        let profile = self.library.profile.name.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn({
+                    let id = id.clone();
+                    async move {
+                        let mut command = Command::new(cli);
+                        command
+                            .arg("--data-dir")
+                            .arg(root)
+                            .arg(format!("--profile={profile}"))
+                            .args(["tools", "run", &id]);
+                        if access.game_content || access.game_launch {
+                            command.arg("--allow-game-access");
+                        }
+                        if access.account_read {
+                            command.arg("--allow-account-access");
+                        }
+                        if access.lobby_read {
+                            command.args(["--allow-lobby-access", "--launcher-lobby"]);
+                        }
+                        #[cfg(windows)]
+                        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+                        let mut child = command
+                            .stdin(if receiver.is_some() {
+                                Stdio::piped()
+                            } else {
+                                Stdio::null()
+                            })
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::piped())
+                            .spawn()
+                            .map_err(|e| e.to_string())?;
+                        if let (Some(receiver), Some(mut stdin)) = (receiver, child.stdin.take()) {
+                            std::thread::spawn(move || {
+                                for state in receiver {
+                                    let Ok(mut bytes) = serde_json::to_vec(&state) else {
+                                        continue;
+                                    };
+                                    bytes.push(b'\n');
+                                    if bytes.len() as u64 <= online::MAX_SNAPSHOT
+                                        && stdin.write_all(&bytes).is_err()
+                                    {
+                                        break;
+                                    }
+                                }
+                            });
+                        }
+                        let output = child.wait_with_output().map_err(|e| e.to_string())?;
+                        if output.status.success() {
+                            Ok(())
+                        } else {
+                            Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+                        }
+                    }
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.tools.running.remove(&id);
+                this.tools.lobby_channels.remove(&id);
+                if let Err(e) = result {
+                    window.notify(Notification::error(e), cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{art, format, image, tools};
-
-    #[test]
-    fn lists_the_tools() {
-        let names: Vec<&str> = tools().iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["Simplified Suite", "EGO GameDatabases Editor"]);
-        for t in tools() {
-            assert!(t.open.is_some() || t.get.is_some(), "{} has no button", t.name);
-            assert!(t.about.ends_with('.'), "{}", t.name);
-            let file = t.image.as_deref().unwrap_or_default();
-            assert!(
-                image(file).is_some(),
-                "{} has no art at assets/tools/{file}",
-                t.name
-            );
-        }
-    }
-
-    #[test]
-    fn every_art_file_is_an_image() {
-        assert!(!art::ART.is_empty());
-        for (name, bytes) in art::ART {
-            assert!(
-                format(bytes).is_some(),
-                "assets/tools/{name} is not a PNG, JPEG or WebP"
-            );
-        }
-    }
+fn tool_row(
+    name: &str,
+    publisher: &str,
+    version: &str,
+    description: &str,
+    p: Palette,
+    actions: impl IntoElement,
+) -> Div {
+    v_flex()
+        .gap(px(6.))
+        .p(px(12.))
+        .border_1()
+        .border_color(p.border)
+        .rounded(px(6.))
+        .child(div().text_color(p.text).child(name.to_owned()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(p.text_muted)
+                .child(format!("{publisher} · {version}")),
+        )
+        .child(div().text_color(p.text_muted).child(description.to_owned()))
+        .child(actions)
 }

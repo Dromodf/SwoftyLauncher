@@ -52,7 +52,6 @@ pub struct Shell {
     pub(crate) sliders: HashMap<String, SliderSlot>,
     pub(crate) requests: Option<SystemTime>,
     pub(crate) console: Option<AnyWindowHandle>,
-    pub(crate) developer: crate::features::developer::Developer,
     /// The check at start for an unanswered ad consent form is running.
     pub(crate) consent_check: bool,
     reload_generation: u64,
@@ -72,7 +71,7 @@ pub struct Shell {
     pub(crate) levels: crate::features::levels::Levels,
     pub(crate) modpacks: crate::features::modpacks::Modpacks,
     pub(crate) shaders: Entity<crate::features::shaders::ShadersView>,
-    pub(crate) tools: crate::features::tools::Carousel,
+    pub(crate) tools: crate::features::tools::ToolsPage,
     pub(crate) settings: crate::features::settings::Settings,
     pub(crate) ads: crate::features::ads::Ads,
     pub(crate) game: crate::shell::probe::GameWatch,

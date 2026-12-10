@@ -130,10 +130,6 @@ impl Shell {
         play_word(m.busy(), m.leaving, m.state.as_ref())
     }
 
-    pub(crate) fn room_starting_label(&self) -> Option<&'static str> {
-        self.room_play_word().map(PlayWord::label)
-    }
-
     pub(crate) fn face(&self, name: &str, url: Option<&str>, size: f32, p: Palette) -> Div {
         match url.and_then(|u| self.rooms.faces.get(u)) {
             Some(image) => div()
