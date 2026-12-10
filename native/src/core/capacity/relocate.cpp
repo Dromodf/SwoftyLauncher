@@ -244,8 +244,8 @@ bool check_hooked(Pending &x)
         return false;
     }
     std::memcpy(buf, reinterpret_cast<const void *>(x.at), sizeof buf);
-    x.encoded = x.accessor.field == cap::Field::disp8 ? cap::hooked::with_disp(buf, sizeof buf, x.patch.to)
-                                                      : cap::hooked::with_imm(buf, sizeof buf, x.patch.to);
+    bool disp = x.accessor.field == cap::Field::disp8 || x.accessor.field == cap::Field::ext_count;
+    x.encoded = disp ? cap::hooked::with_disp(buf, sizeof buf, x.patch.to) : cap::hooked::with_imm(buf, sizeof buf, x.patch.to);
     if (!x.encoded.ok) {
         std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.encoded.error);
         return false;

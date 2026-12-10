@@ -1,0 +1,128 @@
+#pragma once
+
+#include "core/capacity/capacity.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+
+// Extension tables (lanes/COMMON.md item 11 in the GT3 repo): a per-id table the game sizes for its stock field keeps
+// the ids below its stock capacity where they are, and the ids from that capacity up to VEHICLES - 1 live in extension
+// storage at the end of the owner's grown allocation. Nothing in the stock table or after it moves. Every site that
+// reaches the table for an id at or past the capacity adds one number, the extension's gap, to the address it computes.
+// This header holds the descriptor and the arithmetic, with no Windows or decoder calls, so the host unit test runs it;
+// relocate_logic.hpp places extensions in a plan's layout.
+namespace swofty_core::capacity {
+
+inline constexpr uint32_t NO_COUNT = UINT32_MAX;
+inline constexpr size_t MAX_EXTENSIONS = 4;
+inline constexpr uint32_t HEADER = 16;
+
+struct Extension {
+    const char *name = nullptr;
+    // The stock table's offset in the owner, its slot size and its stock capacity.
+    uint32_t base = 0;
+    uint32_t stride = 0;
+    uint32_t cap = 0;
+    // The offset of the u64 count the game keeps for the table, or NO_COUNT. With a count the extension has a header
+    // whose first u64 is the table's total, which ext_count sites read instead of the game's count.
+    uint32_t count = NO_COUNT;
+    // Extension slot `cap`'s offset in the grown owner; 0 derives it (extension_place).
+    uint32_t start = 0;
+};
+
+struct ExtLayout {
+    uint32_t header = 0;
+    uint32_t start = 0;
+    uint32_t end = 0;
+    int64_t gap = 0;
+};
+
+inline uint32_t stock_end(const Extension &x) { return x.base + x.cap * x.stride; }
+
+inline bool has_count(const Extension &x) { return x.count != NO_COUNT; }
+
+// Places x after `cursor` (the end of the owner and its moves so far) and advances it: the header, 16-aligned, when the
+// table has a count, then slot `cap` at the first offset with stock_end's alignment mod 16, so every extension slot
+// keeps the alignment it would have had in the stock table, then VEHICLES - cap slots. False, with why in error, when
+// the descriptor does not fit an owner of `size` bytes.
+inline bool extension_place(const Extension &x, uint32_t size, uint64_t &cursor, ExtLayout &out, char *error, size_t n)
+{
+    if (!x.name || !x.stride || !x.cap || x.cap >= VEHICLES) {
+        std::snprintf(error, n, "extension %s needs a name, a stride and a capacity from 1 to %u", x.name ? x.name : "?",
+                      VEHICLES - 1);
+        return false;
+    }
+    uint64_t end = uint64_t(x.base) + uint64_t(x.cap) * x.stride;
+    if (end > size) {
+        std::snprintf(error, n, "extension %s: its stock table ends at 0x%llx, past the owner's 0x%x bytes", x.name,
+                      (unsigned long long)end, size);
+        return false;
+    }
+    if (has_count(x) && (uint64_t(x.count) + 8 > size || (x.count < end && uint64_t(x.count) + 8 > x.base))) {
+        std::snprintf(error, n, "extension %s: its count at 0x%x is inside its table or past the owner", x.name, x.count);
+        return false;
+    }
+    if (has_count(x)) {
+        cursor = (cursor + 15) & ~uint64_t(15);
+        out.header = uint32_t(cursor);
+        cursor += HEADER;
+    } else {
+        out.header = 0;
+    }
+    uint64_t start = cursor + ((end - cursor) & 15);
+    if (x.start) {
+        if (x.start < cursor || ((uint64_t(x.start) - end) & 15)) {
+            std::snprintf(error, n, "extension %s: start 0x%x is before 0x%llx or not aligned as its stock slots", x.name,
+                          x.start, (unsigned long long)cursor);
+            return false;
+        }
+        start = x.start;
+    }
+    out.start = uint32_t(start);
+    out.gap = int64_t(start) - int64_t(end);
+    cursor = start + uint64_t(VEHICLES - x.cap) * x.stride;
+    out.end = uint32_t(cursor);
+    return true;
+}
+
+// Slot id's offset in the grown owner: in the stock table below the capacity, in the extension up to VEHICLES - 1, and
+// -1 past it.
+inline int64_t slot_offset(const Extension &x, const ExtLayout &l, uint32_t id)
+{
+    if (id >= VEHICLES)
+        return -1;
+    return int64_t(x.base) + int64_t(id) * x.stride + (id >= x.cap ? l.gap : 0);
+}
+
+// ext_index: what `imul dst, id, stride` leaves in dst once the stub ran, at the instruction's width (bits).
+inline uint64_t index_result(const Extension &x, const ExtLayout &l, uint64_t id, unsigned bits)
+{
+    uint64_t mask = bits >= 64 ? ~uint64_t(0) : (uint64_t(1) << bits) - 1;
+    id &= mask;
+    uint64_t v = id * x.stride;
+    if (id >= x.cap)
+        v += uint64_t(l.gap);
+    return v & mask;
+}
+
+// ext_scaled: the base register the stub runs `[r + id*stride + disp]` with.
+inline uint64_t scaled_base(const Extension &x, const ExtLayout &l, uint64_t r, uint64_t id)
+{
+    return id >= x.cap ? r + uint64_t(l.gap) : r;
+}
+
+// ext_step: a walk's slot pointer after its step, for an owner at `owner`: the stock table's end becomes the
+// extension's first slot.
+inline uint64_t stepped(const Extension &x, const ExtLayout &l, uint64_t owner, uint64_t p)
+{
+    return p == owner + stock_end(x) ? owner + l.start : p;
+}
+
+// ext_end: a walk's end pointer `owner + base + n*stride` for n slots, past the stock table, moved into the extension.
+inline uint64_t end_pointer(const Extension &x, const ExtLayout &l, uint64_t owner, uint64_t e)
+{
+    return e > owner + stock_end(x) ? e + uint64_t(l.gap) : e;
+}
+
+}
