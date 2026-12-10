@@ -3,6 +3,7 @@
 pub(crate) mod archive;
 pub mod catalog;
 pub mod content;
+pub mod online;
 mod packages;
 
 pub use packages::{Manifest, Permissions, Platform, Tool, Tools};

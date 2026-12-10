@@ -40,6 +40,8 @@ impl Platform {
 pub struct Permissions {
     pub game_content: bool,
     pub game_launch: bool,
+    pub account_read: bool,
+    pub lobby_read: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

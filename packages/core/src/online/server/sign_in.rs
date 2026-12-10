@@ -81,6 +81,8 @@ pub enum Refreshed {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Session {
     pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub name: String,
     pub allowed: bool,
     /// False from a server that doesn't say, and in a sign-in saved before it did.
@@ -264,6 +266,7 @@ impl Pending {
                     let token = get("token").ok_or("the server sent no session token")?;
                     let session = Session {
                         token,
+                        id: get("id").filter(|id| !id.is_empty()),
                         name: get("name").unwrap_or_else(|| "Player".into()),
                         allowed: get("allowed").as_deref() == Some("1"),
                         coop: false,
@@ -354,6 +357,7 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
     };
     let fresh = Session {
         token: session.token.clone(),
+        id: body.user.id.clone().or_else(|| session.id.clone()),
         name: body.user.name,
         allowed: match body.multiplayer_known {
             Some(false) => session.allowed,
@@ -454,6 +458,7 @@ fn email_auth_at(url: &str, data_dir: &Path, payload: &serde_json::Value) -> Res
                 .map(|e| e.trim().to_lowercase());
             let session = Session {
                 token: parsed.token,
+                id: parsed.user.id.clone(),
                 name: parsed.user.name,
                 allowed: parsed.multiplayer_allowed,
                 coop: parsed.coop_allowed,
@@ -757,6 +762,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         let session = Session {
             token: "t".into(),
+            id: None,
             name: "xsoul".into(),
             allowed: true,
             coop: false,
@@ -994,6 +1000,7 @@ mod tests {
     fn email_session() -> Session {
         Session {
             token: "t".into(),
+            id: None,
             name: "Domi".into(),
             allowed: false,
             coop: false,

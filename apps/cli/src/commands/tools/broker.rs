@@ -16,8 +16,9 @@ use swofty_core::tools::{IPC_VERSION, Manifest, Permissions, Platform, Tools, co
 use crate::commands::Invocation;
 
 use super::{
-    failure,
+    Access, failure,
     jobs::{GameAction, Jobs},
+    online::Online,
 };
 
 const MAX_REQUEST: usize = 256 * 1024;
@@ -58,7 +59,7 @@ pub(super) fn run(
     invocation: &Invocation,
     tools: &Tools,
     id: &str,
-    allow: bool,
+    access: Access,
     game_dir: Option<PathBuf>,
 ) -> Result<ExitCode> {
     let (tool, exe, _instance) = tools.open(id)?;
@@ -70,11 +71,18 @@ pub(super) fn run(
     let server = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).context("creating the Tool IPC listener")?;
     server.set_nonblocking(true)?;
     let token = nonce()?;
-    let permissions = if allow {
-        tool.manifest.permissions
-    } else {
-        Permissions::default()
+    let declared = tool.manifest.permissions;
+    let permissions = Permissions {
+        game_content: declared.game_content && access.allow_game_access,
+        game_launch: declared.game_launch && access.allow_game_access,
+        account_read: declared.account_read && access.allow_account_access,
+        lobby_read: declared.lobby_read && access.allow_lobby_access,
     };
+    let online = Online::new(
+        &invocation.store.root,
+        permissions.account_read || permissions.lobby_read,
+        permissions.lobby_read && access.launcher_lobby,
+    );
     let jobs = workspace.join("jobs");
     let stdout = fs::File::create(jobs.join("tool.log"))?;
     let stderr = stdout.try_clone()?;
@@ -97,6 +105,7 @@ pub(super) fn run(
         workspace,
         game_dir,
         jobs: Jobs::default(),
+        online,
     };
     loop {
         broker.jobs.tick(invocation)?;
@@ -164,6 +173,8 @@ fn handle(stream: &mut TcpStream, token: &str, broker: &mut Broker<'_>) -> io::R
                                 | "method_not_found"
                                 | "not_found"
                                 | "busy"
+                                | "signed_out"
+                                | "online_unavailable"
                         )
                     })
                     .unwrap_or(("operation_failed", &error));
@@ -209,6 +220,7 @@ struct Broker<'a> {
     workspace: PathBuf,
     game_dir: Option<PathBuf>,
     jobs: Jobs,
+    online: Online,
 }
 
 impl Broker<'_> {
@@ -223,6 +235,25 @@ impl Broker<'_> {
                     "permissions": self.permissions, "games": ["f1_25"], "max_request_bytes": MAX_REQUEST,
                     "max_response_bytes": MAX_RESPONSE
                 }))
+            }
+            "account.get" => {
+                self.require(self.permissions.account_read, "account_read")?;
+                let _: NoParams = params(input)?;
+                let account = self.online.account(&store.root);
+                Ok(json!({"signed_in": account.is_some(), "account": account}))
+            }
+            "lobbies.current" => {
+                self.require(self.permissions.lobby_read, "lobby_read")?;
+                let _: NoParams = params(input)?;
+                Ok(json!({"lobby": self.online.current(&store.root)?}))
+            }
+            "lobbies.list" => {
+                self.require(self.permissions.lobby_read, "lobby_read")?;
+                let page: LobbyPage = params(input)?;
+                let limit = limit(page.limit)?;
+                let mut rooms = self.online.list(&store.root)?.iter().skip(page.offset);
+                let items: Vec<_> = rooms.by_ref().take(limit).collect();
+                Ok(json!({"items": items, "next_offset": rooms.next().map(|_| page.offset + items.len())}))
             }
             "profiles.list" => {
                 let _: NoParams = params(input)?;
@@ -392,6 +423,14 @@ fn limit(n: Option<usize>) -> Result<usize> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NoParams {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LobbyPage {
+    #[serde(default)]
+    offset: usize,
+    limit: Option<usize>,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

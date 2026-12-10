@@ -1,11 +1,16 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, SyncSender};
 
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_core::tools::{Platform, Tool, Tools, catalog};
+use swofty_core::tools::{
+    Permissions, Platform, Tool, Tools, catalog,
+    online::{self, Snapshot},
+};
 use swofty_i18n::{tr, trf};
 
 use crate::shell::Shell;
@@ -22,11 +27,29 @@ pub(super) struct Standalone {
     catalog: Option<Vec<catalog::Listing>>,
     busy: bool,
     running: BTreeSet<String>,
+    lobby_channels: BTreeMap<String, SyncSender<Snapshot>>,
 }
 
 impl Shell {
     pub(crate) fn standalone_tools_busy(&self) -> bool {
         self.tools.standalone.busy || !self.tools.standalone.running.is_empty()
+    }
+
+    pub(crate) fn publish_tool_lobbies(&self) {
+        let channels = &self.tools.standalone.lobby_channels;
+        if channels.is_empty() {
+            return;
+        }
+        let session = self.account.session.as_ref();
+        let binding = session.map(|session| online::binding(&session.token));
+        let lobby = binding
+            .as_deref()
+            .filter(|_| self.account.allowed() || self.account.coop())
+            .and_then(|account| self.rooms.tool_lobby(account));
+        let snapshot = Snapshot { binding, lobby };
+        for channel in channels.values() {
+            let _ = channel.try_send(snapshot.clone());
+        }
     }
 
     pub(crate) fn standalone_tools(
@@ -149,6 +172,14 @@ impl Shell {
 
     fn installed_tool(&self, tool: &Tool, p: Palette, cx: &mut Context<Self>) -> Div {
         let m = &tool.manifest;
+        let permissions = m.permissions;
+        let online_access = permissions.account_read || permissions.lobby_read;
+        let grants = [
+            (permissions.game_content, tr("Build game content")),
+            (permissions.game_launch, tr("Launch F1 25")),
+            (permissions.account_read, tr("Read your Launcher profile")),
+            (permissions.lobby_read, tr("Read lobby details")),
+        ];
         let running = self.tools.standalone.running.contains(&m.id);
         let disabled = self.tools.standalone.busy || running;
         let open = m.id.clone();
@@ -163,23 +194,25 @@ impl Shell {
                     .primary()
                     .label(if running { tr("Running") } else { tr("Open") })
                     .disabled(disabled)
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.open_tool(&open, false, window, cx)),
-                    ),
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_tool(&open, Permissions::default(), window, cx)
+                    })),
             )
-            .when(m.permissions.game_content || m.permissions.game_launch, |d| {
+            .when(grants.iter().any(|(requested, _)| *requested), |d| {
                 d.child(
                     Button::new(SharedString::from(format!("tool-open-access-{}", m.id)))
                         .outline()
-                        .label(if m.permissions.game_launch {
+                        .label(if online_access {
+                            tr("Open with requested access")
+                        } else if permissions.game_launch {
                             tr("Open with game launch access")
                         } else {
                             tr("Open with game content access")
                         })
                         .disabled(disabled)
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.open_tool(&access, true, window, cx)),
-                        ),
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_tool(&access, permissions, window, cx)
+                        })),
                 )
             })
             .child(
@@ -200,7 +233,20 @@ impl Shell {
             &m.version.to_string(),
             &m.description,
             p,
-            actions,
+            v_flex()
+                .gap(px(6.))
+                .when(online_access, |d| {
+                    d.child(
+                        div().text_sm().text_color(p.text_muted).child(
+                            grants
+                                .iter()
+                                .filter_map(|(requested, label)| requested.then_some(*label))
+                                .collect::<Vec<_>>()
+                                .join(" · "),
+                        ),
+                    )
+                })
+                .child(actions),
         )
     }
 
@@ -302,7 +348,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn open_tool(&mut self, id: &str, allow: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_tool(&mut self, id: &str, access: Permissions, window: &mut Window, cx: &mut Context<Self>) {
         let Some(cli) = crate::services::game::cli_path(&self.store) else {
             window.notify(Notification::error(tr("Swofty command not found")), cx);
             return;
@@ -311,6 +357,12 @@ impl Shell {
         if !self.tools.standalone.running.insert(id.clone()) {
             return;
         }
+        let receiver = access.lobby_read.then(|| {
+            let (send, receive) = mpsc::sync_channel(1);
+            self.tools.standalone.lobby_channels.insert(id.clone(), send);
+            self.publish_tool_lobbies();
+            receive
+        });
         let root = self.store.root.clone();
         let profile = self.library.profile.name.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -325,16 +377,43 @@ impl Shell {
                             .arg(root)
                             .arg(format!("--profile={profile}"))
                             .args(["tools", "run", &id]);
-                        if allow {
+                        if access.game_content || access.game_launch {
                             command.arg("--allow-game-access");
+                        }
+                        if access.account_read {
+                            command.arg("--allow-account-access");
+                        }
+                        if access.lobby_read {
+                            command.args(["--allow-lobby-access", "--launcher-lobby"]);
                         }
                         #[cfg(windows)]
                         std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-                        let output = command
-                            .stdin(Stdio::null())
+                        let mut child = command
+                            .stdin(if receiver.is_some() {
+                                Stdio::piped()
+                            } else {
+                                Stdio::null()
+                            })
                             .stdout(Stdio::null())
-                            .output()
+                            .stderr(Stdio::piped())
+                            .spawn()
                             .map_err(|e| e.to_string())?;
+                        if let (Some(receiver), Some(mut stdin)) = (receiver, child.stdin.take()) {
+                            std::thread::spawn(move || {
+                                for state in receiver {
+                                    let Ok(mut bytes) = serde_json::to_vec(&state) else {
+                                        continue;
+                                    };
+                                    bytes.push(b'\n');
+                                    if bytes.len() as u64 <= online::MAX_SNAPSHOT
+                                        && stdin.write_all(&bytes).is_err()
+                                    {
+                                        break;
+                                    }
+                                }
+                            });
+                        }
+                        let output = child.wait_with_output().map_err(|e| e.to_string())?;
                         if output.status.success() {
                             Ok(())
                         } else {
@@ -345,6 +424,7 @@ impl Shell {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.tools.standalone.running.remove(&id);
+                this.tools.standalone.lobby_channels.remove(&id);
                 if let Err(e) = result {
                     window.notify(Notification::error(e), cx);
                 }

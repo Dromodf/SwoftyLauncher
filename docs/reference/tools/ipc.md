@@ -34,7 +34,7 @@ Open a TCP connection per request, write a four-byte unsigned big-endian length 
     "platform": "linux-x86_64",
     "tool": "yourstudio.paint-suite",
     "tool_version": "1.0.0",
-    "permissions": {"game_content": true, "game_launch": true},
+    "permissions": {"game_content": true, "game_launch": true, "account_read": false, "lobby_read": false},
     "games": ["f1_25"],
     "max_request_bytes": 262144,
     "max_response_bytes": 4194304
@@ -60,6 +60,8 @@ The executable runs with the player's OS permissions. IPC grants control only wh
 | `invalid_params` | Invalid types, unknown parameters, invalid range, or an unsuitable profile. |
 | `permission_denied` | The user did not grant this action when opening the Tool. |
 | `not_found` | The requested revision or job is unavailable to this Tool opening. |
+| `signed_out` | Sign in to the Launcher and reopen the Tool. The online grant is bound to the account session at opening. |
+| `online_unavailable` | The Multiplayer module or its lobby list was unavailable. Try again after ten seconds. |
 | `busy` | The Tool already has a running job or F1 25 is running. |
 | `method_not_found` | The broker does not implement that method. |
 | `response_too_large` | Request a smaller page. |
@@ -91,6 +93,20 @@ For paged asset queries, `offset` defaults to 0 and `limit` defaults to 50. `lim
 `kind` is `build` or `launch`. `state` is `building`, `starting`, `running`, `restoring`, `finished` or `failed`. The game timestamps are Unix seconds and are null until recorded. The process `exit_code` is null while running or when the OS reports no numeric code. `game_result` is null until the game records its end. When present it contains `end` (`quit`, `crash`, `stopped` or `unknown`), `exit_code`, optional `crash_code` and `reason`. Surface that result even when the wrapper exits successfully.
 
 Use an existing modded profile. Omitting `profile` uses the one selected when the Tool opened. Complete the usual F1 25 first-play setup in Launcher before requesting a launch. The game reads the export during startup. To show another export, close the game, wait until rollback ends and launch with the new revision.
+
+## Account and lobby context
+
+The player grants `account_read` and `lobby_read` when using **Open with requested access**. From the CLI, grant them individually with `swofty tools run <id> --allow-account-access --allow-lobby-access`. The manifest must request each scope the caller grants. The permissions in `hello` report the scopes granted for this opening. Signing out or switching accounts invalidates the online context. Reopen the Tool to grant access for the new sign-in.
+
+| Method | Parameters | Result |
+|---|---|---|
+| `account.get` | — | Requires `account_read`. Returns `{signed_in, account}`. The account contains `id`, `display_name`, `avatar_url`, `multiplayer` and `coop`. An older cached sign-in can have a null `id` until Launcher refreshes it. An unavailable sign-in returns `{signed_in:false, account:null}`. |
+| `lobbies.current` | — | Requires `lobby_read` and a signed-in account with Multiplayer or Co-op access. Returns `{lobby}`. When opened by Launcher, it follows the player's current race or career room as they join, play and leave. With no current room or when started from the CLI, `lobby` is null. |
+| `lobbies.list` | Optional `offset` and `limit` | Requires `lobby_read` and a signed-in account with Multiplayer access. Returns `{items, next_offset}` for public race lobbies. The first call can wait for the Multiplayer module. Results are cached for ten seconds. Each row has `code`, `name`, `category`, `mode`, `members` (a count), `max_members`, `created_at` (Unix seconds) and `host` with `id`, `display_name` and `avatar_url`. |
+
+The current lobby object has `code` (public rooms only), `name`, `public`, `mode` (`race` or `career`), `category`, `max_members`, `local_host`, `phase` (`connecting`, `waiting_for_game`, `in_lobby` or `racing`), `game_connected` and `members`. Each member has `id`, `display_name`, `avatar_url`, `slot`, `host`, `is_self` and `connected`. Avatars can be null. Poll the current lobby about once a second while displaying it. The snapshot expires when Launcher stops sending updates.
+
+These methods expose display profiles and read-only lobby state. Account email, credentials, player IP addresses, relay details and private invite codes stay outside the Tool protocol. Joining, hosting and leaving a room are player actions in Launcher.
 
 ## Exporting a livery or other data project
 

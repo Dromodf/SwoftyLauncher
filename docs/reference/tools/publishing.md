@@ -50,7 +50,7 @@ paint-suite.swoftytool
 | `name`, `publisher`, `description` | Display text. Name and publisher are limited to 120 bytes each, description to 1,024 bytes. |
 | `version` | Semantic version of the app. Use the same version and publisher in all platform packages for one release. |
 | `entrypoints` | One or more relative executable paths, keyed by `windows-x86_64`, `windows-aarch64`, `linux-x86_64` or `linux-aarch64`. Windows paths end in `.exe`. |
-| `permissions` | Optional. Request `game_content` to stage and build exports. Request both `game_content` and `game_launch` to start F1 25 with an export. Each defaults to `false`. Players grant the requested permissions when they open the app with game access. |
+| `permissions` | Optional. Request `game_content` to stage and build exports. Request both `game_content` and `game_launch` to start F1 25 with an export. Request `account_read` for the signed-in Launcher profile, or `lobby_read` for public race lobbies and the active Launcher lobby. Each permission defaults to `false`. Players see the requested access before granting it for an opening. |
 
 Archive paths use UTF-8 and forward slashes. Paths must be portable across Windows and Linux and stay within the archive. Use regular files and directories with unique case-insensitive paths. The compressed limit is 2 GiB, the expanded limit is 4 GiB and the entry limit is 40,000.
 
@@ -65,7 +65,7 @@ swofty tools install paint-suite-1.0.0.swoftytool
 swofty tools run yourstudio.paint-suite --allow-game-access
 ```
 
-Players can do the same locally with **Tools → Install package…**, then **Open** or **Open with game launch access**. Installation copies the package. The app starts when the player opens it. Updates and removal require the app and its running game jobs to close. Removal keeps workspace files and staged exports.
+Players can do the same locally with **Tools → Install package…**, then **Open** or the **Open with … access** button. Installation copies the package. The app starts when the player opens it. Updates and removal require the app and its running game jobs to close. Removal keeps workspace files and staged exports.
 
 ## Upload a release
 

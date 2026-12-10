@@ -2,12 +2,13 @@
 
 mod broker;
 mod jobs;
+mod online;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, anyhow};
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use swofty_core::tools::{Tools, catalog};
 
 use super::{Execute, Invocation};
@@ -27,9 +28,8 @@ pub(crate) enum ToolsCommand {
     /// Run the Tool with a local Swofty IPC session.
     Run {
         id: String,
-        /// Grant the IPC game permissions the Tool declares for this opening.
-        #[arg(long)]
-        allow_game_access: bool,
+        #[command(flatten)]
+        access: Access,
         /// Use the selected F1 25 copy rather than the configured default.
         #[arg(long)]
         game_dir: Option<PathBuf>,
@@ -38,6 +38,22 @@ pub(crate) enum ToolsCommand {
     Inspect { package: PathBuf },
     /// Print a catalog entry for a package already uploaded to an HTTPS release.
     Listing { package: PathBuf, url: String },
+}
+
+#[derive(Args)]
+pub(crate) struct Access {
+    /// Grant the IPC game permissions declared by the Tool for this opening.
+    #[arg(long)]
+    allow_game_access: bool,
+    /// Share the signed-in Launcher account profile if the Tool requests it.
+    #[arg(long)]
+    allow_account_access: bool,
+    /// Share read-only lobby information if the Tool requests it.
+    #[arg(long)]
+    allow_lobby_access: bool,
+    /// Read live lobby snapshots from the Launcher on stdin.
+    #[arg(long, hide = true, requires = "allow_lobby_access")]
+    launcher_lobby: bool,
 }
 
 impl Execute for ToolsCommand {
@@ -63,12 +79,8 @@ impl Execute for ToolsCommand {
                 print_json(tools.install_release(item)?.manifest)?;
             }
             Self::Remove { id } => tools.remove(&id)?,
-            Self::Run {
-                id,
-                allow_game_access,
-                game_dir,
-            } => {
-                return broker::run(invocation, &tools, &id, allow_game_access, game_dir);
+            Self::Run { id, access, game_dir } => {
+                return broker::run(invocation, &tools, &id, access, game_dir);
             }
             Self::Inspect { package } => print_json(Tools::inspect(&package)?)?,
             Self::Listing { package, url } => print_json(catalog::Listing::from_file(&package, url)?)?,
