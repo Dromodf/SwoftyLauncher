@@ -8,3 +8,19 @@ va	field	old	new	site	section	evidence	notes
 0x142f164b7	fsite	0x27	4c6bf370	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142f18a20	
 0x142f164b7	fsite	0x27	4c6bf370	ea	.xtls	scan:relocations.py fsites, start 0x142f0a470	
 0x142f164b7	fsite	0x27	4c6bf370	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142f0ca00	
+0x142d62370	ext_count	0xc20		Sess_InGameRace_Update+0x600	.xtls	decomp:re/decomp/142d61d70.c;xref:0x142d62377	retire flow: cmp [rdx+0xc20], r8, the vehicle id against the record count (rdx = session +0xe78, the terminal damage system), jbe 0x142d623a1 when it has no record
+0x142d62370	fsite	0x600	4c3982200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142d64300	
+0x142d62370	fsite	0x600	4c3982200c0000	ea	.xtls	scan:relocations.py fsites, start 0x142d55ab0	
+0x142d62370	fsite	0x600	4c3982200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142d58040	
+0x142d62379	ext_index	0x70		Sess_InGameRace_Update+0x609	.xtls	decomp:re/decomp/142d61d70.c;xref:0x142d6237d	retire flow: imul r8, r8, 0x70; cmp dword [rdx+r8+0xb8], 5 reads the record state (5 = terminal) through the product
+0x142d62379	fsite	0x609	4d6bc070	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142d64300	
+0x142d62379	fsite	0x609	4d6bc070	ea	.xtls	scan:relocations.py fsites, start 0x142d55ab0	
+0x142d62379	fsite	0x609	4d6bc070	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142d58040	
+0x142d62ca8	ext_count	0xc20		Sess_InGameRace_Update+0xf38	.xtls	decomp:re/decomp/142d61d70.c;xref:0x142d62caf	retire watch list: cmp [rax+0xc20], rbx, the vehicle id against the record count (rax = session +0xe78), jbe 0x142d62cd9 when it has no record
+0x142d62ca8	fsite	0xf38	483998200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142d64300	
+0x142d62ca8	fsite	0xf38	483998200c0000	ea	.xtls	scan:relocations.py fsites, start 0x142d55ab0	
+0x142d62ca8	fsite	0xf38	483998200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142d58040	
+0x142d62cb1	ext_index	0x70		Sess_InGameRace_Update+0xf41	.xtls	decomp:re/decomp/142d61d70.c;xref:0x142d62cb5	retire watch list: imul rcx, rbx, 0x70; mov ebp, [rax+rcx+0xb8] reads the record state (4 = watch) through the product
+0x142d62cb1	fsite	0xf41	486bcb70	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142d64300	
+0x142d62cb1	fsite	0xf41	486bcb70	ea	.xtls	scan:relocations.py fsites, start 0x142d55ab0	
+0x142d62cb1	fsite	0xf41	486bcb70	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142d58040	

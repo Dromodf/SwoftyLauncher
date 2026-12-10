@@ -28,9 +28,11 @@
 // terminal damage records guard (guards/cars/terminal_damage.cpp) keeps the total at each append and appends past the
 // 27th into the extension. Car_TerminalDamage_UpdateVehicle (the record index in dl) compares the index with the total
 // (ext_count) and takes the record's offset from an imul the stub raises by the gap from record 27 on (ext_index); the
-// record pointer and every record field it reads come from that product. Nothing touches a system the ready hook did
-// not zero (cap::ext::latest), and the plan is refused when the guard is turned off or its site does not resolve, since
-// nothing would keep the total then.
+// record pointer and every record field it reads come from that product. The retire flow in Sess_InGameRace_Update
+// reads a vehicle's record state the same way (count compare, then an imul by the stride) to put a car whose record says
+// 4 on its watch list and to retire one whose record says 5, so cars past the 27th retire on terminal damage as the
+// game's do. Nothing touches a system the ready hook did not zero (cap::ext::latest), and the plan is refused when the
+// guard is turned off or its site does not resolve, since nothing would keep the total then.
 //
 // SWOFTY_CAP_TERMINAL_DAMAGE=0 turns it off; the guard then keeps the records past the 27th in the core, where the game
 // does not read them.
@@ -69,6 +71,26 @@ constexpr cap::FnAt AT_142F164B7[] = {{cap::Build::kb, 0x27, "4c6bf370"},
                                       {cap::Build::ea, 0x27, "4c6bf370"},
                                       {cap::Build::ea_1_0_145, 0x27, "4c6bf370"}};
 static_assert(cap::fn_table_ok(AT_142F164B7));
+constexpr cap::FnAt AT_142D62370[] = {{cap::Build::kb, 0x600, "4c3982200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x600, "4c3982200c0000"},
+                                      {cap::Build::ea, 0x600, "4c3982200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x600, "4c3982200c0000"}};
+static_assert(cap::fn_table_ok(AT_142D62370));
+constexpr cap::FnAt AT_142D62379[] = {{cap::Build::kb, 0x609, "4d6bc070"},
+                                      {cap::Build::steam_1_0_145, 0x609, "4d6bc070"},
+                                      {cap::Build::ea, 0x609, "4d6bc070"},
+                                      {cap::Build::ea_1_0_145, 0x609, "4d6bc070"}};
+static_assert(cap::fn_table_ok(AT_142D62379));
+constexpr cap::FnAt AT_142D62CA8[] = {{cap::Build::kb, 0xf38, "483998200c0000"},
+                                      {cap::Build::steam_1_0_145, 0xf38, "483998200c0000"},
+                                      {cap::Build::ea, 0xf38, "483998200c0000"},
+                                      {cap::Build::ea_1_0_145, 0xf38, "483998200c0000"}};
+static_assert(cap::fn_table_ok(AT_142D62CA8));
+constexpr cap::FnAt AT_142D62CB1[] = {{cap::Build::kb, 0xf41, "486bcb70"},
+                                      {cap::Build::steam_1_0_145, 0xf41, "486bcb70"},
+                                      {cap::Build::ea, 0xf41, "486bcb70"},
+                                      {cap::Build::ea_1_0_145, 0xf41, "486bcb70"}};
+static_assert(cap::fn_table_ok(AT_142D62CB1));
 
 constexpr Accessor ACCESSORS[] = {
     {"site_Car_TerminalDamage_SystemSize", cap::Field::imm, 0xfa0},
@@ -80,6 +102,22 @@ constexpr Accessor ACCESSORS[] = {
      .field = cap::Field::ext_index,
      .old_value = 0x70,
      .fn = {"Car_TerminalDamage_UpdateVehicle", AT_142F164B7}},
+    {.site = "Sess_InGameRace_Update+0x600",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_InGameRace_Update", AT_142D62370}},
+    {.site = "Sess_InGameRace_Update+0x609",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_InGameRace_Update", AT_142D62379}},
+    {.site = "Sess_InGameRace_Update+0xf38",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_InGameRace_Update", AT_142D62CA8}},
+    {.site = "Sess_InGameRace_Update+0xf41",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_InGameRace_Update", AT_142D62CB1}},
 };
 static_assert(td::SYSTEM_SIZE == 0xfa0 && td::COUNT == 0xc20 && td::RECORD == 0x70);
 
