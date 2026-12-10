@@ -191,7 +191,7 @@ BoxInfo box_info(registry::Store &store, const std::string &package, const std::
             return nullptr;
         return &keep.emplace(key, std::move(rec.value)).first->second;
     };
-    return box_from_package(package, r.value, lookup, db_read(), content::box_world_tracks);
+    return box_from_package(package, r.value, lookup, db_read(), content::box_world_tracks, db_list());
 }
 
 Entries box_entries(registry::Store &store, const std::vector<std::string> &chain)

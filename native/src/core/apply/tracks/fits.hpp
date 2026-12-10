@@ -33,8 +33,11 @@ enum class Mode { grand_prix, time_trial };
 
 inline const char *mode_name(Mode m) { return m == Mode::time_trial ? "time_trial" : "grand_prix"; }
 
+// A car's AI: its package's AI folder and its asset (the ai.asset_data row's label), and data, the folder/asset its
+// row reads the track AI data from (ai_data_of), empty when the row says nothing.
 struct Car {
     std::string team, folder, asset;
+    std::string data = {};
 };
 
 struct BoxInfo {
@@ -195,7 +198,7 @@ inline Fit fits(const BoxInfo &box, const BaseTrack &track, Mode mode, const Fac
             f.no_facts.push_back("the AI folder of " + car.team);
             continue;
         }
-        std::string folder = car.folder + "/" + car.asset;
+        std::string folder = car.data.empty() ? car.folder + "/" + car.asset : car.data;
         if (tf->has_ai && !facts_has(tf->ai, folder))
             return fail(f, Rule::ai, 0, 0, car.team, "no AI data for " + folder + " (" + car.team + ")");
         if (tf->has_difficulties && !facts_has(tf->ai_difficulties, car.folder))
@@ -271,6 +274,22 @@ using TextRead = std::function<std::optional<std::string>(const std::string &pat
 using CellRead =
     std::function<std::optional<int64_t>(const std::string &table, const std::string &label, const std::string &field)>;
 
+using IntRead = std::function<std::optional<int64_t>(const std::string &key)>;
+using RowFind = std::function<std::optional<uint64_t>(const std::string &table, const std::string &label)>;
+
+struct ListDb {
+    TextRead text;
+    IntRead integer;
+    RowFind row;
+};
+
+// A row by index, the path the game itself reads (<table>.<row>_<i>): rows the core or an addon adds have no
+// [_metadata_=...] key.
+inline std::string db_row_path(const char *table, const char *row, uint64_t index)
+{
+    return std::string(table) + "." + row + "_" + std::to_string(index);
+}
+
 inline constexpr const char *DB_VEHICLES = "entrants.vehicles.vehicle";
 inline constexpr const char *DB_SETUP_MODES = "game_setup.game_setup_modes";
 
@@ -312,7 +331,41 @@ inline std::string db_text(const TextRead &read, const std::string &path)
 
 // One team's car: its vehicle record's package folder and AI asset, else the database rows the vehicle's label
 // (written by the content records at boot) or its donor holds.
-inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup, const TextRead &read)
+// The <vehicle package>/<team> folder a car's ai.asset_data row reads its track AI data from: its
+// track_data_file_path (environment_package/tracks/<track_name>/ai/<vehicle_package>/<team_name>/ in every stock row,
+// the KB's Ai_Build_BrakeLineSettingsFileName) with the package's AI folder and the asset put in, from the "ai/"
+// segment on. A row that names other folders (an addon's stand-in that reads a stock team's data) gives them. The row
+// is found by index: an addon's rows have no [_metadata_=...] key. Empty when the row is missing or its path has no
+// two folders after "ai/".
+inline std::string ai_data_of(const ListDb &db, const std::string &folder, const std::string &asset)
+{
+    if (folder.empty() || asset.empty() || !db.row || !db.text)
+        return {};
+    std::string table = "ai.asset_data." + folder;
+    auto i = db.row(table + "#asset_data", asset);
+    if (!i)
+        return {};
+    std::string path = db_text(db.text, db_row_path(table.c_str(), "asset_data", *i) + ".track_data_file_path");
+    auto put = [&](const std::string &key, const std::string &value) {
+        for (auto at = path.find(key); at != std::string::npos; at = path.find(key, at + value.size()))
+            path.replace(at, key.size(), value);
+    };
+    put("<vehicle_package>", folder);
+    put("<team_name>", asset);
+    auto at = path.find("/ai/");
+    if (at == std::string::npos)
+        return {};
+    std::string rest = path.substr(at + 4);
+    while (!rest.empty() && rest.back() == '/')
+        rest.pop_back();
+    auto slash = rest.find('/');
+    if (slash == std::string::npos || slash == 0 || slash + 1 == rest.size() || rest.find('/', slash + 1) != std::string::npos ||
+        rest.find('<') != std::string::npos)
+        return {};
+    return rest;
+}
+
+inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup, const TextRead &read, const ListDb &live = {})
 {
     Car car{team, {}, {}};
     if (!t["vehicle"].is_string())
@@ -345,6 +398,7 @@ inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup,
         pkg = db_text(read, row(donor) + ".vehicle_package");
     if (car.folder.empty() && !pkg.empty())
         car.folder = db_text(read, std::string(DB_PACKAGES) + "[_metadata_=" + pkg + "].ai_package_folder");
+    car.data = ai_data_of(live, car.folder, car.asset);
     return car;
 }
 
@@ -370,7 +424,7 @@ inline std::string own_layer(const TextRead &read, const std::string &season)
 // A box from its effective content.package record. A team with no seats listed runs two cars. tracks: the track
 // folders that hold a named world (content::box_world::WorldTracks); empty: not looked at.
 inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const Lookup &lookup, const TextRead &read,
-                                const content::box_world::WorldTracks &tracks = {})
+                                const content::box_world::WorldTracks &tracks = {}, const ListDb &live = {})
 {
     BoxInfo b;
     b.package = id;
@@ -397,19 +451,10 @@ inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const L
     for (auto &t : *teams) {
         auto seats = t["drivers"].if_array();
         b.cars += seats && !seats->empty() ? int(seats->size()) : 2;
-        b.ai.push_back(car_of(std::string(t["key"].as_string()), t, lookup, read));
+        b.ai.push_back(car_of(std::string(t["key"].as_string()), t, lookup, read, live));
     }
     return b;
 }
-
-using IntRead = std::function<std::optional<int64_t>(const std::string &key)>;
-using RowFind = std::function<std::optional<uint64_t>(const std::string &table, const std::string &label)>;
-
-struct ListDb {
-    TextRead text;
-    IntRead integer;
-    RowFind row;
-};
 
 inline constexpr const char *DB_LIST_TABLE = "entrants.entrant_lists";
 inline constexpr const char *DB_ENTRANT_MODES = "entrants.entrant_setup_modes";
@@ -433,13 +478,6 @@ inline std::vector<std::string> db_names(const std::string &text)
         at = comma + 1;
     }
     return out;
-}
-
-// A row by index, the path the game itself reads (<table>.<row>_<i>): rows the core or an addon adds have no
-// [_metadata_=...] key.
-inline std::string db_row_path(const char *table, const char *row, uint64_t index)
-{
-    return std::string(table) + "." + row + "_" + std::to_string(index);
 }
 
 inline std::optional<std::string> list_row(const ListDb &db, const std::string &list)
