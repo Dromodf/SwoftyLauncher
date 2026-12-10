@@ -205,7 +205,9 @@ class FunctionScoped(unittest.TestCase):
                          f'{{cap::Build::steam_1_0_145, {hex(off + 1)}, "{STORE_210.hex()}"}}, '
                          f'{{cap::Build::ea, {hex(off)}, "{STORE_210.hex()}"}}, '
                          f'{{cap::Build::ea_1_0_145, {hex(off + 1)}, "{STORE_210.hex()}"}}}};')
-        self.assertEqual(lines[2], f'    {{.site = "Game_Test_Fn+{hex(off)}", .field = cap::Field::disp, .old_value = 0x210, '
+        self.assertEqual(lines[1], f'static_assert(cap::fn_table_ok({name}));')
+        self.assertEqual(lines[2], '')
+        self.assertEqual(lines[3], f'    {{.site = "Game_Test_Fn+{hex(off)}", .field = cap::Field::disp, .old_value = 0x210, '
                          f'.fn = {{"Game_Test_Fn", {name}}}}},')
 
     def test_check_refuses_missing_builds_wrong_offsets_and_wrong_bytes(self):

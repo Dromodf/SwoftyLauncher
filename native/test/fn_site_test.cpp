@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <span>
 
 namespace cap = swofty_core::capacity;
 using cap::Build;
@@ -27,7 +28,18 @@ constexpr cap::FnAt UM_2FD8[] = {
     {Build::ea, 0x2fd8, "488b8c0e38090000"},
     {Build::steam_1_0_145, 0x2fe8, "48 8b 8c 0e 38 09 00 00"},
 };
+static_assert(cap::fn_table_ok(UM_2FD8));
 constexpr cap::FnSite UM{"Game_PitLane_UpdateMovement", UM_2FD8};
+
+constexpr cap::FnAt TYPO[] = {{Build::kb, 0x2fd8, "48 8b 8c 0e 38 09 00 0"}};
+constexpr cap::FnAt TWICE[] = {{Build::kb, 0x2fd8, "48"}, {Build::kb, 0x2fe8, "48"}};
+constexpr cap::FnAt UNKNOWN[] = {{Build::unknown, 0x2fd8, "48"}};
+constexpr cap::FnAt LONG[] = {{Build::kb, 0, "00000000000000000000000000000000"}};
+static_assert(!cap::fn_table_ok(TYPO));
+static_assert(!cap::fn_table_ok(TWICE));
+static_assert(!cap::fn_table_ok(UNKNOWN));
+static_assert(!cap::fn_table_ok(LONG));
+static_assert(!cap::fn_table_ok(std::span<const cap::FnAt>{}));
 
 constexpr cap::Accessor ROWS[] = {
     {.site = "Game_PitLane_UpdateMovement+0x2fd8", .field = cap::Field::disp, .old_value = 0x938, .fn = UM},

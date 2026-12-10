@@ -356,6 +356,23 @@ class Generate(Fixture):
         bad = self.problems()
         self.assertTrue(any('FnAt table AT_3' in b for b in bad), bad)
 
+    def test_function_scoped_rows_must_be_designated(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        designated = '{.site = "Game_Func+0x10", .field = cap::Field::disp, .old_value = 0x210, .fn = {"Game_Func", AT_1}}'
+        positional = PLANS_FN.replace(designated, '{"Game_Func+0x10", cap::Field::disp, 0x210, cap::DERIVE, {"Game_Func", AT_1}}')
+        self.write('core/a/plans.cpp', positional)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        bad = self.problems()
+        self.assertTrue(any('Game_Func+0x10: a function-scoped row must be designated' in b for b in bad), bad)
+
+    def test_function_scoped_rows_may_hold_braces(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS_FN.replace('.old_value = 0x210, .fn = {"Game_Func", AT_1}',
+                                                        '.old_value = 0x210, .value = {}, .fn = {"Game_Func", AT_1}'))
+        self.write('core/runtime/build_proof.hpp', BUILD_PROOF)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        self.assertEqual(self.problems(), [])
+
     def test_function_scoped_rows_name_bindings(self):
         self.write('core/a/relocate.cpp', RELOCATE)
         self.write('core/a/plans.cpp', PLANS_FN.replace('"Game_Func", AT_1', '"Game_Nope", AT_1'))

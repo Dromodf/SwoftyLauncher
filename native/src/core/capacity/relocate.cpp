@@ -20,14 +20,15 @@
 #include <string>
 #include <vector>
 
-// Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves through
-// its KB binding (or, for a function-scoped accessor, its function's binding plus the running build's offset, where the
-// bytes must equal the instruction the plan names: fn_site_logic.hpp), decodes, and holds the old value the plan names; then the image owner's block is allocated near the
-// image, and with every other thread of the process suspended the moved bytes are copied into it and every field is
-// written, so no game thread runs a half-written instruction or writes the old copy after it was taken. Nothing in the
-// frozen stretch allocates or logs (a suspended thread may hold the heap lock). One failure and the plan patches nothing
-// and says why. Plans run once, when the game code reads decrypted (at the end of attach on a plain build), so no mixin
-// has hooked an accessor yet; a site a hook already covers does not decode as the plan expects and the plan is refused.
+// Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves
+// through its KB binding (or, for a function-scoped accessor, its function's binding plus the running build's offset,
+// where the bytes must equal the instruction the plan names: fn_site_logic.hpp), decodes, and holds the old value the
+// plan names; then the image owner's block is allocated near the image, and with every other thread of the process
+// suspended the moved bytes are copied into it and every field is written, so no game thread runs a half-written
+// instruction or writes the old copy after it was taken. Nothing in the frozen stretch allocates or logs (a suspended
+// thread may hold the heap lock). One failure and the plan patches nothing and says why. Plans run once, when the game
+// code reads decrypted (at the end of attach on a plain build), so no mixin has hooked an accessor yet; a site a hook
+// already covers does not decode as the plan expects and the plan is refused.
 //
 // A hooked accessor (Field::disp8, Field::imm_wide) is re-encoded into a core stub, and an inline hook at its site jumps
 // there; the stub runs the re-encoded instruction and jumps into the hook's trampoline just past its copy of that

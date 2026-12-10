@@ -75,6 +75,22 @@ constexpr Instruction parse_instruction(const char *hex)
     return out;
 }
 
+// True when every row of a site's table names a known build once and its bytes parse as one instruction's (1 to 15
+// bytes of hex). The plans file holds a static_assert of it per table, so a typo in the bytes fails the build.
+constexpr bool fn_table_ok(std::span<const FnAt> at)
+{
+    if (at.empty())
+        return false;
+    for (size_t i = 0; i < at.size(); i++) {
+        if (at[i].build == Build::unknown || !parse_instruction(at[i].bytes).ok)
+            return false;
+        for (size_t j = 0; j < i; j++)
+            if (at[j].build == at[i].build)
+                return false;
+    }
+    return true;
+}
+
 // The row of the running build, or nullptr when the site has none (an unknown build never has one).
 constexpr const FnAt *fn_at(const FnSite &f, Build running)
 {

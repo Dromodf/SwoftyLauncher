@@ -47,7 +47,10 @@ NO_SITE = {'via', 'outside', 'none'}
 TARGET_WORDS = {'sig', 'sigs-in', 'binding', 'binding-consts', 'accessors-in', 'spec', 'rel32', 'prologue', 'import', 'tag'}
 ACCESSOR = re.compile(r'\{\s*"([^"]+)"\s*,\s*(?:cap::|capacity::|swofty_core::capacity::)?Field::\w+\b')
 CAP = r'(?:cap::|capacity::|swofty_core::capacity::)?'
-FN_ACCESSOR = re.compile(r'\{\s*\.site\s*=\s*"([^"]+)"[^{}]*\.fn\s*=\s*\{\s*"([^"]+)"\s*,\s*(\w+)\s*\}\s*\}')
+CAP_PREFIX = CAP
+FN_ACCESSOR = re.compile(r'\{\s*\.site\s*=\s*"([^"]+)"(?:[^{}]|\{[^{}]*\})*?\.fn\s*=\s*\{\s*"([^"]+)"\s*,\s*(\w+)\s*\}\s*\}')
+FN_MEMBER = re.compile(r'\.fn\s*=\s*\{')
+POSITIONAL_FN = re.compile(r'\{\s*"([^"]+)"\s*,\s*' + CAP_PREFIX + r'Field::\w+(?:[^{}]|\{[^{}]*\})*?,\s*\{\s*"[^"]+"\s*,\s*\w+\s*\}\s*\}')
 FN_TABLE = re.compile(r'\b' + CAP + r'FnAt\s+(\w+)\s*\[\]\s*=\s*\{(.*?)\};', re.S)
 FN_ROW = re.compile(r'\{\s*' + CAP + r'(?:runtime::build_proof::)?Build::(\w+)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*"([0-9a-fA-F ]+)"\s*\}')
 KNOWN_BUILD = re.compile(r'\{\s*Build::(\w+)\s*,\s*"[^"]*"\s*,\s*(\d+)u?\s*,')
@@ -275,8 +278,15 @@ def fn_accessors(path, text, n):
     tables = {}
     for name, body in FN_TABLE.findall(text):
         tables[name] = {b: int(off, 0) for b, off, _ in FN_ROW.findall(body)}
+    for label in POSITIONAL_FN.findall(text):
+        raise Fail(f'patch_sites.txt:{n}: {path}: {label}: a function-scoped row must be designated '
+                   f'({{.site = "...", .field = ..., .old_value = ..., .fn = {{"<function binding>", <FnAt table>}}}})')
+    rows = FN_ACCESSOR.findall(text)
+    if len(rows) != len(FN_MEMBER.findall(text)):
+        raise Fail(f'patch_sites.txt:{n}: {path}: a .fn member outside a designated row that starts with .site and ends '
+                   f'with .fn = {{"<function binding>", <FnAt table>}}')
     out = []
-    for label, fn, table in FN_ACCESSOR.findall(text):
+    for label, fn, table in rows:
         if table not in tables:
             raise Fail(f'patch_sites.txt:{n}: {path}: {label} names the FnAt table {table}, which the file does not define')
         if not tables[table]:
@@ -348,9 +358,10 @@ def entry_sites(e, ids):
                 paths = sorted(rel(f) for f in glob.glob(os.path.join(SRC, g))) if any(c in g for c in '*?[') else [g]
                 for path in paths:
                     text = read(path)
+                    scoped = fn_accessors(path, text, e['n'])
                     for b in ACCESSOR.findall(text):
                         binding(path, b)
-                    for label, fn, offsets in fn_accessors(path, text, e['n']):
+                    for label, fn, offsets in scoped:
                         binding(path, fn)
                         out[-1].update(name=label, offsets=offsets)
         elif w == 'spec':

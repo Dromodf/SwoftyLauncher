@@ -368,6 +368,7 @@ def cmd_emit(a):
         at += [f'{{cap::Build::{OVERLAYS[b["site"]]}, {b["old"]}, "{b["new"]}"}}'
                for b in sorted(builds.get(r['va'], []), key=lambda b: list(OVERLAYS).index(b['site']))]
         print(f'constexpr cap::FnAt AT_{int(r["va"], 16):X}[] = {{{", ".join(at)}}};')
+        print(f'static_assert(cap::fn_table_ok(AT_{int(r["va"], 16):X}));')
     if scoped:
         print()
     for r in rows:
