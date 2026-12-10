@@ -20,7 +20,9 @@
 // with the stream object's first words and the bytes the call moved its cursor (+8) by, then its count at powers of
 // two. A read also logs the 13 garage words the stream holds, the garage words the game uses (the grown ones once the
 // system plan applied) before and after, and the crew ready flags (record +0x104) of the 27 stock records before and
-// after. The hooks change nothing; they go on at commit, after the relocation plans wrote their bytes.
+// after. Each write logs the field when it changes: the vehicle list's count, the safety car's vehicle id (its record
+// has garage index 99) and every record's garage index. The hooks change nothing; they go on at commit, after the
+// relocation plans wrote their bytes.
 
 namespace {
 
@@ -37,6 +39,9 @@ constexpr uint32_t BASE_OFFSET = 0x20;
 constexpr uint32_t SYSTEM_MANAGER = 0x48;
 constexpr uint32_t CREW_READY = 0x104;
 constexpr uint32_t READ_LINES = 16;
+constexpr uint32_t VEHICLE_LIST = 0x2a8;
+constexpr uint32_t GARAGE_INDEX = 0xe0;
+constexpr int32_t SAFETY_CAR_GARAGE = 99;
 
 safetyhook::InlineHook h_write;
 safetyhook::InlineHook h_read;
@@ -50,6 +55,7 @@ Path paths[2][PATHS];
 SRWLOCK lock = SRWLOCK_INIT;
 uintptr_t exe = 0;
 uint32_t reads = 0;
+uint64_t field_seen = ~0ull;
 
 uint8_t *bytes(void *p) { return static_cast<uint8_t *>(p); }
 
@@ -102,13 +108,18 @@ void note(int kind, void *stream, uintptr_t before)
                 (unsigned long long)at<uint64_t>(stream, 0x18), (unsigned long long)at<uint64_t>(stream, 0x20), chain);
 }
 
+uint32_t records_at()
+{
+    return cap::applied(pit::manager_plan) ? cap::offset_of(pit::manager_plan, pit::MANAGER_PAIRS_OLD + 8)
+                                           : pit::MANAGER_PAIRS_OLD + 8;
+}
+
 uint32_t crew_flags(uint8_t *sys)
 {
     void *mgr = at<void *>(sys, SYSTEM_MANAGER);
     if (!mgr)
         return 0;
-    uint32_t records = cap::applied(pit::manager_plan) ? cap::offset_of(pit::manager_plan, pit::MANAGER_PAIRS_OLD + 8)
-                                                      : pit::MANAGER_PAIRS_OLD + 8;
+    uint32_t records = records_at();
     uint32_t flags = 0;
     for (uint32_t v = 0; v < RECORDS; v++) {
         void *record = at<void *>(mgr, records + v * pit::PAIR);
@@ -125,6 +136,37 @@ void words_text(char *out, size_t size, const uint32_t *w)
         used += std::snprintf(out + used, size - used, "%s%u", i ? "," : "", w[i]);
 }
 
+void field(uint8_t *sys)
+{
+    void *list = at<void *>(sys, VEHICLE_LIST);
+    void *mgr = at<void *>(sys, SYSTEM_MANAGER);
+    if (!list || !mgr)
+        return;
+    uint32_t count = uint32_t((at<uintptr_t>(list, 0x30) - at<uintptr_t>(list, 0x28)) >> 4);
+    uint32_t n = cap::applied(pit::manager_plan) ? cap::VEHICLES : RECORDS;
+    uint32_t records = records_at();
+    int32_t garage[cap::VEHICLES];
+    int safety_car = -1;
+    uint64_t key = count;
+    for (uint32_t v = 0; v < n; v++) {
+        void *record = at<void *>(mgr, records + v * pit::PAIR);
+        garage[v] = record ? at<int32_t>(record, GARAGE_INDEX) : -1;
+        if (garage[v] == SAFETY_CAR_GARAGE)
+            safety_car = int(v);
+        key = (key ^ uint32_t(garage[v])) * 1099511628211ull;
+    }
+    if (key == field_seen)
+        return;
+    field_seen = key;
+    char text[cap::VEHICLES * 12] = {};
+    size_t used = 0;
+    for (uint32_t v = 0; v < n && used < sizeof text; v++)
+        used += std::snprintf(text + used, sizeof text - used, "%s%d", v ? "," : "", garage[v]);
+    swofty::log("[pit] stream field: %u vehicles in the list, safety car vehicle id %d (record +0xe0 = 99); record "
+                "garage indices by vehicle id: %s",
+                count, safety_car, text);
+}
+
 uint64_t write_entry(void *self, void *stream)
 {
     if (!self || !stream)
@@ -132,6 +174,7 @@ uint64_t write_entry(void *self, void *stream)
     uintptr_t before = cursor(stream);
     uint64_t r = h_write.call<uint64_t>(self, stream);
     note(0, stream, before);
+    field(bytes(self) - BASE_OFFSET);
     return r;
 }
 
