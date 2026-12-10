@@ -152,7 +152,7 @@ int main()
     expect(l.size == 0x3c0, "the owner grows to 0x3c0 bytes");
     expect(cap::moved(HEAP, l, 0x180) == 0x2b0 && cap::moved(HEAP, l, 0x270) == 0x2b8 + 0xe8,
            "a moved byte keeps its place in its field");
-    expect(cap::moved(HEAP, l, 0xb0 + 8 * 40) == 0xb0 + 8 * 40, "a byte outside every move stays");
+    expect(cap::moved(HEAP, l, 0xb0 + 8 * 10) == 0xb0 + 8 * 10, "a byte outside every move stays");
 
     cap::Where w{0x1407e82b4, 0x140000000, 0, 0};
     cap::Patch p = cap::patch(HEAP, l, {"site_size", cap::Field::imm, 0x290}, imm(0x290, 4, 32), w);
