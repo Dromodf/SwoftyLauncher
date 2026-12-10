@@ -66,10 +66,7 @@ va	field	old	new	site	section	evidence	notes
 0x142f44510	fsite	0x100	488b940eb0000000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142f3a980	
 0x142f43490	ext_count	0x180		site_Game_VehicleSystem_CarsStateBitCount	.xtls	decomp:own disasm;xref:0x1457f8358	count: mov rax, [rcx+0x180] then shl rax, 3, first instruction of VehicleSystem vtable slot 25 (a leaf with no .pdata entry, so a site binding of its own); reads the total
 0x142f434cb	ext_scaled	0xb0		site_Game_VehicleSystem_CarsStateBitSlot	.xtls	decomp:own disasm;xref:0x142f434ad,0x142f434c9	table: mov r9, [rcx+r8+0xb0], r8 a byte offset (sets or clears bit 2 of car +0x9ea8 by [this+0x78]+0x1e8); offsets from 26*8 go to the extension
-0x1436ae48d	ext_scaled	0xb0		Sess_Get_VehicleTrackFactor+0x1d	.xtls	decomp:own disasm 0x1436ae470-0x1436ae5f9;xref:0x1436ae495	table: mov rax, [rax+rdx*8+0xb0], rax = this+0xd8 the VehicleSystem, rdx the car id byte, with no count check (at stock, id 26 reads the count as a slot); ids from 26 go to the extension
-0x1436ae48d	fsite	0x1d	488b84d0b0000000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1436b0a00	
-0x1436ae48d	fsite	0x1d	488b84d0b0000000	ea	.xtls	scan:relocations.py fsites, start 0x14369e6b0	
-0x1436ae48d	fsite	0x1d	488b84d0b0000000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1436a0c40	
+0x1436ae48d	ext_scaled	0xb0		site_Sess_VehicleTrackFactor_VehicleSlot	.xtls	decomp:own disasm 0x1436ae470-0x1436ae5f9;xref:0x1436ae495	table: mov rax, [rax+rdx*8+0xb0], rax = this+0xd8 the VehicleSystem, rdx the car id byte, with no count check (at stock, id 26 reads the count as a slot); ids from 26 go to the extension
 0x1436ae6cf	ext_count	0x180		Sess_Get_CarScaledTrackOrPracticeMetric+0x7f	.xtls	decomp:own disasm 0x1436ae650-0x1436ae7b0;xref:0x1436ae6d6	count: cmp [rcx+0x180], rdi, the car id against the count (field census pair, 1.0.145 0x1436b0c5f); reads the total
 0x1436ae6cf	fsite	0x7f	4839b980010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1436b0be0	
 0x1436ae6cf	fsite	0x7f	4839b980010000	ea	.xtls	scan:relocations.py fsites, start 0x14369e890	
