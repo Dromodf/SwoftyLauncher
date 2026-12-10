@@ -38,7 +38,18 @@
    "native/src/core/capacity/plans_pit.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vtable-blind",
+   "kind": "global",
+   "item": "site_Game_PitLane_ManagerAllocSize",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "xref:0x1434c75db,0x1434c81fa;sig:game.pit_lane_manager_alloc_size;imm:0xca0",
+   "notes": "V240002 mov edx,0xca0 at 0x1434c75cd in Game_PitLane_Ctor (0x1434c72f0..0x1434c835f) is the size of the allocator call [rax+0x18] at 0x1434c75db (alignment 0x10); the result stays in rbx (no write to it on the way) and is stored at [this+0x48] at 0x1434c81fa, the object both record passes get, whose offsets they read stay under 0xca0 (+0xc2b at most). Resolves once on the KB build and on 1.0.145 (0x1434c9b4d, mov edx,0xca0)"
+  }
+ ],
  "proofs": [
   {
    "by": "pit",
