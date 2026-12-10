@@ -113,6 +113,16 @@ def mem_operands(i):
             for op in i.operands if op.type == X86_OP_MEM]
 
 
+def disp_size(i):
+    """The displacement's size in bytes. In 64-bit code it follows ModRM.mod alone, which capstone 5 does not do for
+    some VEX forms with an implied 66 prefix (vmovd [rcx+rax+0x80], xmm0 comes back as a 2-byte displacement)."""
+    if i.modrm is not None and i.modrm >> 6 == 1:
+        return 1
+    if i.modrm is not None and i.modrm >> 6 == 2:
+        return 4
+    return i.disp_size
+
+
 def classify(i, offset):
     """(field, old) for an instruction the census saw touch owner+offset: a displacement that reaches the offset by
     itself, or as the start of an indexed table; anything else reaches it through a computed pointer."""
@@ -121,7 +131,7 @@ def classify(i, offset):
         return 'rip', offset
     for disp, _, indexed, size in mems:
         if disp <= offset < disp + max(size, 1) or (indexed and 0 < disp <= offset):
-            return ('disp' if i.disp_size == 4 else 'disp8'), disp
+            return ('disp' if disp_size(i) == 4 else 'disp8'), disp
     return 'indirect', mems[0][0] if mems else 0
 
 
@@ -182,15 +192,25 @@ def code_hits(exe, xs, n):
 
 
 class KbFunction:
-    """A KB function as .pdata bounds it, decoded."""
+    """A KB function as .pdata bounds it, decoded. A leaf function has no .pdata entry: a start outside every .pdata
+    function runs to the next .pdata start, and is taken when that decode returns."""
 
     def __init__(self, kb, start):
+        import bisect
         rva = start - kb.base
         starts, ends = kb.img.pdata()
         k = starts.index(rva) if rva in starts else -1
-        self.ok = k >= 0
-        self.start, self.end = start, (kb.base + ends[k] if self.ok else start)
-        self.insns = disasm(kb, start, self.end - start) if self.ok else []
+        end = kb.base + ends[k] if k >= 0 else start
+        if k < 0:
+            n = bisect.bisect_right(starts, rva)
+            inside = n > 0 and starts[n - 1] <= rva < ends[n - 1]
+            if not inside and n < len(starts):
+                end = kb.base + starts[n]
+        self.start, self.end = start, end
+        self.insns = disasm(kb, start, end - start) if end > start else []
+        self.ok = k >= 0 or any(i.mnemonic == 'ret' for i in self.insns)
+        if not self.ok:
+            self.insns = []
         self.index = {i.address: n for n, i in enumerate(self.insns)}
 
 
@@ -336,7 +356,7 @@ def field_why(r, i, kb, va):
             return f'immediate is not {r["old"]}'
     elif r['field'] in ('disp', 'disp8'):
         want = 4 if r['field'] == 'disp' else 1
-        if i.disp_size != want or int.from_bytes(kb.read(va + i.disp_offset, want), 'little', signed=True) != int(r['old'], 16):
+        if disp_size(i) != want or int.from_bytes(kb.read(va + i.disp_offset, want), 'little', signed=True) != int(r['old'], 16):
             return f'not a disp{8 * want} of {r["old"]}'
     elif r['field'] == 'rip' and not any(m[1] for m in mem_operands(i)):
         return 'not rip-relative'
@@ -443,6 +463,11 @@ def cmd_check(a):
     sys.exit(1 if bad else 0)
 
 
+def scanned_rip(r):
+    """A rip row the plan's scans find (evidence scan:, the KB build's hits): listed, never emitted."""
+    return r['field'] == 'rip' and r['evidence'].startswith('scan:')
+
+
 def extent(kb, va, field):
     """The KB bytes a row's patch takes: its instruction, or for a field the core hooks every instruction its 5-byte
     jump covers (as cap::hooked::span measures it). None when the code does not decode."""
@@ -497,7 +522,7 @@ def cmd_emit(a):
     for r in rows:
         if r['field'] == 'fsite' and r['site'] in OVERLAYS:
             builds.setdefault(r['va'], []).append(r)
-    scoped = [r for r in rows if r['field'] in names and fn_site(r) and not r['evidence'].startswith('scan:')]
+    scoped = [r for r in rows if r['field'] in names and fn_site(r) and not scanned_rip(r)]
     kb = kb_exe(getattr(a, 'kb', None)) if scoped else None
     for r in scoped:
         i = insn(kb, int(r['va'], 16))
@@ -510,7 +535,7 @@ def cmd_emit(a):
         print()
     scanned = 0
     for r in rows:
-        if r['field'] in LISTED or r['evidence'].startswith('scan:'):
+        if r['field'] in LISTED or scanned_rip(r):
             scanned += r['field'] == 'rip'
             continue
         if r['field'] == 'fsite':

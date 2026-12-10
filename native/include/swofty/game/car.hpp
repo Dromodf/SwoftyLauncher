@@ -627,6 +627,7 @@ inline constexpr address<"Car_TyresPitstopComplete_ForCarPair"> Car_TyresPitstop
 inline constexpr address<"Car_Tyres_ApplySetToCar"> Car_Tyres_ApplySetToCar{}; // L2 experimental
 inline constexpr address<"Car_Tyres_ApplyStateToCarPair"> Car_Tyres_ApplyStateToCarPair{}; // L2 experimental
 inline constexpr address<"Car_Tyres_CompletePitstopForCarList"> Car_Tyres_CompletePitstopForCarList{}; // L2 experimental
+inline constexpr address<"Car_Tyres_UpdateTyreVisibilityFromState"> Car_Tyres_UpdateTyreVisibilityFromState{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_ApplyToVehicle"> Car_Upgrades_ApplyToVehicle{}; // L3 experimental
 inline constexpr address<"Car_Upgrades_CalcNonLinearMass"> Car_Upgrades_CalcNonLinearMass{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_CalcTypeMass"> Car_Upgrades_CalcTypeMass{}; // L2 experimental
@@ -656,6 +657,8 @@ inline constexpr site<"site_Car_ErsGearModifierLoad"> site_Car_ErsGearModifierLo
 inline constexpr site<"site_Car_FuelFlowStore"> site_Car_FuelFlowStore{}; // L2 experimental
 inline constexpr site<"site_Car_FuelMassStore"> site_Car_FuelMassStore{}; // L2 experimental
 inline constexpr site<"site_Car_LiveCarBuilt"> site_Car_LiveCarBuilt{}; // L3 stable
+inline constexpr site<"site_Car_PhysicsPreAdvance_CarsAdvance"> site_Car_PhysicsPreAdvance_CarsAdvance{}; // L2 experimental
+inline constexpr site<"site_Car_PhysicsPreAdvance_TowStart"> site_Car_PhysicsPreAdvance_TowStart{}; // L2 experimental
 inline constexpr site<"site_Car_RearWingRenderFraction"> site_Car_RearWingRenderFraction{}; // L2 experimental
 inline constexpr site<"site_Car_RegisterVehicleId"> site_Car_RegisterVehicleId{}; // L3 experimental
 inline constexpr site<"site_Car_SetupTuningApplied"> site_Car_SetupTuningApplied{}; // L3 stable
