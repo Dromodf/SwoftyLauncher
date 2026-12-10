@@ -5113,6 +5113,7 @@ pub type Game_PitLane_GetDistanceToBox_t =
     unsafe extern "C" fn(pit_lane_manager: *mut c_void, vehicle: u8) -> f32;
 pub type Game_PitLane_GetGaragePose_Thunk_t =
     unsafe extern "C" fn(pit_system: *mut c_void, out_matrix: *mut f32, garage: u32) -> *mut f32;
+pub type Game_PitLane_GetVehicleSpeedCapFromTable_t = unsafe extern "C" fn(mgr: *mut c_void, car: u8) -> f32;
 pub type Game_PitLane_IsArrivalWindowConflictAtSpline_t =
     unsafe extern "C" fn(mgr: *mut c_void, carA: u32, carB: u8, frac: f32) -> bool;
 pub type Game_PitLane_IsArrivalWindowConflictBetweenSplines_t =
@@ -5139,6 +5140,8 @@ pub type Game_PitLane_ProjectBoxPose_t = unsafe extern "C" fn(
     flags: u32,
 ) -> bool;
 pub type Game_PitLane_PutVehicleInPitBox_t = unsafe extern "C" fn(pitlane: *mut c_void, vehicle: u8);
+pub type Game_PitLane_SetPitCrewReady_t = unsafe extern "C" fn(mgr: *mut c_void, msg: *const c_void) -> u64;
+pub type Game_PitLane_UnsubscribeAndFreeCrewData_t = unsafe extern "C" fn(pitLane: *mut c_void);
 pub type Game_PitLane_UpdateMovement_t = unsafe extern "C" fn(mgr: *mut c_void, dt: f32);
 pub type Game_PitLane_UpdateSpeedLimiterState_t = unsafe extern "C" fn(sys: *mut c_void, car: u32);
 pub type Game_PitLane_VehicleWantsToLeaveGarage_Thunk_t =
@@ -13148,6 +13151,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLaneSystem_Release: Binding = Binding {
+        id: "Game_PitLaneSystem_Release",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_ApplyPitstopTyres: Binding = Binding {
         id: "Game_PitLane_ApplyPitstopTyres",
         kind: "func",
@@ -13205,6 +13213,11 @@ pub mod bindings {
     };
     pub const Game_PitLane_GetGaragePose_Thunk: Binding = Binding {
         id: "Game_PitLane_GetGaragePose_Thunk",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_GetVehicleSpeedCapFromTable: Binding = Binding {
+        id: "Game_PitLane_GetVehicleSpeedCapFromTable",
         kind: "func",
         status: Status::Experimental,
     };
@@ -13288,6 +13301,16 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLane_RecordsPassA: Binding = Binding {
+        id: "Game_PitLane_RecordsPassA",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_RecordsPassB: Binding = Binding {
+        id: "Game_PitLane_RecordsPassB",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_ResetCarToTrack: Binding = Binding {
         id: "Game_PitLane_ResetCarToTrack",
         kind: "func",
@@ -13308,8 +13331,23 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLane_SetInitialStatuses: Binding = Binding {
+        id: "Game_PitLane_SetInitialStatuses",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_SetPitCrewReady: Binding = Binding {
+        id: "Game_PitLane_SetPitCrewReady",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_TryStartVehicleOnPath: Binding = Binding {
         id: "Game_PitLane_TryStartVehicleOnPath",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_UnsubscribeAndFreeCrewData: Binding = Binding {
+        id: "Game_PitLane_UnsubscribeAndFreeCrewData",
         kind: "func",
         status: Status::Experimental,
     };
@@ -24425,6 +24463,21 @@ pub mod bindings {
     };
     pub const site_Game_PitLane_BoxSlotRead: Binding = Binding {
         id: "site_Game_PitLane_BoxSlotRead",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitLane_ManagerAllocSize: Binding = Binding {
+        id: "site_Game_PitLane_ManagerAllocSize",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitLane_SerializeStateToStream: Binding = Binding {
+        id: "site_Game_PitLane_SerializeStateToStream",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitLane_SystemAllocSize: Binding = Binding {
+        id: "site_Game_PitLane_SystemAllocSize",
         kind: "site",
         status: Status::Experimental,
     };

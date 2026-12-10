@@ -334,6 +334,7 @@
 [pit] box guard off (SWOFTY_PIT_BOX_GUARD=%s)
 [pit] box guard off: needs %s and %s, which this build does not resolve
 [pit] race tyre change rule %s
+[pit] census sources %s
 [pit] box 13 redirect %s
 [pit] box guard %s
 
