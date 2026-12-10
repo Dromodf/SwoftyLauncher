@@ -6564,6 +6564,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Car_Tyres_UpdateTyreVisibilityFromState: Binding = Binding {
+        id: "Car_Tyres_UpdateTyreVisibilityFromState",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Car_Upgrades_ApplyToVehicle: Binding = Binding {
         id: "Car_Upgrades_ApplyToVehicle",
         kind: "func",

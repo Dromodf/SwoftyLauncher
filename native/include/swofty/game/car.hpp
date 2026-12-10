@@ -623,6 +623,7 @@ inline constexpr address<"Car_TyresPitstopComplete_ForCarPair"> Car_TyresPitstop
 inline constexpr address<"Car_Tyres_ApplySetToCar"> Car_Tyres_ApplySetToCar{}; // L2 experimental
 inline constexpr address<"Car_Tyres_ApplyStateToCarPair"> Car_Tyres_ApplyStateToCarPair{}; // L2 experimental
 inline constexpr address<"Car_Tyres_CompletePitstopForCarList"> Car_Tyres_CompletePitstopForCarList{}; // L2 experimental
+inline constexpr address<"Car_Tyres_UpdateTyreVisibilityFromState"> Car_Tyres_UpdateTyreVisibilityFromState{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_ApplyToVehicle"> Car_Upgrades_ApplyToVehicle{}; // L3 experimental
 inline constexpr address<"Car_Upgrades_CalcNonLinearMass"> Car_Upgrades_CalcNonLinearMass{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_CalcTypeMass"> Car_Upgrades_CalcTypeMass{}; // L2 experimental

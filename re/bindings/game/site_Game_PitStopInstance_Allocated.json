@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "site_Game_PitStopInstance_Allocated",
+ "table": "globals",
+ "author": "pit",
+ "row": {
+  "addr": "0x1403c6f02",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:re/decomp/1403c69e0.c;xref:0x1403c6eff",
+  "notes": "mov rbp, rax in Game_PitstopSystem_VSlot8, the instruction after the PitStopInstance allocator call at 0x1403c6eff with rax the new instance; the ready site of the pit crew capacity plan"
+ },
+ "signature": {
+  "id": "game.pit_stop_instance_allocated",
+  "section": ".xtls",
+  "pattern": "BA 60 06 00 00 41 B8 10 00 00 00 4C 89 E9 FF 50 18 48 89 C5 48 85 C0",
+  "match": "0x1403c6ef1",
+  "anchor": "0x11",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1403c6f02",
+  "kind": "mid",
+  "expect": "48 89 C5 48 85 C0",
+  "names": [
+   "site_Game_PitStopInstance_Allocated"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "pit",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/capacity/plans_pit_crew.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "pit",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1403c6ef1",
+    "target": "0x1403c6f02"
+   },
+   "sigcheck": "passed",
+   "digest": "daa6bd07f0e0b6957dfa37edf20742eaaa493acd9e44ecb1ed8bc484da2c62a5"
+  },
+  {
+   "by": "pit",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1403c6f31",
+    "target": "0x1403c6f42"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "de0071a8bf106197b7300d4157f339b379968493a3427b4144260733c898b513"
+  }
+ ]
+}
