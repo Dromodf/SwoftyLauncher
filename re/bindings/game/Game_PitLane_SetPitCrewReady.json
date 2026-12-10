@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "name": "Game_PitLane_SetPitCrewReady",
+ "table": "functions",
+ "author": "pit",
+ "row": {
+  "addr": "0x1434b8130",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "uint64_t Game_PitLane_SetPitCrewReady(void *mgr, const void *msg)",
+  "evidence": "decomp:own disasm 0x1434b8130 (jmp) and its .data1 body 0x1503d23c0-0x1503d250e;xref:0x1434c7d86;xref:0x1434b481e",
+  "notes": "The pit lane manager's 'pitstop_crewready' bus handler (Game_PitLane_Ctor lea's it at 0x1434c7d86 into the subscriber {callback, mgr}); a 5-byte jmp into protected code. The body logs PitLaneMovementManager::setPitCrewReady, takes the vehicle id from the message byte +0x10, reads the record [mgr+0x938+id*0x10] with no bound, sets record +0x104 = 1 and writes 2 to the garage state [[mgr+0xae8]+0x210+slot*4], slot = record +0xe0 >> 1 or 12 for 99; returns 0. The signature resolves the lea, after the Mersenne index store that tells it from the safety_car_deployment subscription. It writes nothing when the record is null and logs a second line, 'PittingVehicle::setCrewReady %d true' with record +0x10a (gt3-v1, V280000). Also referenced by the unsubscribe lea at 0x1434b481e in Game_PitLane_UnsubscribeAndFreeCrewData"
+ },
+ "signature": {
+  "id": "game.pit_lane_set_pit_crew_ready",
+  "section": ".xtls",
+  "pattern": "C7 05 ?? ?? ?? ?? 70 02 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B 70 08 41 80 7E 68 00 74 ?? 49 8B 4E 78 48 8B 01 BA 10 00 00 00 41 B8 08 00 00 00 FF 50 18 48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 48 89 08 48 89 58 08 48 8D 15",
+  "match": "0x1434c7d4c",
+  "anchor": "0x3d",
+  "resolve": {
+   "kind": "riprel",
+   "insn": "0x3a",
+   "len": 7
+  },
+  "target": "0x1434b8130",
+  "kind": "call",
+  "names": [
+   "Game_PitLane_SetPitCrewReady"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "pit",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/capacity/pit_lane.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "pit",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1434c7d4c",
+    "target": "0x1434b8130"
+   },
+   "sigcheck": "passed",
+   "digest": "7d525c16e708f60292bde0a0ed8949d5573a05fb83cf9424dfa6a31432beb5d4"
+  },
+  {
+   "by": "pit",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1434ca2cc",
+    "target": "0x1434ba6b0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b46c692bdd14f79b4cc62cd82ad25ce5f37c3ff0a9ac6c0135242848e85543ae"
+  }
+ ]
+}

@@ -1,0 +1,395 @@
+#pragma once
+
+#include "core/capacity/capacity.hpp"
+#include "core/capacity/fn_site_logic.hpp"
+
+#include <array>
+#include <climits>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <span>
+
+// Relocation plans: grow an owner object or move part of a static array to a core block, and patch every instruction
+// that addresses the moved bytes (lanes/COMMON.md "Shared mechanisms" in the GT3 repo; native/README.md "Capacity
+// relocations"). This header holds the plan types and the arithmetic, with no Windows or decoder calls, so the host
+// unit test runs it; relocate.cpp resolves, decodes and writes.
+namespace swofty_core::capacity {
+
+enum class Field : uint8_t {
+    disp,
+    disp8,
+    rip,
+    imm,
+    imm_wide,
+};
+
+enum class OwnerKind : uint8_t {
+    heap,
+    image,
+};
+
+inline constexpr int64_t DERIVE = INT64_MIN;
+inline constexpr size_t MAX_MOVES = 16;
+inline constexpr size_t ERROR_SIZE = 160;
+
+struct Owner {
+    OwnerKind kind = OwnerKind::heap;
+    const char *binding = nullptr;
+    uint32_t size = 0;
+    uint32_t keep = 0;
+    const char *instance = nullptr;
+
+    static constexpr Owner heap(const char *size_site, uint32_t size, uint32_t keep = 0, const char *instance = nullptr)
+    {
+        return {OwnerKind::heap, size_site, size, keep, instance};
+    }
+
+    static constexpr Owner image(const char *global, uint32_t size) { return {OwnerKind::image, global, size, 0, nullptr}; }
+};
+
+struct Move {
+    uint32_t from = 0;
+    uint32_t to = 0;
+    uint32_t size = 0;
+};
+
+struct Accessor {
+    const char *site = nullptr;
+    Field field = Field::disp;
+    int64_t old_value = 0;
+    int64_t value = DERIVE;
+    // A function-scoped accessor (fn_site_logic.hpp): set, it places the instruction and site is only its log label.
+    FnSite fn = {};
+};
+
+struct Plan {
+    const char *name = nullptr;
+    const char *env = nullptr;
+    Owner owner;
+    std::span<const Move> moves;
+    std::span<const Accessor> accessors;
+    // The name of a plan listed before this one that must have applied first (lanes/COMMON.md item 9), or none.
+    const char *after = nullptr;
+};
+
+struct Layout {
+    bool ok = false;
+    char error[ERROR_SIZE] = {};
+    uint32_t size = 0;
+    std::array<uint32_t, MAX_MOVES> offset = {};
+};
+
+enum class After : uint8_t {
+    ok,
+    not_listed,
+    not_applied,
+};
+
+// Whether plans[i] may apply: its `after` names a plan listed before it whose applied[j] is true. applied holds at least
+// i entries.
+inline After after_state(std::span<const Plan *const> plans, size_t i, std::span<const bool> applied)
+{
+    const char *after = plans[i] ? plans[i]->after : nullptr;
+    if (!after)
+        return After::ok;
+    for (size_t j = 0; j < i && j < applied.size(); j++)
+        if (plans[j] && plans[j]->name && std::strcmp(plans[j]->name, after) == 0)
+            return applied[j] ? After::ok : After::not_applied;
+    return After::not_listed;
+}
+
+inline uint32_t align16(uint32_t v) { return (v + 15u) & ~15u; }
+
+inline Layout layout(const Plan &p)
+{
+    Layout l;
+    const Owner &o = p.owner;
+    if (p.moves.empty() || p.moves.size() > MAX_MOVES) {
+        std::snprintf(l.error, sizeof l.error, "%zu moves (1 to %zu)", p.moves.size(), MAX_MOVES);
+        return l;
+    }
+    if (!o.binding || !o.size) {
+        std::snprintf(l.error, sizeof l.error, "the owner has no binding or size");
+        return l;
+    }
+    for (size_t i = 0; i < p.moves.size(); i++) {
+        const Move &m = p.moves[i];
+        if (m.to <= m.from || m.to > o.size || m.size < m.to - m.from) {
+            std::snprintf(l.error, sizeof l.error, "move %zu [0x%x, 0x%x) to 0x%x bytes does not fit an owner of 0x%x", i, m.from,
+                          m.to, m.size, o.size);
+            return l;
+        }
+        for (size_t j = 0; j < i; j++)
+            if (m.from < p.moves[j].to && p.moves[j].from < m.to) {
+                std::snprintf(l.error, sizeof l.error, "moves %zu and %zu overlap", j, i);
+                return l;
+            }
+    }
+    uint64_t cursor = o.kind == OwnerKind::heap ? align16(o.size > o.keep ? o.size : o.keep) : 0;
+    for (size_t i = 0; i < p.moves.size(); i++) {
+        const Move &m = p.moves[i];
+        uint64_t at = cursor + ((uint64_t(m.from) - cursor) & 15);
+        l.offset[i] = uint32_t(at);
+        cursor = at + m.size;
+    }
+    if (cursor > 0x7fff0000ull) {
+        std::snprintf(l.error, sizeof l.error, "the grown owner needs 0x%llx bytes", (unsigned long long)cursor);
+        return l;
+    }
+    l.size = align16(uint32_t(cursor));
+    l.ok = true;
+    return l;
+}
+
+inline int move_of(const Plan &p, int64_t offset)
+{
+    for (size_t i = 0; i < p.moves.size(); i++)
+        if (offset >= int64_t(p.moves[i].from) && offset < int64_t(p.moves[i].to))
+            return int(i);
+    return -1;
+}
+
+inline int64_t moved(const Plan &p, const Layout &l, int64_t offset)
+{
+    int i = move_of(p, offset);
+    return i < 0 ? offset : int64_t(l.offset[size_t(i)]) + (offset - int64_t(p.moves[size_t(i)].from));
+}
+
+struct Decoded {
+    uint8_t length = 0;
+    bool rip_relative = false;
+    uint8_t disp_size = 0;
+    uint8_t disp_offset = 0;
+    int64_t disp = 0;
+    uint8_t imm_size = 0;
+    uint8_t imm_offset = 0;
+    bool imm_relative = false;
+    uint64_t imm = 0;
+    uint16_t operand_width = 0;
+};
+
+struct Where {
+    uint64_t site = 0;
+    uint64_t image_base = 0;
+    uint64_t owner = 0;
+    uint64_t block = 0;
+};
+
+struct Patch {
+    bool ok = false;
+    bool hooked = false;
+    char error[ERROR_SIZE] = {};
+    uint8_t offset = 0;
+    uint8_t size = 0;
+    uint64_t bytes = 0;
+    int64_t from = 0;
+    int64_t to = 0;
+};
+
+inline int64_t sign_extend(uint64_t v, unsigned bits)
+{
+    if (bits >= 64)
+        return int64_t(v);
+    uint64_t m = uint64_t(1) << (bits - 1);
+    v &= (uint64_t(1) << bits) - 1;
+    return int64_t((v ^ m) - m);
+}
+
+inline bool fits_signed(int64_t v, unsigned bits)
+{
+    int64_t lo = -(int64_t(1) << (bits - 1)), hi = (int64_t(1) << (bits - 1)) - 1;
+    return v >= lo && v <= hi;
+}
+
+inline Patch fail(Patch p, const char *what)
+{
+    std::snprintf(p.error, sizeof p.error, "%s", what);
+    return p;
+}
+
+inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Decoded &d, const Where &w)
+{
+    Patch out;
+    char text[ERROR_SIZE];
+    if (!d.length)
+        return fail(out, "does not decode");
+    bool image = p.owner.kind == OwnerKind::image;
+    switch (a.field) {
+    case Field::disp8:
+    case Field::disp: {
+        bool hooked = a.field == Field::disp8;
+        if (hooked && image)
+            return fail(out, "is hooked, and an image owner is live: a hooked accessor needs a heap owner not made yet");
+        if (d.rip_relative || !d.disp_size)
+            return fail(out, d.rip_relative ? "is rip-relative: list it as rip" : "has no displacement");
+        if (d.disp_size != 4 && !hooked)
+            return fail(out, "has a disp8: list it as disp8");
+        if (d.disp_size == 4 && hooked)
+            return fail(out, "has a disp32: list it as disp");
+        if (d.disp != a.old_value) {
+            std::snprintf(text, sizeof text, "displacement 0x%llx, the plan says 0x%llx", (unsigned long long)d.disp,
+                          (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        int64_t next = a.value;
+        if (next == DERIVE) {
+            int64_t offset = image ? int64_t(w.image_base) + d.disp - int64_t(w.owner) : d.disp;
+            if (move_of(p, offset) < 0) {
+                std::snprintf(text, sizeof text, "displacement 0x%llx is in no move", (unsigned long long)d.disp);
+                return fail(out, text);
+            }
+            next = moved(p, l, offset);
+            if (image)
+                next = int64_t(w.block) + next - int64_t(w.image_base);
+        }
+        if (!fits_signed(next, 32))
+            return fail(out, "the new displacement does not fit 32 bits");
+        out.hooked = hooked;
+        out.offset = hooked ? 0 : d.disp_offset;
+        out.size = hooked ? 0 : 4;
+        out.bytes = hooked ? 0 : uint64_t(next) & 0xffffffffull;
+        out.from = d.disp;
+        out.to = next;
+        out.ok = true;
+        return out;
+    }
+    case Field::rip: {
+        if (!d.rip_relative || d.disp_size != 4)
+            return fail(out, "is not rip-relative");
+        if (!image)
+            return fail(out, "a rip-relative accessor needs an image owner");
+        int64_t target = int64_t(w.site) + d.length + d.disp;
+        int64_t offset = target - int64_t(w.owner);
+        if (offset != a.old_value) {
+            std::snprintf(text, sizeof text, "addresses owner+0x%llx, the plan says +0x%llx", (unsigned long long)offset,
+                          (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        int64_t next_target = a.value;
+        if (next_target == DERIVE) {
+            if (move_of(p, offset) < 0)
+                return fail(out, "addresses no move");
+            next_target = int64_t(w.block) + moved(p, l, offset);
+        } else {
+            next_target = int64_t(w.owner) + next_target;
+        }
+        int64_t next = next_target - (int64_t(w.site) + d.length);
+        if (!fits_signed(next, 32))
+            return fail(out, "the new target is out of rip-relative reach");
+        out.offset = d.disp_offset;
+        out.size = 4;
+        out.bytes = uint64_t(next) & 0xffffffffull;
+        out.from = target;
+        out.to = next_target;
+        out.ok = true;
+        return out;
+    }
+    case Field::imm_wide:
+    case Field::imm: {
+        bool hooked = a.field == Field::imm_wide;
+        if (hooked && image)
+            return fail(out, "is hooked, and an image owner is live: a hooked accessor needs a heap owner not made yet");
+        if (!d.imm_size || d.imm_relative)
+            return fail(out, d.imm_relative ? "has a relative immediate" : "has no immediate");
+        if (d.imm_size > 4)
+            return fail(out, "has a 64-bit immediate");
+        unsigned bits = d.imm_size * 8u;
+        bool full = d.operand_width == bits;
+        int64_t as_signed = sign_extend(d.imm, bits);
+        int64_t as_unsigned = int64_t(d.imm & ((uint64_t(1) << bits) - 1));
+        if (a.old_value != as_signed && !(full && a.old_value == as_unsigned)) {
+            std::snprintf(text, sizeof text, "immediate 0x%llx, the plan says 0x%llx", (unsigned long long)as_unsigned,
+                          (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        int64_t next = a.value;
+        if (next == DERIVE) {
+            if (image || a.old_value != int64_t(p.owner.size))
+                return fail(out, "an immediate other than the owner's size needs its new value");
+            next = l.size;
+        }
+        bool fits = full ? next >= -(int64_t(1) << (bits - 1)) && next < (int64_t(1) << bits) : fits_signed(next, bits);
+        if (hooked) {
+            if (fits)
+                return fail(out, "the new immediate fits in place: list it as imm");
+            if (!fits_signed(next, 32))
+                return fail(out, "the new immediate does not fit 32 bits");
+            out.hooked = true;
+            out.from = a.old_value;
+            out.to = next;
+            out.ok = true;
+            return out;
+        }
+        if (!fits) {
+            std::snprintf(text, sizeof text, "the new immediate 0x%llx does not fit %u bits", (unsigned long long)next, bits);
+            return fail(out, text);
+        }
+        out.offset = d.imm_offset;
+        out.size = d.imm_size;
+        out.bytes = uint64_t(next) & ((uint64_t(1) << bits) - 1);
+        out.from = a.old_value;
+        out.to = next;
+        out.ok = true;
+        return out;
+    }
+    }
+    return fail(out, "has an unknown field");
+}
+
+// How a plan's writes went: done, or the stage and the accessor that failed, after everything before it was undone
+// (restored false when an undo failed too, which leaves the game half patched).
+struct Committed {
+    enum class Stage : uint8_t { done, freeze, write, enable } stage = Stage::done;
+    size_t at = 0;
+    bool restored = true;
+    explicit operator bool() const { return stage == Stage::done; }
+};
+
+// Writes a plan, all or nothing. Frozen: every in-place accessor in order (Ops::write keeps the bytes it replaces);
+// thawed: every hooked accessor's hook enabled, each enable trapping the threads itself. A failed write puts the
+// writes before it back while still frozen; a failed enable disables the hooks enabled before it, then freezes again
+// and puts every in-place write back. Ops: freeze() -> bool (true once every other thread is held), thaw(),
+// write(i) -> bool, restore(i) -> bool, enable(i) -> bool, disable(i); hooked[i] is accessor i's kind.
+template <class Ops> inline Committed commit(Ops &ops, std::span<const bool> hooked)
+{
+    Committed c;
+    size_t n = hooked.size();
+    auto undo_writes = [&](size_t upto) {
+        bool ok = true;
+        for (size_t i = upto; i-- > 0;)
+            if (!hooked[i])
+                ok = ops.restore(i) && ok;
+        return ok;
+    };
+    if (!ops.freeze()) {
+        ops.thaw();
+        c.stage = Committed::Stage::freeze;
+        return c;
+    }
+    for (size_t i = 0; i < n; i++)
+        if (!hooked[i] && !ops.write(i)) {
+            c.stage = Committed::Stage::write;
+            c.at = i;
+            c.restored = undo_writes(i);
+            ops.thaw();
+            return c;
+        }
+    ops.thaw();
+    for (size_t i = 0; i < n; i++) {
+        if (!hooked[i] || ops.enable(i))
+            continue;
+        c.stage = Committed::Stage::enable;
+        c.at = i;
+        for (size_t j = i; j-- > 0;)
+            if (hooked[j])
+                ops.disable(j);
+        c.restored = ops.freeze() && undo_writes(n);
+        ops.thaw();
+        return c;
+    }
+    return c;
+}
+
+}
