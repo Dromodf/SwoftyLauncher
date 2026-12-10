@@ -4,6 +4,8 @@
 
 #include <windows.h>
 
+#include <tlhelp32.h>
+
 #include "Zydis.h"
 
 #include <swofty/mem.hpp>
@@ -15,9 +17,11 @@
 
 // Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves through
 // its KB binding, decodes, and holds the old value the plan names; then the image owner's block is allocated near the
-// image and filled with the moved bytes, and every field is written. One failure and the plan patches nothing and says
-// why. Plans run once, when the game code reads decrypted (at the end of attach on a plain build), so no mixin has hooked
-// an accessor yet; a site a hook already covers does not decode as the plan expects and the plan is refused.
+// image, and with every other thread of the process suspended the moved bytes are copied into it and every field is
+// written, so no game thread runs a half-written instruction or writes the old copy after it was taken. Nothing in the
+// frozen stretch allocates or logs (a suspended thread may hold the heap lock). One failure and the plan patches nothing
+// and says why. Plans run once, when the game code reads decrypted (at the end of attach on a plain build), so no mixin
+// has hooked an accessor yet; a site a hook already covers does not decode as the plan expects and the plan is refused.
 
 namespace {
 
@@ -27,6 +31,7 @@ constexpr size_t MAX_PLANS = 32;
 constexpr size_t LOGGED_PATCHES = 8;
 constexpr uint64_t REACH = 0x7fff0000ull;
 constexpr uint64_t GRANULE = 0x10000;
+constexpr size_t MAX_THREADS = 1024;
 
 struct State {
     const cap::Plan *plan = nullptr;
@@ -36,6 +41,15 @@ struct State {
 
 constinit State states[MAX_PLANS];
 constinit size_t state_count = 0;
+
+// The other threads of the process while a plan writes.
+struct Frozen {
+    HANDLE threads[MAX_THREADS] = {};
+    size_t count = 0;
+    bool complete = true;
+};
+
+constinit Frozen frozen;
 
 // One instruction the plan writes: a listed accessor at its resolved site, or one a scan found (its site name is the
 // scan's).
@@ -125,6 +139,47 @@ bool write_code(uint64_t at, uint64_t bytes, size_t n)
     return true;
 }
 
+void thaw()
+{
+    for (size_t i = 0; i < frozen.count; i++) {
+        ResumeThread(frozen.threads[i]);
+        CloseHandle(frozen.threads[i]);
+    }
+    frozen.count = 0;
+}
+
+// Suspends every other thread of the process; complete is false when one could not be stopped. GetThreadContext waits
+// for each suspension to take effect.
+bool freeze()
+{
+    frozen.count = 0;
+    frozen.complete = true;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE)
+        return frozen.complete = false;
+    THREADENTRY32 t{};
+    t.dwSize = sizeof t;
+    DWORD pid = GetCurrentProcessId(), self = GetCurrentThreadId();
+    for (BOOL more = Thread32First(snap, &t); more; more = Thread32Next(snap, &t)) {
+        if (t.th32OwnerProcessID != pid || t.th32ThreadID == self)
+            continue;
+        HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, t.th32ThreadID);
+        if (!h)
+            continue;
+        if (frozen.count == MAX_THREADS || SuspendThread(h) == DWORD(-1)) {
+            CloseHandle(h);
+            frozen.complete = false;
+            continue;
+        }
+        frozen.threads[frozen.count++] = h;
+        CONTEXT c{};
+        c.ContextFlags = CONTEXT_CONTROL;
+        GetThreadContext(h, &c);
+    }
+    CloseHandle(snap);
+    return frozen.complete;
+}
+
 bool refuse(const cap::Plan &p, const char *site, const char *why)
 {
     swofty::log("[cap] %s: not applied: %s%s%s", p.name, site ? site : "", site ? ": " : "", why);
@@ -190,31 +245,47 @@ bool apply(const cap::Plan &p)
             return refuse(p, x.accessor.site, x.patch.error);
         }
     }
+    if (!freeze()) {
+        thaw();
+        if (block)
+            VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
+        return refuse(p, nullptr, "a game thread could not be suspended");
+    }
     if (image)
         for (size_t i = 0; i < p.moves.size(); i++)
             std::memcpy(reinterpret_cast<void *>(block + l.offset[i]), reinterpret_cast<const void *>(owner + p.moves[i].from),
                         p.moves[i].to - p.moves[i].from);
-    size_t written = 0, counts[4] = {};
+    size_t written = 0;
+    while (written < pending.size()) {
+        const cap::Patch &x = pending[written].patch;
+        if (!write_code(pending[written].at + x.offset, x.bytes, x.size))
+            break;
+        written++;
+    }
+    size_t threads = frozen.count;
+    thaw();
+    if (written < pending.size()) {
+        unsigned long long at = pending[written].at;
+        swofty::log("[cap] %s: %s at 0x%llx could not be written after %zu others; the game is half patched", p.name,
+                    pending[written].accessor.site, at, written);
+        return false;
+    }
+    size_t counts[4] = {};
     for (size_t i = 0; i < pending.size(); i++) {
         const cap::Patch &x = pending[i].patch;
-        const char *site = pending[i].accessor.site;
-        if (!write_code(pending[i].at + x.offset, x.bytes, x.size)) {
-            unsigned long long at = pending[i].at;
-            swofty::log("[cap] %s: %s at 0x%llx could not be written after %zu others; the game is half patched", p.name, site,
-                        at, written);
-            return false;
-        }
-        written++;
         counts[size_t(pending[i].accessor.field)]++;
         if (i < LOGGED_PATCHES) {
             unsigned long long at = pending[i].at, from = x.from, to = x.to;
-            swofty::log("[cap] %s: %s at 0x%llx: 0x%llx -> 0x%llx", p.name, site, at, from, to);
+            swofty::log("[cap] %s: %s at 0x%llx: 0x%llx -> 0x%llx", p.name, pending[i].accessor.site, at, from, to);
         }
     }
     states[state_count++] = {&p, l, block};
-    unsigned long long where = image ? block : 0;
-    swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm)", p.name,
-                image ? "block" : "owner", image ? 0 : p.owner.size, l.size, where, written, counts[0], counts[2], counts[3]);
+    unsigned long long where = block;
+    const char *what = image ? "block" : "owner";
+    uint32_t was = image ? 0 : p.owner.size;
+    swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm), %zu threads "
+                "held",
+                p.name, what, was, l.size, where, written, counts[0], counts[2], counts[3], threads);
     return true;
 }
 
