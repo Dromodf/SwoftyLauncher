@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/ai/ai_vehicle_slots_guard.cpp
   src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
@@ -413,6 +414,7 @@ exit
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
   src/core/audio/radio.cpp
   src/core/frontend/showroom_tiles.cpp
+  src/core/guards/ai/ai_vehicle_slots_guard.cpp
 mixins
   src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss)
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)

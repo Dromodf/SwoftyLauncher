@@ -71,6 +71,7 @@ UNITS = [
     Unit('ai_curves', 'AI team curves guard unit test'),
     Unit('ai_line_set', 'AI line set guard unit test'),
     Unit('ai_marker_cap', 'AI marker cap guard unit test'),
+    Unit('ai_vehicle_slots', 'AI vehicle slot guard unit test'),
     Unit('collision_pool', 'Collision tile pool unit test'),
     Unit('trackinfo_tiles', 'TrackInfo height tiles unit test'),
     Unit('audio_queue', 'Audio job queue fix unit test'),
@@ -296,7 +297,8 @@ CONTENT = [
     Program('rows_test', [Objects(['test/content/rows_test.cpp', 'test/content/rows_test_packages.cpp',
                                    'test/content/rows_test_teams.cpp', 'test/content/rows_test_slots.cpp',
                                    'test/content/rows_test_career.cpp', 'test/content/rows_test_plan.cpp',
-                                   'test/content/rows_test_career_rules.cpp', 'src/core/apply/scheduler.cpp'],
+                                   'test/content/rows_test_career_rules.cpp', 'test/content/rows_test_composed.cpp',
+                                   'src/core/apply/scheduler.cpp'],
                                   CONTENT_FLAGS + [SDK]),
                           CONTENT_IDS, CONTENT_ENGINE]),
     *[Program(test, [Objects([f'test/content/{test}.cpp'], CONTENT_FLAGS + [SDK]), CONTENT_IDS, CONTENT_ENGINE])

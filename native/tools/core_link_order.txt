@@ -265,4 +265,5 @@ src/core/guards/tracks/collision_pool_guard.cpp
 src/core/guards/tracks/trackinfo_tiles_guard.cpp
 src/core/audio/radio.cpp
 src/core/frontend/showroom_tiles.cpp
+src/core/guards/ai/ai_vehicle_slots_guard.cpp
 src/core/diagnostics/pit_probe.cpp

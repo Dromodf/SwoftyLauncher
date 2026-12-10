@@ -282,6 +282,7 @@ std::string pressed_list(const char *label);
 void restore_lists();
 void restore();
 void narrow(void *mode, const char *list);
+bool recompose(const char *list, const std::vector<std::string> &lists, std::string &why);
 logic::CutsPutBack put_back(bool cuts = false);
 
 void session_trace(const std::string &where, int64_t vehicles);
