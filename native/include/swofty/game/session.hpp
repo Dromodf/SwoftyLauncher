@@ -443,6 +443,8 @@ inline constexpr address<"Sess_ControllerSet_ClearSessionNotStarted"> Sess_Contr
 inline constexpr address<"Sess_ControllerSystem_ApplyInputs"> Sess_ControllerSystem_ApplyInputs{}; // L2 experimental
 inline constexpr address<"Sess_ControllerSystem_BuildSets"> Sess_ControllerSystem_BuildSets{}; // L2 experimental
 inline constexpr address<"Sess_ControllerSystem_DestroySets"> Sess_ControllerSystem_DestroySets{}; // L2 experimental
+using Sess_ControllerSystem_UpdateCarInput_Thunk_t = void(void *ctrl, uint8_t car_id);
+inline constexpr fn<"Sess_ControllerSystem_UpdateCarInput_Thunk", Sess_ControllerSystem_UpdateCarInput_Thunk_t> Sess_ControllerSystem_UpdateCarInput_Thunk{}; // L2 experimental
 inline constexpr address<"Sess_Controllers_ReleaseForRaceStart"> Sess_Controllers_ReleaseForRaceStart{}; // L2 experimental
 inline constexpr address<"Sess_CopyOptionsToState"> Sess_CopyOptionsToState{}; // L2 experimental
 inline constexpr address<"Sess_DelayOnLoadingScreen_Update"> Sess_DelayOnLoadingScreen_Update{}; // L2 experimental
@@ -948,6 +950,8 @@ inline constexpr site<"site_Sess_PitRankOwnSlot"> site_Sess_PitRankOwnSlot{}; //
 inline constexpr site<"site_Sess_PuPanel_Constructed"> site_Sess_PuPanel_Constructed{}; // L2 experimental
 inline constexpr site<"site_Sess_PuPanel_SlotHolder"> site_Sess_PuPanel_SlotHolder{}; // L2 experimental
 inline constexpr site<"site_Sess_SessionEnter_VehicleLookup"> site_Sess_SessionEnter_VehicleLookup{}; // L2 experimental
+inline constexpr site<"site_Sess_SetupVehicleComponents_ListBuilt"> site_Sess_SetupVehicleComponents_ListBuilt{}; // L2 experimental
+inline constexpr site<"site_Sess_SetupVehicleComponents_ListStart"> site_Sess_SetupVehicleComponents_ListStart{}; // L2 experimental
 inline constexpr site<"site_Sess_TimeTrialLeaderboard_BoundTabChild"> site_Sess_TimeTrialLeaderboard_BoundTabChild{}; // L2 experimental
 inline constexpr site<"site_Sess_TimeTrialLeaderboard_BoundTabDone"> site_Sess_TimeTrialLeaderboard_BoundTabDone{}; // L2 experimental
 inline constexpr site<"site_Sess_TimeTrialLeaderboard_TabChild"> site_Sess_TimeTrialLeaderboard_TabChild{}; // L2 experimental
@@ -956,6 +960,7 @@ inline constexpr site<"site_Sess_TyreVisSlotLookup"> site_Sess_TyreVisSlotLookup
 inline constexpr site<"site_Sess_TyreVisTailCall"> site_Sess_TyreVisTailCall{}; // L2 experimental
 inline constexpr site<"site_Sess_TyreWearReturn"> site_Sess_TyreWearReturn{}; // L2 experimental
 inline constexpr site<"site_Sess_TyreWearSlotLookup"> site_Sess_TyreWearSlotLookup{}; // L2 experimental
+inline constexpr site<"site_Sess_VehicleTrackFactor_VehicleSlot"> site_Sess_VehicleTrackFactor_VehicleSlot{}; // L2 experimental
 inline constexpr site<"site_Sess_VirtualSession_EstimateTail"> site_Sess_VirtualSession_EstimateTail{}; // L2 experimental
 inline constexpr site<"site_Sess_VirtualSession_EstimateTyreQuery"> site_Sess_VirtualSession_EstimateTyreQuery{}; // L2 experimental
 inline constexpr site<"site_Sess_WheelMapInsertCall"> site_Sess_WheelMapInsertCall{}; // L2 experimental
