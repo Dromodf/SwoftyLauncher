@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/capacity/capacity.hpp"
+#include "core/capacity/extension_logic.hpp"
+#include "core/capacity/fn_site_logic.hpp"
 #include "core/runtime/build_proof.hpp"
 
 #include <array>
@@ -23,6 +25,12 @@ enum class Field : uint8_t {
     rip,
     imm,
     imm_wide,
+    // Extension table sites (extension_logic.hpp, lanes/COMMON.md item 11).
+    ext_count,
+    ext_index,
+    ext_scaled,
+    ext_step,
+    ext_end,
 };
 
 enum class OwnerKind : uint8_t {
@@ -60,6 +68,8 @@ struct Accessor {
     Field field = Field::disp;
     int64_t old_value = 0;
     int64_t value = DERIVE;
+    // A function-scoped accessor (fn_site_logic.hpp): set, it places the instruction and site is only its log label.
+    FnSite fn = {};
 };
 
 // The rip-relative instructions a build is expected to hold toward one owner offset (lanes/COMMON.md item 5): the scan
@@ -88,6 +98,10 @@ struct Plan {
     bool (*finish)(uint64_t owner, uint64_t block) = nullptr;
     // The name of a plan listed before this one that must have applied first (lanes/COMMON.md item 9), or none.
     const char *after = nullptr;
+    // Tables whose ids past their stock capacity live at the end of the grown owner (lanes/COMMON.md item 11).
+    std::span<const Extension> extensions = {};
+    // A site on the instruction after the owner's allocation call, rax the new owner: the extensions are zeroed there.
+    const char *ready = nullptr;
 };
 
 struct Layout {
@@ -95,6 +109,7 @@ struct Layout {
     char error[ERROR_SIZE] = {};
     uint32_t size = 0;
     std::array<uint32_t, MAX_MOVES> offset = {};
+    std::array<ExtLayout, MAX_EXTENSIONS> ext = {};
 };
 
 enum class After : uint8_t {
@@ -122,8 +137,13 @@ inline Layout layout(const Plan &p)
 {
     Layout l;
     const Owner &o = p.owner;
-    if (p.moves.empty() || p.moves.size() > MAX_MOVES) {
-        std::snprintf(l.error, sizeof l.error, "%zu moves (1 to %zu)", p.moves.size(), MAX_MOVES);
+    if ((p.moves.empty() && p.extensions.empty()) || p.moves.size() > MAX_MOVES || p.extensions.size() > MAX_EXTENSIONS) {
+        std::snprintf(l.error, sizeof l.error, "%zu moves and %zu extensions (1 to %zu moves, up to %zu extensions)",
+                      p.moves.size(), p.extensions.size(), MAX_MOVES, MAX_EXTENSIONS);
+        return l;
+    }
+    if (!p.extensions.empty() && o.kind != OwnerKind::heap) {
+        std::snprintf(l.error, sizeof l.error, "an extension needs a heap owner");
         return l;
     }
     if (!o.binding || !o.size) {
@@ -142,6 +162,15 @@ inline Layout layout(const Plan &p)
                 std::snprintf(l.error, sizeof l.error, "moves %zu and %zu overlap", j, i);
                 return l;
             }
+        for (const Extension &x : p.extensions) {
+            bool table = m.from < stock_end(x) && x.base < m.to;
+            bool count = has_count(x) && m.from < uint64_t(x.count) + 8 && x.count < m.to;
+            if (table || count) {
+                std::snprintf(l.error, sizeof l.error, "move %zu covers extension %s's %s", i, x.name ? x.name : "?",
+                              table ? "stock table" : "count");
+                return l;
+            }
+        }
     }
     uint64_t cursor = o.kind == OwnerKind::heap ? align16(o.size > o.keep ? o.size : o.keep) : 0;
     for (size_t i = 0; i < p.moves.size(); i++) {
@@ -150,6 +179,18 @@ inline Layout layout(const Plan &p)
         l.offset[i] = uint32_t(at);
         cursor = at + m.size;
     }
+    for (size_t i = 0; i < p.extensions.size(); i++)
+        if (!extension_place(p.extensions[i], o.size, cursor, l.ext[i], l.error, sizeof l.error))
+            return l;
+    uint64_t need = cursor;
+    for (size_t i = 0; i < p.extensions.size(); i++) {
+        bool stepped = false;
+        for (const Accessor &a : p.accessors)
+            stepped = stepped || (a.field == Field::ext_step && a.old_value == int64_t(p.extensions[i].stride));
+        if (stepped)
+            tag_place(p.extensions[i], cursor, l.ext[i], need);
+    }
+    cursor = cursor > need ? cursor : need;
     if (cursor > 0x7fff0000ull) {
         std::snprintf(l.error, sizeof l.error, "the grown owner needs 0x%llx bytes", (unsigned long long)cursor);
         return l;
@@ -157,6 +198,38 @@ inline Layout layout(const Plan &p)
     l.size = align16(uint32_t(cursor));
     l.ok = true;
     return l;
+}
+
+// The extension a site names: the one whose count (ext_count) or stride (ext_index, ext_step) is `old`, or whose stock
+// table holds the offset (ext_scaled, ext_end); -1 for none, -2 when two match.
+inline int extension_of(const Plan &p, Field f, int64_t old)
+{
+    int found = -1;
+    for (size_t i = 0; i < p.extensions.size(); i++) {
+        const Extension &x = p.extensions[i];
+        bool match = false;
+        switch (f) {
+        case Field::ext_count:
+            match = has_count(x) && old == int64_t(x.count);
+            break;
+        case Field::ext_index:
+        case Field::ext_step:
+            match = old == int64_t(x.stride);
+            break;
+        case Field::ext_scaled:
+        case Field::ext_end:
+            match = old >= int64_t(x.base) && old < int64_t(stock_end(x));
+            break;
+        default:
+            break;
+        }
+        if (match) {
+            if (found >= 0)
+                return -2;
+            found = int(i);
+        }
+    }
+    return found;
 }
 
 inline int move_of(const Plan &p, int64_t offset)
@@ -302,6 +375,60 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
         out.ok = true;
         return out;
     }
+    case Field::ext_count: {
+        int x = extension_of(p, a.field, a.old_value);
+        if (x < 0)
+            return fail(out, x == -2 ? "names two extensions' counts" : "names no extension's count");
+        if (image)
+            return fail(out, "an extension needs a heap owner");
+        if (d.rip_relative || !d.disp_size)
+            return fail(out, d.rip_relative ? "is rip-relative" : "has no displacement");
+        if (d.disp != a.old_value) {
+            std::snprintf(text, sizeof text, "displacement 0x%llx, the plan says 0x%llx", (unsigned long long)d.disp,
+                          (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        bool hooked = d.disp_size != 4;
+        int64_t next = l.ext[size_t(x)].header;
+        out.hooked = hooked;
+        out.offset = hooked ? 0 : d.disp_offset;
+        out.size = hooked ? 0 : 4;
+        out.bytes = hooked ? 0 : uint64_t(next) & 0xffffffffull;
+        out.from = d.disp;
+        out.to = next;
+        out.ok = true;
+        return out;
+    }
+    case Field::ext_index:
+    case Field::ext_scaled:
+    case Field::ext_step: {
+        int x = extension_of(p, a.field, a.old_value);
+        if (x < 0)
+            return fail(out, x == -2 ? "names two extensions" : "names no extension of the plan");
+        if (image)
+            return fail(out, "an extension needs a heap owner");
+        if (d.rip_relative)
+            return fail(out, "is rip-relative");
+        if (a.field == Field::ext_scaled && d.disp != a.old_value) {
+            std::snprintf(text, sizeof text, "displacement 0x%llx, the plan says 0x%llx", (unsigned long long)d.disp,
+                          (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        if (a.field != Field::ext_scaled && (!d.imm_size || int64_t(d.imm) != a.old_value) &&
+            !(a.field == Field::ext_step && d.disp == a.old_value)) {
+            std::snprintf(text, sizeof text, "does not step or multiply by the plan's 0x%llx", (unsigned long long)a.old_value);
+            return fail(out, text);
+        }
+        if (a.field == Field::ext_step && (!l.ext[size_t(x)].tag || !fits_signed(l.ext[size_t(x)].tag_delta, 32)))
+            return fail(out, "its extension has no step tag within 2 GB");
+        out.hooked = true;
+        out.from = a.old_value;
+        out.to = l.ext[size_t(x)].gap;
+        out.ok = true;
+        return out;
+    }
+    case Field::ext_end:
+        return fail(out, "is an ext_end, which ext_scaled (lea) or ext_index (imul) covers");
     case Field::imm_wide:
     case Field::imm: {
         bool hooked = a.field == Field::imm_wide;
