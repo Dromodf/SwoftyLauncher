@@ -75,3 +75,9 @@ off [trackinfo] height tiles off (SWOFTY_TRACKINFO_TILES=%s)
 unresolved [trackinfo] height tiles off: needs site_Game_TrackInfoHeightBlockAlloc, site_Game_TrackInfoHeightBlockClear, site_Game_TrackInfoHeightTileGrowLimit and site_Game_TrackInfoBin_HeightTileCopy, which this build does not resolve
 armed [trackinfo] height tiles armed: the TrackInformationSystem's height-tile block holds SWOFTY_TRACKINFO_TILES tiles instead of the game's 100, so a trackinfobin with more than 100 tiles loads without writing past the block and the game adds tiles up to that count
 not_installed [trackinfo] height tiles did not install (see the [core] lines)
+
+[tow_pass]
+off [tow] slipstream pass off (SWOFTY_TOW_PASS=%s)
+unresolved [tow] slipstream pass off: needs site_Car_PhysicsPreAdvance_TowStart and site_Car_PhysicsPreAdvance_CarsAdvance, which this build does not resolve
+armed [tow] slipstream pass armed: the slipstream pass of a step with more than 26 cars runs in the core, up to 26 the game's
+not_installed [tow] slipstream pass did not install (see the [core] lines)

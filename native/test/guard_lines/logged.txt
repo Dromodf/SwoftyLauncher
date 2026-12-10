@@ -182,6 +182,12 @@
 [log cars/ers_newlap.cpp]
 [ers] vehicle_newlap for vehicle %u: participant %lld of %lld has no vehicle (entry 0x%llx, vehicle 0x%llx); skipped%s
 
+[log cars/tow_pass.cpp]
+[tow] slipstream pass: %u cars, more than the game's pass holds (%u): the core runs it
+[tow] check: pass %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x leader %u, core %08x %08x %08x %u
+[tow] check: %llu passes compared, %llu cars towed, %llu cars differ
+[tow] check on (%s): the core's pass runs beside the game's up to %u cars and the two are compared
+
 [log cars/tyre_curve_guard.cpp]
 [car] a tyre curve lookup got a key that is not a number, so it uses the curve's first point%s
 

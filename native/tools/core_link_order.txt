@@ -268,3 +268,4 @@ src/core/frontend/showroom_tiles.cpp
 src/core/diagnostics/field_census.cpp
 src/core/capacity/plans.cpp
 src/core/capacity/relocate.cpp
+src/core/guards/cars/tow_pass.cpp
