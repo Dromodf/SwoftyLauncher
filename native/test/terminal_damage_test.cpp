@@ -24,6 +24,7 @@ namespace td = runtime::terminal_damage;
 
 static_assert(td::RECORDS + td::GAME_RECORDS * td::RECORD == td::COUNT);
 static_assert(td::RECORD_TIMER + 4 == td::RECORD);
+static_assert(td::COUNT < td::SYSTEM_SIZE);
 
 template <class T> static T at(const td::Record &r, uintptr_t off)
 {
@@ -44,6 +45,30 @@ static void who_keeps()
     CHECK(td::append(27, 40, Driver::unknown) == Append::refused, "a car the core cannot tell past the 27th gets none");
     CHECK(td::append(27, 64, Driver::ai) == Append::refused, "a vehicle past the core's 64 gets none");
     CHECK(td::append(40, 63, Driver::ai) == Append::core, "a count past 27 still sends AI cars to the core");
+}
+
+static void extension_total()
+{
+    uint64_t count = 0, total = 0;
+    bool follows = true;
+    for (uint8_t vehicle = 0; vehicle < 40; vehicle++) {
+        td::Append a = td::append(count, vehicle, td::Driver::ai);
+        total = td::total_after(a, count, total);
+        if (a == td::Append::game)
+            count++;
+        follows = follows && total == uint64_t(vehicle) + 1;
+    }
+    CHECK(follows && count == td::GAME_RECORDS, "40 AI cars: the game keeps 27, the total counts all 40");
+    CHECK(td::total_after(td::Append::refused, 27, 33) == 33, "a refused car leaves the total");
+    CHECK(td::total_after(td::Append::game, 5, 5) == 6, "the game's append makes the total its new count");
+    CHECK(td::total_after(td::Append::core, 27, 27) == 28, "the core's first append takes extension slot 27");
+}
+
+static void messages()
+{
+    CHECK(td::posts_message(0) && td::posts_message(26), "vehicles 0 to 26 get their terminal damage message");
+    CHECK(!td::posts_message(27) && !td::posts_message(63) && !td::posts_message(255),
+          "vehicles from 27 on get none while the subscribers hold 27");
 }
 
 static void fresh_record()
@@ -88,6 +113,8 @@ static void rebuilds()
 int main()
 {
     who_keeps();
+    extension_total();
+    messages();
     fresh_record();
     rebuilds();
     if (failures) {

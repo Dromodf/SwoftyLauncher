@@ -21,7 +21,7 @@
 // hold vehicle ids 0 to 26 (lanes/COMMON.md), and a human car past them, or a car the core cannot tell, gets no record.
 namespace runtime::terminal_damage {
 
-inline constexpr uintptr_t RECORDS = 0x50, RECORD = 0x70, COUNT = 0xc20;
+inline constexpr uintptr_t RECORDS = 0x50, RECORD = 0x70, COUNT = 0xc20, SYSTEM_SIZE = 0xfa0;
 inline constexpr uint32_t GAME_RECORDS = (COUNT - RECORDS) / RECORD;
 static_assert(GAME_RECORDS == 27);
 inline constexpr uintptr_t RECORD_VEHICLE = 0x00, RECORD_COMPONENT = 0x08, RECORD_STATE = 0x68, RECORD_TIMER = 0x6c;
@@ -46,6 +46,19 @@ constexpr Append append(uint64_t count, uint8_t vehicle, Driver driver)
         return Append::refused;
     return Append::core;
 }
+
+// With the capacity plan (capacity/plans_terminal_damage.cpp) the records past the 27th live in the system's extension,
+// and its header holds the full count: the total after an append, given the game's count and the total before it. The
+// game's own append makes the total its new count; the core's goes to extension slot `total` and adds one.
+constexpr uint64_t total_after(Append a, uint64_t count, uint64_t total)
+{
+    return a == Append::game ? count + 1 : a == Append::core ? total + 1 : total;
+}
+
+// Whether Car_TerminalDamage_UpdateVehicle may post MessageVehicleTerminallyDamaged for a vehicle: its subscribers
+// index tables of the game's 27 vehicles with no bound (the safety car logic graph handler stores at VehicleHelperSystem
+// +0xa0 + id * 8), so a vehicle past them gets none until each subscriber holds VEHICLES.
+constexpr bool posts_message(uint32_t vehicle) { return vehicle < GAME_RECORDS; }
 
 using Record = std::array<uint8_t, RECORD>;
 
