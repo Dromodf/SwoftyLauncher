@@ -22,3 +22,4 @@ first	last	owner	granted	notes
 282000	282999	gt3-vs	2026-12-10	the gt3 blind verifier (gt3-v1) on the terminal damage plan sites branch (re/terminal-damage-plan-sites)
 283000	283999	gt3-vv	2026-12-10	the gt3 blind verifier (gt3-v1) on the vehicle system extension branch (feat/vehicle-system-ext)
 284000	284999	gt3-vc	2026-12-10	the gt3 blind verifier (gt3-v1) on the pit crew cache branch (feat/pit-crew-cache)
+285000	285999	gt3-vr	2026-12-10	the gt3 blind verifier (gt3-v1) on the terminal damage retire branch (feat/terminal-damage-retire)
