@@ -50,7 +50,7 @@ void slot_index(SwoftyContext *c)
     if (auto line = skipped.note())
         swofty::log("[vfx] parameter studio: car id %u at table position %llu has no vehicle slot (the game keeps %u); "
                     "its lights and flames are not queued%s",
-                    id, (unsigned long long)position, ps::SLOTS, line.tail);
+                    id, (unsigned long long)position, ps::GAME_SLOTS, line.tail);
 }
 
 guards::SiteGuard guard{guards::CoreSetId::param_studio_slots,
