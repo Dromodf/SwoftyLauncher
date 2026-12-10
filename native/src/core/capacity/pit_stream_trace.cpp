@@ -1,7 +1,6 @@
 #include "core/capacity/plans_pit.hpp"
 #include "core/capacity/relocate.hpp"
 #include "core/runtime/loader/hook_install.hpp"
-#include "core/runtime/loader/host_api.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -60,8 +59,6 @@ uint64_t field_seen = ~0ull;
 
 uint8_t *bytes(void *p) { return static_cast<uint8_t *>(p); }
 
-template <class... A> void loader_logf(const char *fmt, A... a) { runtime::loader::api->log(fmt, a...); }
-
 template <class T> T at(const void *base, size_t offset)
 {
     T v;
@@ -105,7 +102,7 @@ void note(int kind, void *stream, uintptr_t before)
         unsigned long long from = rva(frames[i]);
         used += std::snprintf(chain + used, sizeof chain - used, "%s0x%llx", i ? " < " : "", from);
     }
-    loader_logf("[pit] stream %s path %d call %u: cursor moved %lld bytes; stream +0 0x%llx, +0x10 0x%llx, +0x18 0x%llx, "
+    swofty::log("[pit] stream %s path %d call %u: cursor moved %lld bytes; stream +0 0x%llx, +0x10 0x%llx, +0x18 0x%llx, "
                 "+0x20 0x%llx; from %s",
                 kind ? "read" : "write", slot, count, (long long)(cursor(stream) - before),
                 (unsigned long long)rva(at<void *>(stream, 0)), (unsigned long long)at<uint64_t>(stream, 0x10),
@@ -166,7 +163,7 @@ void field(uint8_t *sys)
     size_t used = 0;
     for (uint32_t v = 0; v < n && used < sizeof text; v++)
         used += std::snprintf(text + used, sizeof text - used, "%s%d", v ? "," : "", garage[v]);
-    loader_logf("[pit] stream field: %u vehicles in the list, safety car vehicle id %d (record +0xe0 = 99); record "
+    swofty::log("[pit] stream field: %u vehicles in the list, safety car vehicle id %d (record +0xe0 = 99); record "
                 "garage indices by vehicle id: %s",
                 count, safety_car, text);
 }
@@ -205,7 +202,7 @@ uint64_t read_entry(void *self, void *stream)
     words_text(a, sizeof a, held);
     words_text(b, sizeof b, was);
     words_text(c, sizeof c, now);
-    loader_logf("[pit] stream read %u: garage words %s (sys +0x%x): stream %s, before %s, after %s; crew ready flags before "
+    swofty::log("[pit] stream read %u: garage words %s (sys +0x%x): stream %s, before %s, after %s; crew ready flags before "
                 "0x%07x, after 0x%07x",
                 n, std::memcmp(held, now, sizeof now) ? "NOT restored" : "restored", garage, a, b, c, crew_was, crew_now);
     return r;
@@ -213,14 +210,14 @@ uint64_t read_entry(void *self, void *stream)
 
 bool place(safetyhook::InlineHook &h, const char *what, void *detour)
 {
-    uintptr_t where = runtime::loader::api->resolve(what);
+    uintptr_t where = swofty::api->resolve(what);
     if (!where) {
-        loader_logf("[pit] stream trace: %s does not resolve on this build", what);
+        swofty::log("[pit] stream trace: %s does not resolve on this build", what);
         return false;
     }
     runtime::loader::Installed r = runtime::loader::install(h, where, what, detour);
     if (!r)
-        loader_logf("[pit] stream trace: %s", r.why.c_str());
+        swofty::log("[pit] stream trace: %s", r.why.c_str());
     return bool(r);
 }
 
@@ -237,7 +234,7 @@ void pit_stream_trace_setup()
     exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     bool w = place(h_write, WRITE, reinterpret_cast<void *>(&write_entry));
     bool r = place(h_read, READ, reinterpret_cast<void *>(&read_entry));
-    loader_logf("[pit] stream trace (SWOFTY_PIT_STREAM_TRACE=1): write %s, read %s; system plan %s, manager plan %s",
+    swofty::log("[pit] stream trace (SWOFTY_PIT_STREAM_TRACE=1): write %s, read %s; system plan %s, manager plan %s",
                 w ? "on" : "off", r ? "on" : "off", cap::applied(pit::system_plan) ? "applied" : "not applied",
                 cap::applied(pit::manager_plan) ? "applied" : "not applied");
 }

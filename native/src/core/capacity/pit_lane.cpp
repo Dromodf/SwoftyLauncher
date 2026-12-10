@@ -2,7 +2,6 @@
 #include "core/capacity/plans_pit.hpp"
 #include "core/capacity/relocate.hpp"
 #include "core/runtime/loader/hook_install.hpp"
-#include "core/runtime/loader/host_api.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -56,10 +55,6 @@ std::atomic<bool> said_vehicle{false};
 std::atomic<bool> said_slot{false};
 
 uint8_t *bytes(void *p) { return static_cast<uint8_t *>(p); }
-
-uintptr_t lookup(const char *id) { return runtime::loader::api->resolve(id); }
-
-template <class... A> void loader_logf(const char *fmt, A... a) { runtime::loader::api->log(fmt, a...); }
 
 template <class T> T read(void *base, uint32_t offset)
 {
@@ -132,7 +127,7 @@ uint64_t crew_ready_entry(void *mgr, const void *msg)
     pl::CrewReadyStep step = pl::crew_ready_record(s, vehicle);
     if (!step.record) {
         if (!said_vehicle.exchange(true))
-            loader_logf("[pit] capacity: crew ready for vehicle %u, past the %u pit lane records; left as it is", vehicle,
+            swofty::log("[pit] capacity: crew ready for vehicle %u, past the %u pit lane records; left as it is", vehicle,
                         s.records);
         return 0;
     }
@@ -146,7 +141,7 @@ uint64_t crew_ready_entry(void *mgr, const void *msg)
     void *sys = read<void *>(mgr, pit::MANAGER_SYSTEM);
     if (!step.garage || !sys) {
         if (!step.garage && !said_slot.exchange(true))
-            loader_logf("[pit] capacity: crew ready for vehicle %u, whose garage slot %u is past the %u garage states; its "
+            swofty::log("[pit] capacity: crew ready for vehicle %u, whose garage slot %u is past the %u garage states; its "
                         "garage state is left as it is",
                         vehicle, step.slot, s.garage_words);
         return 0;
@@ -159,17 +154,17 @@ void plans_off(const char *why)
 {
     SetEnvironmentVariableA("SWOFTY_CAP_PIT_SYSTEM", "off");
     SetEnvironmentVariableA("SWOFTY_CAP_PIT_MANAGER", "off");
-    loader_logf("[pit] capacity hooks: %s; the pit lane plans stay off", why);
+    swofty::log("[pit] capacity hooks: %s; the pit lane plans stay off", why);
 }
 
 bool place(safetyhook::InlineHook &h, const char *what, void *detour)
 {
-    uintptr_t at = lookup(what);
+    uintptr_t at = swofty::api->resolve(what);
     if (!at)
         return false;
     runtime::loader::Installed r = runtime::loader::install(h, at, what, detour);
     if (!r)
-        loader_logf("[pit] capacity hooks: %s", r.why.c_str());
+        swofty::log("[pit] capacity hooks: %s", r.why.c_str());
     return bool(r);
 }
 
@@ -182,10 +177,10 @@ void pit_lane_capacity_setup()
     char v[16] = {};
     DWORD n = GetEnvironmentVariableA("SWOFTY_CAP_PIT_SYSTEM", v, sizeof v);
     if (n && n < sizeof v && (!std::strcmp(v, "0") || !std::strcmp(v, "off"))) {
-        loader_logf("[pit] capacity hooks off (SWOFTY_CAP_PIT_SYSTEM=%s)", v);
+        swofty::log("[pit] capacity hooks off (SWOFTY_CAP_PIT_SYSTEM=%s)", v);
         return;
     }
-    if (!lookup(CTOR) || !lookup(CREW_READY) || !lookup(RELEASE))
+    if (!swofty::api->resolve(CTOR) || !swofty::api->resolve(CREW_READY) || !swofty::api->resolve(RELEASE))
         return plans_off("this build does not resolve Game_PitLane_Ctor, Game_PitLane_SetPitCrewReady and "
                          "Game_PitLaneSystem_Release");
     if (!place(h_ctor, CTOR, reinterpret_cast<void *>(&ctor_entry)))
@@ -199,7 +194,7 @@ void pit_lane_capacity_setup()
         h_crew = {};
         return plans_off("the release hook did not go on");
     }
-    loader_logf("[pit] capacity hooks placed on Game_PitLane_Ctor, Game_PitLane_SetPitCrewReady and "
+    swofty::log("[pit] capacity hooks placed on Game_PitLane_Ctor, Game_PitLane_SetPitCrewReady and "
                 "Game_PitLaneSystem_Release; they run the stock code until the pit lane plans apply");
 }
 

@@ -1,7 +1,6 @@
 #include "core/runtime/loader/hook_install.hpp"
 
 #include "core/runtime/hook_errors.hpp"
-#include "core/runtime/loader/host_api.hpp"
 
 #include <cstdio>
 
@@ -22,7 +21,7 @@ Installed refused(Installed::Step step, uintptr_t at, const char *what, std::str
     }
     char where[48];
     if (swofty::mem::in_image(at))
-        snprintf(where, sizeof where, "base+0x%llx", (unsigned long long)(at - api->module_base()));
+        snprintf(where, sizeof where, "base+0x%llx", (unsigned long long)(at - swofty::api->module_base()));
     else
         snprintf(where, sizeof where, "0x%llx", (unsigned long long)at);
     r.why = "the hook on " + std::string(what) + " at " + where + " failed: " + error;
