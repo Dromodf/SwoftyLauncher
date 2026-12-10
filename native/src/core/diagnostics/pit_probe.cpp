@@ -181,8 +181,8 @@ void log_one(const pp::Event &e)
     char thread[64];
     describe(e.tid, thread, sizeof thread);
     unsigned long long caller = e.caller, rva = e.caller - reinterpret_cast<uint64_t>(module);
-    swofty::log("[pit] probe: %s %s on thread %u (%s) from 0x%llx (%s+0x%llx)", spec.pairs[e.pair].name,
-                pp::kind_text(e.kind), e.tid, thread, caller, name, rva);
+    swofty::log("[pit] probe: %s %s on thread %u (%s) from 0x%llx (%s+0x%llx)", spec.pairs[e.pair].name, pp::kind_text(e.kind),
+                e.tid, thread, caller, name, rva);
 }
 
 void log_summary()
