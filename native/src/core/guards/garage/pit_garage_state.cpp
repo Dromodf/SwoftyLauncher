@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <utility>
 
@@ -130,7 +131,7 @@ const Store STORE_SITES[STORE_COUNT] = {
 
 uintptr_t resume[STORE_COUNT];
 uint32_t words[STORE_COUNT];
-std::string patterns[STORE_COUNT];
+char patterns[STORE_COUNT][256];
 runtime::Sig moved[STORE_COUNT];
 safetyhook::MidHook hooks[STORE_COUNT];
 std::atomic<bool> said{false};
@@ -164,9 +165,13 @@ bool arm(size_t n)
     namespace pit = swofty_core::capacity::pit;
     if (cap::applied(pit::system_plan) && std::string(s.sig.section) == ".xtls") {
         uint32_t sc = cap::applied(pit::manager_plan) ? pit::SAFETY_CAR_BOX : 0;
-        patterns[n] = pgs::relocated_pattern(s.sig.pattern, cap::offset_of(pit::system_plan, pit::SYSTEM_GARAGE_OLD), sc);
+        std::string pattern =
+            pgs::relocated_pattern(s.sig.pattern, cap::offset_of(pit::system_plan, pit::SYSTEM_GARAGE_OLD), sc);
+        if (pattern.size() >= sizeof patterns[n])
+            return false;
+        std::memcpy(patterns[n], pattern.c_str(), pattern.size() + 1);
         moved[n] = s.sig;
-        moved[n].pattern = patterns[n].c_str();
+        moved[n].pattern = patterns[n];
         sig = &moved[n];
         words[n] = pit::BOXES + 1;
     }
