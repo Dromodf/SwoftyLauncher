@@ -174,8 +174,9 @@ bool keep_mirror(uint64_t owner, uint64_t at)
     add_hook = place(adder, ADD, on_add);
     remove_hook = add_hook ? place(remover, REMOVE, on_remove) : nullptr;
     if (!remove_hook) {
-        delete add_hook;
-        add_hook = nullptr;
+        // The adder's hook may have run: it stays allocated, disabled.
+        if (add_hook)
+            (void)add_hook->disable();
         return false;
     }
     unsigned long long a = adder, r = remover;

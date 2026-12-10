@@ -62,7 +62,7 @@ const Result *result_of(const cap::Plan &p)
 
 namespace swofty_core::capacity {
 
-void run_scans(std::span<const Plan *const> plans)
+void run_scans(std::span<const Plan *const> plans, std::span<const bool> wanted)
 {
     struct Owner {
         Result *result;
@@ -70,8 +70,9 @@ void run_scans(std::span<const Plan *const> plans)
     };
     std::vector<uint64_t> targets;
     std::vector<Owner> owners;
-    for (const Plan *p : plans) {
-        if (!p || p->scans.empty())
+    for (size_t k = 0; k < plans.size(); k++) {
+        const Plan *p = plans[k];
+        if (!p || p->scans.empty() || k >= wanted.size() || !wanted[k])
             continue;
         if (result_count == MAX_SCANNING) {
             swofty::log("[cap] scans: more scanning plans than the core keeps; %s and the plans after it are not scanned",

@@ -14,9 +14,10 @@ struct ScanHit {
     uint32_t scan = 0;
 };
 
-// Runs the scans of every plan in one pass over the game's code section and logs "[cap] scans: <n> hits in <ms> ms"
-// (nothing when no plan scans). relocate.cpp calls it once, before the first plan applies.
-void run_scans(std::span<const Plan *const> plans);
+// Runs the scans of every plan whose `wanted` entry is true (not off, and not kept out by its `after`) in one pass over
+// the game's code section and logs "[cap] scans: <n> hits in <ms> ms" (nothing when no such plan scans). relocate.cpp
+// calls it once, before the first plan applies; a plan it skipped is refused with "its scans did not run".
+void run_scans(std::span<const Plan *const> plans, std::span<const bool> wanted);
 
 // Plan p's hits when each of its scans confirmed exactly the count listed for this build; else nullptr and *why says
 // what refused it.

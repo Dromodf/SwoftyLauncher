@@ -469,11 +469,26 @@ bool apply(const cap::Plan &p)
         }
         bool enable(size_t i) { return bool(made[hook_of[i]].enable()); }
         void disable(size_t i) { (void)made[hook_of[i]].disable(); }
+        bool finish() { return !p.finish || p.finish(owner, block); }
     } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads};
     cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
     if (!done) {
         using Stage = cap::Committed::Stage;
-        const char *site = done.stage == Stage::freeze ? nullptr : pending[done.at].accessor.site;
+        bool at_site = done.stage == Stage::write || done.stage == Stage::enable;
+        const char *site = at_site ? pending[done.at].accessor.site : nullptr;
+        if (done.stage == Stage::finish) {
+            // The plan ran live before its finish step failed, so the hooks, the stubs and the block are kept.
+            for (auto &h : made)
+                held_hooks().push_back(std::move(h));
+            made.clear();
+            if (!done.restored) {
+                swofty::log("[cap] %s: what keeps the old owner current did not install, and an undo failed; the game is "
+                            "half patched",
+                            p.name);
+                return false;
+            }
+            return refuse(p, nullptr, "what keeps the old owner current did not install; every write undone");
+        }
         if (done.stage == Stage::enable) {
             // Hooks ran live before the failure: a thread can still be in a trampoline, a stub or the block, so the
             // disabled hooks are held and the stubs and the block are kept.
@@ -503,25 +518,6 @@ bool apply(const cap::Plan &p)
         if (done.stage == Stage::freeze)
             return refuse(p, nullptr, ops.why ? ops.why : "a game thread could not be suspended");
         return refuse(p, site, "could not be written; every write before it undone");
-    }
-    if (p.finish && !p.finish(owner, block)) {
-        // Code may have run through the block and the hooks since the thaw, so both are kept.
-        for (size_t i = 0; i < pending.size(); i++)
-            if (pending[i].patch.hooked)
-                ops.disable(i);
-        bool restored = ops.freeze();
-        for (size_t i = pending.size(); restored && i-- > 0;)
-            restored = pending[i].patch.hooked || ops.restore(i);
-        ops.thaw();
-        for (auto &h : made)
-            held_hooks().push_back(std::move(h));
-        if (!restored) {
-            swofty::log("[cap] %s: what keeps the old owner current did not install, and an undo failed; the game is half "
-                        "patched",
-                        p.name);
-            return false;
-        }
-        return refuse(p, nullptr, "what keeps the old owner current did not install; every write undone");
     }
     size_t written = pending.size();
     for (auto &h : made)
@@ -559,7 +555,14 @@ void apply_all()
     }
     std::span<const cap::Plan *const> list = cap::plans();
     std::unique_ptr<bool[]> ok(new bool[list.size()]());
-    cap::run_scans(list);
+    // The plans that can still apply: listed, not off, and their `after` (if any) one of these.
+    std::unique_ptr<bool[]> viable(new bool[list.size()]());
+    for (size_t i = 0; i < list.size(); i++) {
+        char unused[16] = {};
+        viable[i] = list[i] && !off(list[i]->env, unused) &&
+                    cap::after_state(list, i, std::span<const bool>(viable.get(), i)) == cap::After::ok;
+    }
+    cap::run_scans(list, std::span<const bool>(viable.get(), list.size()));
     size_t done = 0;
     for (size_t i = 0; i < list.size(); i++) {
         if (!list[i])
