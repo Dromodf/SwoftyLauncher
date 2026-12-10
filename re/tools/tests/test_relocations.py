@@ -123,3 +123,110 @@ class Relocations(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+FN = 0x1100
+PROLOGUE = bytes.fromhex('56' '57' '4883ec28' '4889ce' '488b8138090000' '488b8940090000')
+EPILOGUE = bytes.fromhex('4883c428' '5f' '5e' 'c3')
+STORE_210 = bytes.fromhex('8b9610020000')        # mov edx, [rsi+0x210]
+NOP = bytes.fromhex('90')
+
+
+def function(rip, call, extra=b''):
+    """The test function: a prologue past the 32 bytes its start is found by, a rip read and a call whose targets
+    differ per build, then the accessor (with `extra` code before it on a later build)."""
+    return PROLOGUE + bytes.fromhex('488b05') + struct.pack('<i', rip) + b'\xe8' + struct.pack('<i', call) + extra + \
+        STORE_210 + EPILOGUE
+
+
+ACCESSOR_KB = FN + len(PROLOGUE) + 12
+
+
+def fn_image(at, code, pdata=True):
+    sections = {'.xtls': (0x1000, CODE, page((at - 0x1000, code)))}
+    if pdata:
+        sections['.pdata'] = (0x3000, DATA, page((0, struct.pack('<III', at, at + len(code), 0))))
+    return pe(sections, exception=(0x3000, 12) if pdata else (0, 0))
+
+
+class FunctionScoped(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.kb = self.file('kb.exe', fn_image(FN, function(0x100, 0x200)))
+        self.later = self.file('later.exe', fn_image(FN + 0x40, function(0x300, 0x400, NOP), pdata=False))
+        self.same = self.file('same.mem', fn_image(FN, function(0x500, 0x600), pdata=False))
+        self.images = [f'steam-26566308={self.later}', f'ea={self.same}', f'ea-1-0-145={self.later}']
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def file(self, name, data):
+        path = os.path.join(self.dir.name, name)
+        with open(path, 'wb') as f:
+            f.write(data)
+        return path
+
+    def plan(self, rows):
+        path = os.path.join(self.dir.name, 'plan.tsv')
+        with open(path, 'w') as f:
+            f.write(tsv(rows))
+        return path
+
+    def run_cmd(self, fn, **kw):
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                fn(SimpleNamespace(**kw))
+            except SystemExit as e:
+                code = e.code or 0
+        return code, out.getvalue() + err.getvalue()
+
+    def kb_row(self):
+        off = ACCESSOR_KB - FN
+        return [hex(BASE + ACCESSOR_KB), 'disp', '0x210', '', f'Game_Test_Fn+0x{off:x}', '.xtls', 'scan', 'garage state']
+
+    def test_fsites_finds_each_build_and_check_and_emit_take_them(self):
+        path = self.plan([self.kb_row()])
+        code, out = self.run_cmd(relocations.cmd_fsites, tsv=path, kb=self.kb, image=self.images)
+        self.assertEqual(code, 0, out)
+        rows = relocations.read_rows(path)
+        got = {r['site']: (r['old'], r['new']) for r in rows if r['field'] == 'fsite'}
+        off = ACCESSOR_KB - FN
+        self.assertEqual(got, {'steam-26566308': (hex(off + 1), STORE_210.hex()), 'ea': (hex(off), STORE_210.hex()),
+                               'ea-1-0-145': (hex(off + 1), STORE_210.hex())})
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.kb, image=self.images)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count('ok  '), 4, out)
+        code, out = self.run_cmd(relocations.cmd_emit, tsv=path, kb=self.kb)
+        lines = out.splitlines()
+        name = f'AT_{BASE + ACCESSOR_KB:X}'
+        self.assertEqual(lines[0], f'constexpr cap::FnAt {name}[] = {{{{cap::Build::kb, {hex(off)}, "{STORE_210.hex()}"}}, '
+                         f'{{cap::Build::steam_1_0_145, {hex(off + 1)}, "{STORE_210.hex()}"}}, '
+                         f'{{cap::Build::ea, {hex(off)}, "{STORE_210.hex()}"}}, '
+                         f'{{cap::Build::ea_1_0_145, {hex(off + 1)}, "{STORE_210.hex()}"}}}};')
+        self.assertEqual(lines[2], f'    {{.site = "Game_Test_Fn+{hex(off)}", .field = cap::Field::disp, .old_value = 0x210, '
+                         f'.fn = {{"Game_Test_Fn", {name}}}}},')
+
+    def test_check_refuses_missing_builds_wrong_offsets_and_wrong_bytes(self):
+        off = ACCESSOR_KB - FN
+        path = self.plan([
+            self.kb_row(),
+            [hex(BASE + ACCESSOR_KB), 'fsite', hex(off + 2), STORE_210.hex(), 'steam-26566308', '.xtls', 'scan', ''],
+            [hex(BASE + ACCESSOR_KB), 'fsite', hex(off), '8b9618020000', 'ea', '.xtls', 'scan', ''],
+            [hex(BASE + ACCESSOR_KB), 'fsite', hex(off), STORE_210.hex(), 'steam', '.xtls', 'scan', ''],
+        ])
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.kb, image=self.images)
+        self.assertEqual(code, 1)
+        self.assertIn('no fsite row for ea-1-0-145', out)
+        self.assertIn('does not start an instruction of the function on steam-26566308', out)
+        self.assertIn(f'holds {STORE_210.hex()} on ea', out)
+        self.assertIn("site 'steam' is not a build overlay", out)
+
+    def test_a_site_off_the_kb_function_is_refused(self):
+        row = self.kb_row()
+        row[4] = 'Game_Test_Fn+0x2'
+        path = self.plan([row])
+        code, out = self.run_cmd(relocations.cmd_fsites, tsv=path, kb=self.kb, image=self.images)
+        self.assertEqual(code, 1)
+        self.assertIn('not an instruction of a KB function', out)

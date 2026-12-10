@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/capacity/capacity.hpp"
+#include "core/capacity/fn_site_logic.hpp"
 
 #include <array>
 #include <climits>
@@ -59,6 +60,8 @@ struct Accessor {
     Field field = Field::disp;
     int64_t old_value = 0;
     int64_t value = DERIVE;
+    // A function-scoped accessor (fn_site_logic.hpp): set, it places the instruction and site is only its log label.
+    FnSite fn = {};
 };
 
 struct Plan {

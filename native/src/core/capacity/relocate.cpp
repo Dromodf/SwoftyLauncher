@@ -1,5 +1,6 @@
 #include "core/capacity/hooked_logic.hpp"
 #include "core/capacity/relocate.hpp"
+#include "core/runtime/build.hpp"
 #include "core/runtime/loader/bindings.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -20,7 +21,8 @@
 #include <vector>
 
 // Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves through
-// its KB binding, decodes, and holds the old value the plan names; then the image owner's block is allocated near the
+// its KB binding (or, for a function-scoped accessor, its function's binding plus the running build's offset, where the
+// bytes must equal the instruction the plan names: fn_site_logic.hpp), decodes, and holds the old value the plan names; then the image owner's block is allocated near the
 // image, and with every other thread of the process suspended the moved bytes are copied into it and every field is
 // written, so no game thread runs a half-written instruction or writes the old copy after it was taken. Nothing in the
 // frozen stretch allocates or logs (a suspended thread may hold the heap lock). One failure and the plan patches nothing
@@ -292,6 +294,20 @@ const char *create_hooked(const Pending &x, uint8_t *stub, std::vector<safetyhoo
     return nullptr;
 }
 
+// A function-scoped accessor's instruction on the running build (lanes/COMMON.md "Shared mechanisms" item 7).
+cap::FnResolved fn_site(const cap::FnSite &f, runtime::build_proof::Build running)
+{
+    uint64_t function = swofty::api->resolve(f.function);
+    const cap::FnAt *row = cap::fn_at(f, running);
+    const uint8_t *code = nullptr;
+    size_t available = 0;
+    if (function && row && swofty::mem::readable(uintptr_t(function + row->offset), cap::MAX_INSTRUCTION)) {
+        code = reinterpret_cast<const uint8_t *>(function + row->offset);
+        available = cap::MAX_INSTRUCTION;
+    }
+    return cap::fn_resolve(f, running, function, code, available);
+}
+
 bool refuse(const cap::Plan &p, const char *site, const char *why)
 {
     swofty::log("[cap] %s: not applied: %s%s%s", p.name, site ? site : "", site ? ": " : "", why);
@@ -328,13 +344,25 @@ bool apply(const cap::Plan &p)
     std::vector<Pending> pending;
     pending.reserve(p.accessors.size());
     cap::Where w{0, image_base(), owner, 0};
+    runtime::build_proof::Build running = runtime::running_build();
     for (const cap::Accessor &a : p.accessors) {
-        w.site = swofty::api->resolve(a.site);
-        if (!w.site)
-            return refuse(p, a.site, "does not resolve");
+        uint8_t expected = 0;
+        if (a.fn.function) {
+            cap::FnResolved r = fn_site(a.fn, running);
+            if (r.error)
+                return refuse(p, a.site, r.error);
+            w.site = r.at;
+            expected = r.length;
+        } else {
+            w.site = swofty::api->resolve(a.site);
+            if (!w.site)
+                return refuse(p, a.site, "does not resolve");
+        }
         cap::Decoded d;
         if (!decode(w.site, d))
             return refuse(p, a.site, "does not decode");
+        if (expected && d.length != expected)
+            return refuse(p, a.site, "its bytes are not one whole instruction");
         pending.push_back({w.site, a, {}});
         pending.back().length = d.length;
     }
