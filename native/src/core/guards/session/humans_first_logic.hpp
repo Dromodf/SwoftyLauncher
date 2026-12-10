@@ -45,7 +45,9 @@ constexpr Order order(const Walk &w)
 
 inline Walk survey(const uint8_t *flags, size_t n, uint8_t mp_mode, bool force)
 {
-    Walk w{.mp_mode = mp_mode, .force = force};
+    Walk w;
+    w.mp_mode = mp_mode;
+    w.force = force;
     for (size_t i = 0; i < n; i++) {
         if (flags[i] & HUMAN) {
             w.humans++;

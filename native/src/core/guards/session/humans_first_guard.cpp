@@ -100,7 +100,8 @@ void participant_order(SwoftyContext *c)
     char text[128] = {};
     int k = 0;
     for (size_t i = 0; i < moved && i < MAX_MOVES && k < int(sizeof text) - 16; i++)
-        k += std::snprintf(text + k, sizeof text - size_t(k), "%s%u->%u", i ? ", " : "", moves[i].from, moves[i].to);
+        k += std::snprintf(text + k, sizeof text - size_t(k), "%s%u->%u", i ? ", " : "", unsigned(moves[i].from),
+                           unsigned(moves[i].to));
     if (auto line = reordered.note())
         swofty::log("[cap] humans first: %zu cars, %zu of %zu humans moved to the front of the participant order "
                     "(position old->new, the vehicle id when every entry before it resolves): %s%s",
