@@ -102,6 +102,9 @@ struct Plan {
     std::span<const Extension> extensions = {};
     // A site on the instruction after the owner's allocation call, rax the new owner: the extensions are zeroed there.
     const char *ready = nullptr;
+    // Runs before the layout once the plan's env leaves it on, for a test knob that adjusts the plan's own descriptors.
+    // False refuses the plan, and the hook logs why.
+    bool (*prepare)() = nullptr;
 };
 
 struct Layout {

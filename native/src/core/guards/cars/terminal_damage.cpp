@@ -91,10 +91,10 @@ const char *why(td::Driver d)
 
 bool extended(uint64_t system) { return cap::applied(tdp::plan) && system == cap::ext::latest(tdp::plan); }
 
-bool put_extension(uint64_t system, uint8_t vehicle, uint64_t component)
+bool put_extension(uint64_t system, uint8_t vehicle, uint64_t component, uint32_t held)
 {
     uint64_t total = cap::ext::total(tdp::plan, tdp::EXT_RECORDS, system);
-    bool past = total >= td::GAME_RECORDS && total < td::VEHICLES;
+    bool past = total >= held && total < td::VEHICLES;
     void *at = past ? cap::ext::slot(tdp::plan, tdp::EXT_RECORDS, system, uint32_t(total)) : nullptr;
     if (!at)
         return false;
@@ -111,20 +111,21 @@ void record_append(SwoftyContext *c)
     uint8_t vehicle = uint8_t(c->rbp);
     std::lock_guard<std::mutex> g(lock);
     bool grown = extended(system);
+    uint32_t held = grown ? tdp::records_cap() : td::GAME_RECORDS;
     if (count == 0)
         table.rebuild(system);
     if (!c->rax)
         return;
-    if (count < td::GAME_RECORDS) {
+    if (count < held) {
         if (grown)
             cap::ext::set_total(tdp::plan, tdp::EXT_RECORDS, system, td::total_after(td::Append::game, count, 0));
         return;
     }
     td::Driver driver = driver_of(vehicle);
-    if (td::append(count, vehicle, driver) == td::Append::core) {
+    if (td::append(count, vehicle, driver, held) == td::Append::core) {
         uint64_t component = c->rax;
         c->rax = 0;
-        if (grown && put_extension(system, vehicle, component)) {
+        if (grown && put_extension(system, vehicle, component, held)) {
             if (auto line = kept.note())
                 swofty::log("[damage] terminal damage: the game holds %llu records, so vehicle %u's goes to the system's "
                             "extension, which the game reads (#%d)%s",

@@ -38,9 +38,9 @@ enum class Append : uint8_t {
     refused,
 };
 
-constexpr Append append(uint64_t count, uint8_t vehicle, Driver driver)
+constexpr Append append(uint64_t count, uint8_t vehicle, Driver driver, uint32_t held = GAME_RECORDS)
 {
-    if (count < GAME_RECORDS)
+    if (count < held)
         return Append::game;
     if (vehicle >= VEHICLES || driver != Driver::ai)
         return Append::refused;

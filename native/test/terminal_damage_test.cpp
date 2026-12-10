@@ -64,6 +64,25 @@ static void extension_total()
     CHECK(td::total_after(td::Append::core, 27, 27) == 28, "the core's first append takes extension slot 27");
 }
 
+static void test_capacity()
+{
+    using td::Append;
+    using td::Driver;
+    CHECK(td::append(15, 15, Driver::ai, 16) == Append::game, "with a test capacity of 16 the 16th record is the game's");
+    CHECK(td::append(16, 16, Driver::ai, 16) == Append::core, "with a test capacity of 16 the 17th, an AI car's, is the core's");
+    CHECK(td::append(16, 21, Driver::human, 16) == Append::refused, "with a test capacity of 16 a human car past it gets none");
+    uint64_t count = 0, total = 0;
+    bool follows = true;
+    for (uint8_t vehicle = 0; vehicle < 22; vehicle++) {
+        td::Append a = td::append(count, vehicle, Driver::ai, 16);
+        total = td::total_after(a, count, total);
+        if (a == Append::game)
+            count++;
+        follows = follows && total == uint64_t(vehicle) + 1;
+    }
+    CHECK(follows && count == 16, "22 AI cars with a test capacity of 16: the game keeps 16, the total counts all 22");
+}
+
 static void messages()
 {
     CHECK(td::posts_message(0) && td::posts_message(26), "vehicles 0 to 26 get their terminal damage message");
@@ -114,6 +133,7 @@ int main()
 {
     who_keeps();
     extension_total();
+    test_capacity();
     messages();
     fresh_record();
     rebuilds();

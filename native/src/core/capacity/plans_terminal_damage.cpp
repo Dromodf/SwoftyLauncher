@@ -9,7 +9,10 @@
 
 #include <safetyhook.hpp>
 
+#include <windows.h>
+
 #include <atomic>
+#include <charconv>
 #include <cstdint>
 
 // The terminal damage plan (lanes/COMMON.md item 11). The VehicleTerminalDamageSystem keeps one 0x70-byte record per
@@ -31,6 +34,9 @@
 //
 // SWOFTY_CAP_TERMINAL_DAMAGE=0 turns it off; the guard then keeps the records past the 27th in the core, where the game
 // does not read them.
+//
+// SWOFTY_TD_TEST_CAP=n (tests only, 1 to 27) lowers the stock table's capacity to n, so a field of 27 or fewer cars
+// runs records n and up through the extension, its stubs and the writer hook. A value outside 1 to 27 refuses the plan.
 
 namespace swofty_core::capacity::terminal_damage {
 
@@ -42,8 +48,9 @@ namespace td = ::runtime::terminal_damage;
 constexpr const char *WRITER = "Car_TyreDamageMonitor_Update";
 constexpr const char *GUARD_SITE = "site_Car_TerminalDamage_RecordAppend";
 constexpr const char *GUARD_ENV = "SWOFTY_TERMINAL_DAMAGE_RECORDS";
+constexpr const char *TEST_CAP_ENV = "SWOFTY_TD_TEST_CAP";
 
-constexpr Extension EXTENSIONS[] = {{.name = "terminal damage records",
+constinit Extension EXTENSIONS[] = {{.name = "terminal damage records",
                                      .base = uint32_t(td::RECORDS),
                                      .stride = uint32_t(td::RECORD),
                                      .cap = td::GAME_RECORDS,
@@ -94,6 +101,27 @@ void on_rebuild(safetyhook::Context &c)
     ext::set_total(plan, EXT_RECORDS, system, 0);
 }
 
+bool test_cap()
+{
+    char value[16] = {};
+    DWORD n = GetEnvironmentVariableA(TEST_CAP_ENV, value, sizeof value);
+    if (!n)
+        return true;
+    bool fits = n < sizeof value;
+    uint32_t held = 0;
+    auto [end, error] = std::from_chars(value, fits ? value + n : value, held);
+    if (!fits || error != std::errc{} || end != value + n || held < 1 || held > td::GAME_RECORDS) {
+        swofty::log("[cap] terminal damage: TEST ONLY: %s=%s is refused, as it takes a record capacity from 1 to %u",
+                    TEST_CAP_ENV, fits ? value : "(too long)", td::GAME_RECORDS);
+        return false;
+    }
+    EXTENSIONS[EXT_RECORDS].cap = held;
+    swofty::log("[cap] terminal damage: TEST ONLY: %s=%u puts the records from index %u on in the extension, where the "
+                "game holds %u; never set it outside a test",
+                TEST_CAP_ENV, held, held, td::GAME_RECORDS);
+    return true;
+}
+
 bool keep_total(uint64_t, uint64_t)
 {
     char value[16] = {};
@@ -133,6 +161,9 @@ constinit const Plan plan{
     .finish = keep_total,
     .extensions = EXTENSIONS,
     .ready = "site_Car_TerminalDamage_SystemReady",
+    .prepare = test_cap,
 };
+
+uint32_t records_cap() { return EXTENSIONS[EXT_RECORDS].cap; }
 
 }

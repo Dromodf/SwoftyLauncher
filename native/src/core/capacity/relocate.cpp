@@ -475,6 +475,8 @@ bool apply(const cap::Plan &p)
     }
     if (state_count == MAX_PLANS)
         return refuse(p, nullptr, "more plans than the core keeps");
+    if (p.prepare && !p.prepare())
+        return refuse(p, nullptr, "its prepare step refused it");
     cap::Layout l = cap::layout(p);
     if (!l.ok)
         return refuse(p, nullptr, l.error);
