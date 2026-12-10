@@ -209,6 +209,9 @@
 %s
 %s
 
+[log engine/param_studio_slots_guard.cpp]
+[vfx] parameter studio: car id %u has no vehicle slot (the game keeps %u); its lights and flames are not queued%s
+
 [log engine/phys_nonfinite_guard.cpp]
 %s
 %s
