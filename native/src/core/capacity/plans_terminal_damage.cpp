@@ -23,9 +23,11 @@
 // Car_TyreDamageMonitor_Update rebuilds the records: it zeroes the game's count on entry and appends one record per
 // vehicle id. The plan's finish hooks its entry to start the extension over with it (records zeroed, total 0), and the
 // terminal damage records guard (guards/cars/terminal_damage.cpp) keeps the total at each append and appends past the
-// 27th into the extension. Car_TerminalDamage_UpdateVehicle reads the total and the extension once its count and index
-// sites join the accessors. Nothing touches a system the ready hook did not zero (cap::ext::latest), and the plan is
-// refused when the guard is turned off or its site does not resolve, since nothing would keep the total then.
+// 27th into the extension. Car_TerminalDamage_UpdateVehicle (the record index in dl) compares the index with the total
+// (ext_count) and takes the record's offset from an imul the stub raises by the gap from record 27 on (ext_index); the
+// record pointer and every record field it reads come from that product. Nothing touches a system the ready hook did
+// not zero (cap::ext::latest), and the plan is refused when the guard is turned off or its site does not resolve, since
+// nothing would keep the total then.
 //
 // SWOFTY_CAP_TERMINAL_DAMAGE=0 turns it off; the guard then keeps the records past the 27th in the core, where the game
 // does not read them.
@@ -34,6 +36,7 @@ namespace swofty_core::capacity::terminal_damage {
 
 namespace {
 
+namespace cap = swofty_core::capacity;
 namespace td = ::runtime::terminal_damage;
 
 constexpr const char *WRITER = "Car_TyreDamageMonitor_Update";
@@ -46,9 +49,31 @@ constexpr Extension EXTENSIONS[] = {{.name = "terminal damage records",
                                      .cap = td::GAME_RECORDS,
                                      .count = uint32_t(td::COUNT)}};
 
+// The tables and rows are the output of re/tools/relocations.py emit re/db/relocations/terminal_damage.tsv --kb <KB exe>.
+// Regenerate rather than edit.
+constexpr cap::FnAt AT_142F164A7[] = {{cap::Build::kb, 0x17, "483999200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x17, "483999200c0000"},
+                                      {cap::Build::ea, 0x17, "483999200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x17, "483999200c0000"}};
+static_assert(cap::fn_table_ok(AT_142F164A7));
+constexpr cap::FnAt AT_142F164B7[] = {{cap::Build::kb, 0x27, "4c6bf370"},
+                                      {cap::Build::steam_1_0_145, 0x27, "4c6bf370"},
+                                      {cap::Build::ea, 0x27, "4c6bf370"},
+                                      {cap::Build::ea_1_0_145, 0x27, "4c6bf370"}};
+static_assert(cap::fn_table_ok(AT_142F164B7));
+
 constexpr Accessor ACCESSORS[] = {
-    {"site_Car_TerminalDamage_SystemSize", Field::imm, int64_t(td::SYSTEM_SIZE)},
+    {"site_Car_TerminalDamage_SystemSize", cap::Field::imm, 0xfa0},
+    {.site = "Car_TerminalDamage_UpdateVehicle+0x17",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Car_TerminalDamage_UpdateVehicle", AT_142F164A7}},
+    {.site = "Car_TerminalDamage_UpdateVehicle+0x27",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Car_TerminalDamage_UpdateVehicle", AT_142F164B7}},
 };
+static_assert(td::SYSTEM_SIZE == 0xfa0 && td::COUNT == 0xc20 && td::RECORD == 0x70);
 
 constinit safetyhook::MidHook *reset_hook = nullptr;
 constinit std::atomic<bool> unseen_logged = false;

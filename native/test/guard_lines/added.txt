@@ -81,6 +81,9 @@ off [damage] terminal damage records off (SWOFTY_TERMINAL_DAMAGE_RECORDS=%s)
 unresolved [damage] terminal damage records off: needs site_Car_TerminalDamage_RecordAppend, which this build does not resolve
 armed [damage] terminal damage records armed: past the game's 27 records the game appends none, and the core keeps AI cars' records
 not_installed [damage] terminal damage records did not install (see the [core] lines)
+part_unresolved [damage] terminal damage messages off: needs site_Car_TerminalDamage_MessageCheck, which this build does not resolve
+part_armed [damage] terminal damage messages armed: a vehicle past the game's 27 gets no terminally damaged message
+part_not_installed [damage] terminal damage messages did not install (see the [core] lines)
 
 [ai_vehicle_slots]
 off [ai] vehicle slot guard off (SWOFTY_AI_VEHICLE_SLOTS_GUARD=%s)

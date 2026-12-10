@@ -81,6 +81,7 @@ core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.patch.byt
 core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.old, x.patch.size); => via
 core/capacity/relocate.cpp: auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(x.at), stub, safetyhook::InlineHook::StartDisabled); => inline accessors-in core/capacity/plans*.cpp
 core/capacity/relocate.cpp: safetyhook::MidHook::create(reinterpret_cast<void *>(at), READY_HOOKS[slot], safetyhook::MidHook::StartDisabled); => mid ready-in core/capacity/plans*.cpp
+core/capacity/plans_terminal_damage.cpp: ::runtime::loader::Installed r = ::runtime::loader::install(*h, uintptr_t(at), WRITER, on_rebuild); => mid binding WRITER
 core/capacity/vehicle_table.cpp: safetyhook::MidHook *place(uint64_t at, const char *what, safetyhook::MidHookFn fn) => none
 core/capacity/vehicle_table.cpp: runtime::loader::Installed r = runtime::loader::install(*h, uintptr_t(at), what, fn); => via
 core/capacity/vehicle_table.cpp: add_hook = place(adder, ADD, on_add); => mid binding ADD
