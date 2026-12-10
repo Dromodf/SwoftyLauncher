@@ -312,6 +312,21 @@ class Extensions(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out.count('two plans patch the same bytes'), 2, out)
 
+    def test_overlaps_takes_a_plan_s_hooks(self):
+        hooks = self.write('hooks.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'hook', '', '', 'Some_Function', '.xtls', 'scan', 'a finish hook at its entry'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=hooks, kb=self.exe)
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cmd(relocations.cmd_emit, tsv=hooks)
+        self.assertEqual(out.strip(), '', out)
+        other = self.write('other.tsv', tsv([
+            [hex(BASE + EXT_COUNT + 4), 'disp', '0x0', '', '', '.xtls', 'scan', 'inside the hook of another plan'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_overlaps, tsv=[hooks, other], kb=self.exe)
+        self.assertEqual(code, 1)
+        self.assertIn('two plans patch the same bytes', out)
+
     def test_overlaps_lets_one_plan_share_an_instruction_but_not_a_hooked_span(self):
         path = self.write('plan.tsv', tsv([
             [hex(BASE + EXT_COUNT), 'ext_count', '0xc20', '', '', '.xtls', 'scan', 'count'],

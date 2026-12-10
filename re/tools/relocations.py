@@ -25,8 +25,11 @@ instruction before the step in the same code, which a reviewer reads to see the 
 
 Plans patch code independently, so `overlaps` takes the TSVs of every plan that may apply together and fails when two
 plans patch the same bytes on the KB build, or when a hooked span of one plan (the instructions the 5-byte jump of a
-disp8, imm_wide or extension stub covers) holds another of its accessors. The core refuses a plan the same way at run
-time on every build (`cap::hooked::overlap` in native/src/core/capacity/hooked_logic.hpp).
+disp8, imm_wide or extension stub covers) holds another of its accessors. A `hook` row (va = the instruction a hook of
+the plan starts at, its ready hook or one its finish installs; old and new blank) is not an accessor: check wants it to
+decode in .xtls, emit and fsites skip it, and overlaps treats the bytes its jump covers as hooked. The core refuses a
+plan the same way at run time on every build (`cap::hooked::overlap` in native/src/core/capacity/hooked_logic.hpp; a
+finish registers its hooks with `cap::claim_hook`).
 
 Function-scoped rows (lanes/COMMON.md "Shared mechanisms" item 7 in the GT3 repo): a KB row whose site is
 `<FunctionBinding>+0x<offset>` (the instruction's offset in that function on the KB build) is placed through the
@@ -57,7 +60,7 @@ COLUMNS = ['va', 'field', 'old', 'new', 'site', 'section', 'evidence', 'notes']
 FIELDS = ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'indirect', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')
 WALK_START = re.compile(r'\bwalk start (0x[0-9a-f]+)\b')
 WALK_REACH = 0x1000
-LISTED = ('scan', 'data1', 'write')
+LISTED = ('scan', 'data1', 'write', 'hook')
 HOOKED = ('disp8', 'imm_wide', 'ext_index', 'ext_scaled', 'ext_step')
 JUMP = 5
 OVERLAY_DIR = os.path.join(os.path.dirname(HERE), 'db', 'builds')
@@ -403,7 +406,7 @@ def cmd_check(a):
         i = insn(kb, va)
         why = None
         fs = fn_site(r)
-        if r['field'] in ('data1', 'write'):
+        if r['field'] in ('data1', 'write', 'hook'):
             want = '.data1' if r['field'] == 'data1' else '.xtls'
             if not i:
                 why = 'does not decode'
@@ -418,7 +421,7 @@ def cmd_check(a):
                 why = f'+0x{fs[1]:x} does not start an instruction of {fs[0]}'
             elif missing:
                 why = f'no fsite row for {", ".join(missing)}'
-        if not why and r['field'] not in ('data1', 'write'):
+        if not why and r['field'] not in ('data1', 'write', 'hook'):
             why = field_why(r, i, kb, va)
         if why:
             bad += 1
@@ -434,7 +437,7 @@ def extent(kb, va, field):
     if not i:
         return None
     end = va + i.size
-    while field in HOOKED and end - va < JUMP:
+    while (field in HOOKED or field == 'hook') and end - va < JUMP:
         j = insn(kb, end)
         if not j:
             return None
@@ -448,7 +451,7 @@ def cmd_overlaps(a):
     for path in a.tsv:
         plan = os.path.splitext(os.path.basename(path))[0]
         for r in read_rows(path):
-            if r['field'] not in FIELDS or r['field'] == 'indirect' or not r['va']:
+            if r['field'] not in FIELDS + ('hook',) or r['field'] == 'indirect' or not r['va']:
                 continue
             e = extent(kb, int(r['va'], 16), r['field'])
             if not e:
@@ -462,7 +465,7 @@ def cmd_overlaps(a):
         live = [t for t in live if t[1] > s[0]]
         for t in live:
             same = t[2] == s[2]
-            if same and t[3]['field'] not in HOOKED and s[3]['field'] not in HOOKED:
+            if same and t[3]['field'] not in HOOKED + ('hook',) and s[3]['field'] not in HOOKED + ('hook',):
                 continue
             why = 'a hooked span of one plan holds another accessor' if same else 'two plans patch the same bytes'
             print(f'FAIL {t[2]} {t[3]["va"]} {t[3]["field"]} [0x{t[0]:x}, 0x{t[1]:x}) and {s[2]} {s[3]["va"]} '

@@ -153,6 +153,20 @@ Claims &claims()
     return *all;
 }
 
+// The plan whose finish runs: its accessors' and ready hook's bytes, and the hooks its finish claimed so far, which
+// join the claims once the plan applied.
+struct Finishing {
+    const cap::Plan *plan = nullptr;
+    std::vector<cap::hooked::Extent> extents;
+    Claims hooks;
+};
+
+Finishing &finishing()
+{
+    static auto *now = new Finishing();
+    return *now;
+}
+
 // The other threads of the process while a plan writes.
 struct Frozen {
     HANDLE threads[MAX_THREADS] = {};
@@ -743,7 +757,13 @@ bool apply(const cap::Plan &p)
             return false;
         }
     } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads, ready};
+    finishing().plan = &p;
+    finishing().extents = extents;
+    if (ready_bytes.length)
+        finishing().extents.push_back(ready_bytes);
     cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
+    Finishing finished = std::move(finishing());
+    finishing() = {};
     if (!done)
         drop_ready();
     if (!done) {
@@ -820,6 +840,8 @@ bool apply(const cap::Plan &p)
         claims().add(p.name, pending[i].accessor.site, extents[i]);
     if (ready_bytes.length)
         claims().add(p.name, p.ready, ready_bytes);
+    for (size_t i = 0; i < finished.hooks.extents.size(); i++)
+        claims().add(p.name, finished.hooks.sites[i], finished.hooks.extents[i]);
     unsigned long long where = block;
     const char *what = image ? "block" : "owner";
     uint32_t was = image ? 0 : p.owner.size;
@@ -873,6 +895,29 @@ void apply_all()
 namespace swofty_core::capacity {
 
 bool applied(const Plan &p) { return state_of(p) != nullptr; }
+
+bool claim_hook(const Plan &p, const char *site, uint64_t at, uint64_t length)
+{
+    Finishing &f = finishing();
+    hooked::Extent e{at, uint32_t(length), 0};
+    std::span<const hooked::Extent> mine(&e, 1);
+    size_t a = 0, b = 0;
+    char why[ERROR_SIZE] = {};
+    if (f.plan != &p)
+        std::snprintf(why, sizeof why, "is claimed outside the plan's finish");
+    else if (hooked::overlap(mine, claims().extents, a, b))
+        std::snprintf(why, sizeof why, "its bytes are patched by %s's accessor %s already", claims().plans[b], claims().sites[b]);
+    else if (hooked::overlap(mine, f.extents, a, b))
+        std::snprintf(why, sizeof why, "its bytes hold an accessor of the plan");
+    else if (hooked::overlap(mine, f.hooks.extents, a, b))
+        std::snprintf(why, sizeof why, "its bytes hold the plan's hook %s", f.hooks.sites[b]);
+    if (why[0]) {
+        swofty::log("[cap] %s: the hook at %s (0x%llx): %s", p.name, site, (unsigned long long)at, why);
+        return false;
+    }
+    f.hooks.add(p.name, site, e);
+    return true;
+}
 
 bool decode(uint64_t at, Decoded &d) { return decode_insn(at, d); }
 
