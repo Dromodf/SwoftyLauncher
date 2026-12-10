@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <span>
 
 // Relocation plans: grow an owner object or move part of a static array to a core block, and patch every instruction
@@ -81,6 +82,8 @@ struct Plan {
     Owner owner;
     std::span<const Move> moves;
     std::span<const Accessor> accessors;
+    // The name of a plan listed before this one that must have applied first (lanes/COMMON.md item 9), or none.
+    const char *after = nullptr;
     std::span<const Scan> scans = {};
     // Runs once every field is written, with the owner's old address and its block: a plan whose old owner other code
     // keeps reading installs what keeps that copy current here. False puts every written field back and refuses the
@@ -94,6 +97,25 @@ struct Layout {
     uint32_t size = 0;
     std::array<uint32_t, MAX_MOVES> offset = {};
 };
+
+enum class After : uint8_t {
+    ok,
+    not_listed,
+    not_applied,
+};
+
+// Whether plans[i] may apply: its `after` names a plan listed before it whose applied[j] is true. applied holds at least
+// i entries.
+inline After after_state(std::span<const Plan *const> plans, size_t i, std::span<const bool> applied)
+{
+    const char *after = plans[i] ? plans[i]->after : nullptr;
+    if (!after)
+        return After::ok;
+    for (size_t j = 0; j < i && j < applied.size(); j++)
+        if (plans[j] && plans[j]->name && std::strcmp(plans[j]->name, after) == 0)
+            return applied[j] ? After::ok : After::not_applied;
+    return After::not_listed;
+}
 
 inline uint32_t align16(uint32_t v) { return (v + 15u) & ~15u; }
 

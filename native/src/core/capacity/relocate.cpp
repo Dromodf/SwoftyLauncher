@@ -3,7 +3,6 @@
 #include "core/capacity/rip_scan.hpp"
 #include "core/runtime/loader/bindings.hpp"
 #include "core/runtime/runtime.hpp"
-#include "core/runtime/stage.hpp"
 
 #include <windows.h>
 
@@ -59,11 +58,13 @@ constinit size_t state_count = 0;
 // The other threads of the process while a plan writes.
 struct Frozen {
     HANDLE threads[MAX_THREADS] = {};
+    DWORD ids[MAX_THREADS] = {};
     size_t count = 0;
     bool complete = true;
 };
 
 constinit Frozen frozen;
+constexpr int FREEZE_PASSES = 8;
 
 // One instruction the plan writes: a listed accessor at its resolved site, or one a scan found (its site name is the
 // scan's).
@@ -184,36 +185,54 @@ void thaw()
     frozen.count = 0;
 }
 
-// Suspends every other thread of the process; complete is false when one could not be stopped. GetThreadContext waits
-// for each suspension to take effect.
+bool held(DWORD id)
+{
+    for (size_t i = 0; i < frozen.count; i++)
+        if (frozen.ids[i] == id)
+            return true;
+    return false;
+}
+
+// Suspends every other thread of the process, taking a new snapshot until one shows no thread it has not held, so a
+// thread started meanwhile is held too. complete is false when a thread could not be opened (other than one that
+// exited) or stopped. GetThreadContext waits for each suspension to take effect.
 bool freeze()
 {
     frozen.count = 0;
     frozen.complete = true;
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE)
-        return frozen.complete = false;
-    THREADENTRY32 t{};
-    t.dwSize = sizeof t;
     DWORD pid = GetCurrentProcessId(), self = GetCurrentThreadId();
-    for (BOOL more = Thread32First(snap, &t); more; more = Thread32Next(snap, &t)) {
-        if (t.th32OwnerProcessID != pid || t.th32ThreadID == self)
-            continue;
-        HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, t.th32ThreadID);
-        if (!h)
-            continue;
-        if (frozen.count == MAX_THREADS || SuspendThread(h) == DWORD(-1)) {
-            CloseHandle(h);
-            frozen.complete = false;
-            continue;
+    for (int pass = 0; pass < FREEZE_PASSES; pass++) {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if (snap == INVALID_HANDLE_VALUE)
+            return frozen.complete = false;
+        size_t before = frozen.count;
+        THREADENTRY32 t{};
+        t.dwSize = sizeof t;
+        for (BOOL more = Thread32First(snap, &t); more; more = Thread32Next(snap, &t)) {
+            if (t.th32OwnerProcessID != pid || t.th32ThreadID == self || held(t.th32ThreadID))
+                continue;
+            HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, t.th32ThreadID);
+            if (!h) {
+                if (GetLastError() != ERROR_INVALID_PARAMETER)
+                    frozen.complete = false;
+                continue;
+            }
+            if (frozen.count == MAX_THREADS || SuspendThread(h) == DWORD(-1)) {
+                CloseHandle(h);
+                frozen.complete = false;
+                continue;
+            }
+            frozen.ids[frozen.count] = t.th32ThreadID;
+            frozen.threads[frozen.count++] = h;
+            CONTEXT c{};
+            c.ContextFlags = CONTEXT_CONTROL;
+            GetThreadContext(h, &c);
         }
-        frozen.threads[frozen.count++] = h;
-        CONTEXT c{};
-        c.ContextFlags = CONTEXT_CONTROL;
-        GetThreadContext(h, &c);
+        CloseHandle(snap);
+        if (frozen.count == before)
+            return frozen.complete;
     }
-    CloseHandle(snap);
-    return frozen.complete;
+    return frozen.complete = false;
 }
 
 // Fills x.encoded and x.span for a hooked accessor, or says in x.patch.error why it cannot be hooked.
@@ -538,11 +557,25 @@ void apply_all()
         swofty::log("[cap] relocations off (SWOFTY_CAPACITY=%s)", value);
         return;
     }
-    cap::run_scans(cap::plans());
+    std::span<const cap::Plan *const> list = cap::plans();
+    std::unique_ptr<bool[]> ok(new bool[list.size()]());
+    cap::run_scans(list);
     size_t done = 0;
-    for (const cap::Plan *p : cap::plans())
-        done += p && apply(*p);
-    swofty::log("[cap] vehicle capacity %u: %zu of %zu relocation plans applied", cap::VEHICLES, done, cap::plans().size());
+    for (size_t i = 0; i < list.size(); i++) {
+        if (!list[i])
+            continue;
+        cap::After after = cap::after_state(list, i, std::span<const bool>(ok.get(), i));
+        if (after != cap::After::ok) {
+            char why[cap::ERROR_SIZE];
+            const char *state = after == cap::After::not_listed ? "is not listed before it" : "was not applied";
+            std::snprintf(why, sizeof why, "after %s, which %s", list[i]->after, state);
+            refuse(*list[i], nullptr, why);
+            continue;
+        }
+        ok[i] = apply(*list[i]);
+        done += ok[i];
+    }
+    swofty::log("[cap] vehicle capacity %u: %zu of %zu relocation plans applied", cap::VEHICLES, done, list.size());
 }
 
 }
@@ -569,6 +602,6 @@ uint64_t block_of(const Plan &p)
 
 namespace runtime {
 
-void capacity_setup() { when_code_ready("capacity relocations", apply_all); }
+void capacity_setup() { apply_all(); }
 
 }

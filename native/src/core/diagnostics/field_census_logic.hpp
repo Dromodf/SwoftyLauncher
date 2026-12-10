@@ -13,6 +13,7 @@ constexpr size_t MAX_WATCHES = 8;
 constexpr size_t NAME_SIZE = 16;
 constexpr uint32_t MAX_SPAN = 0x10000;
 constexpr size_t SLOTS = 4096;
+constexpr size_t MAX_KEYS = 16;
 constexpr uint64_t RIP_LIMIT = uint64_t(1) << 40;
 constexpr uint8_t KIND_READ = 1;
 constexpr uint8_t KIND_WRITE = 2;
@@ -22,6 +23,7 @@ struct Watch {
     char name[NAME_SIZE] = {};
     uint64_t at = 0;
     bool deref = false;
+    char key[NAME_SIZE] = {};
     uint32_t lo = 0;
     uint32_t hi = 0;
 };
@@ -42,6 +44,11 @@ inline bool number(const char *&p, uint64_t &out)
     return true;
 }
 
+inline bool key_char(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+}
+
 inline bool parse(const char *text, Spec &out, char *error, size_t n)
 {
     out = Spec{};
@@ -59,21 +66,36 @@ inline bool parse(const char *text, Spec &out, char *error, size_t n)
             p++;
         }
         if (!len || *p != ':') {
-            std::snprintf(error, n, "watch %zu: expected name:[*]address:lo:hi", out.count + 1);
+            std::snprintf(error, n, "watch %zu: expected name:[*]address:lo:hi or name:@key:lo:hi", out.count + 1);
             return false;
         }
         p++;
-        if (*p == '*') {
-            w.deref = true;
-            p++;
-        }
         uint64_t at = 0, lo = 0, hi = 0;
-        if (!number(p, at) || *p++ != ':' || !number(p, lo) || *p++ != ':' || !number(p, hi)) {
-            std::snprintf(error, n, "watch %s: expected name:[*]address:lo:hi", w.name);
-            return false;
+        if (*p == '@') {
+            size_t k = 0;
+            for (p++; key_char(*p); p++) {
+                if (k + 1 == NAME_SIZE) {
+                    std::snprintf(error, n, "watch %s: a key has at most %zu characters", w.name, NAME_SIZE - 1);
+                    return false;
+                }
+                w.key[k++] = *p;
+            }
+            if (!k || *p++ != ':' || !number(p, lo) || *p++ != ':' || !number(p, hi)) {
+                std::snprintf(error, n, "watch %s: expected name:@key:lo:hi", w.name);
+                return false;
+            }
+        } else {
+            if (*p == '*') {
+                w.deref = true;
+                p++;
+            }
+            if (!number(p, at) || *p++ != ':' || !number(p, lo) || *p++ != ':' || !number(p, hi)) {
+                std::snprintf(error, n, "watch %s: expected name:[*]address:lo:hi", w.name);
+                return false;
+            }
         }
-        if (!at || hi <= lo || hi - lo > MAX_SPAN || hi > MAX_SPAN) {
-            std::snprintf(error, n, "watch %s: needs an address and 0 <= lo < hi <= 0x%x", w.name, MAX_SPAN);
+        if ((!at && !w.key[0]) || hi <= lo || hi - lo > MAX_SPAN || hi > MAX_SPAN) {
+            std::snprintf(error, n, "watch %s: needs an address or a key and 0 <= lo < hi <= 0x%x", w.name, MAX_SPAN);
             return false;
         }
         w.at = at;
@@ -174,6 +196,52 @@ private:
     std::atomic<uint32_t> hits_[SLOTS] = {};
     std::atomic<uint8_t> kinds_[SLOTS] = {};
     std::atomic<bool> logged_[SLOTS] = {};
+    std::atomic<uint64_t> dropped_{0};
+};
+
+// Objects published by core code under a key, for `@key` watches. Lock free and allocation free: publish may run on any
+// thread, inside a hook. A key is kept by pointer (a string literal); the latest publish of a key wins, 0 withdraws.
+class Board {
+public:
+    bool publish(const char *key, uint64_t object)
+    {
+        if (!key || !*key)
+            return false;
+        for (Slot &s : slots_) {
+            const char *k = s.key.load(std::memory_order_acquire);
+            if (!k) {
+                const char *expected = nullptr;
+                k = s.key.compare_exchange_strong(expected, key, std::memory_order_acq_rel) ? key : expected;
+            }
+            if (k == key || std::strcmp(k, key) == 0) {
+                s.object.store(object, std::memory_order_release);
+                return true;
+            }
+        }
+        dropped_.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+
+    uint64_t find(const char *key) const
+    {
+        for (const Slot &s : slots_) {
+            const char *k = s.key.load(std::memory_order_acquire);
+            if (!k)
+                return 0;
+            if (std::strcmp(k, key) == 0)
+                return s.object.load(std::memory_order_acquire);
+        }
+        return 0;
+    }
+
+    uint64_t dropped() const { return dropped_.load(std::memory_order_relaxed); }
+
+private:
+    struct Slot {
+        std::atomic<const char *> key{nullptr};
+        std::atomic<uint64_t> object{0};
+    };
+    Slot slots_[MAX_KEYS];
     std::atomic<uint64_t> dropped_{0};
 };
 

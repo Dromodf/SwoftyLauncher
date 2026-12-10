@@ -144,6 +144,26 @@ static void commit_tests()
     expect(!c && !c.restored && bad_restore.log == "Fw0w2w4Te1e3d1Fr4r2r0T", "a failed undo write still tries the others");
 }
 
+static void after_tests()
+{
+    static const cap::Plan system{.name = "pit system"};
+    static const cap::Plan manager{.name = "pit manager", .after = "pit system"};
+    static const cap::Plan early{.name = "early", .after = "pit manager"};
+    static const cap::Plan lost{.name = "lost", .after = "nowhere"};
+    const cap::Plan *const list[] = {&early, &system, &manager, &lost};
+    std::span<const cap::Plan *const> plans(list);
+    const bool none[4] = {}, system_only[4] = {false, true, false, false};
+    expect(cap::after_state(plans, 1, std::span<const bool>(none, 1)) == cap::After::ok, "a plan without after may apply");
+    expect(cap::after_state(plans, 2, std::span<const bool>(system_only, 2)) == cap::After::ok,
+           "a plan applies after the plan it names applied");
+    expect(cap::after_state(plans, 2, std::span<const bool>(none, 2)) == cap::After::not_applied,
+           "a plan whose named plan did not apply is refused");
+    expect(cap::after_state(plans, 0, std::span<const bool>(none, 0)) == cap::After::not_listed,
+           "a plan named only later in the list does not count");
+    expect(cap::after_state(plans, 3, std::span<const bool>(system_only, 3)) == cap::After::not_listed,
+           "an unknown name is refused");
+}
+
 int main()
 {
     cap::Layout l = cap::layout(HEAP);
@@ -152,7 +172,7 @@ int main()
     expect(l.size == 0x3c0, "the owner grows to 0x3c0 bytes");
     expect(cap::moved(HEAP, l, 0x180) == 0x2b0 && cap::moved(HEAP, l, 0x270) == 0x2b8 + 0xe8,
            "a moved byte keeps its place in its field");
-    expect(cap::moved(HEAP, l, 0xb0 + 8 * 40) == 0xb0 + 8 * 40, "a byte outside every move stays");
+    expect(cap::moved(HEAP, l, 0xb0 + 8 * 10) == 0xb0 + 8 * 10, "a byte outside every move stays");
 
     cap::Where w{0x1407e82b4, 0x140000000, 0, 0};
     cap::Patch p = cap::patch(HEAP, l, {"site_size", cap::Field::imm, 0x290}, imm(0x290, 4, 32), w);
@@ -243,6 +263,7 @@ int main()
     expect(!cap::layout(PAST).ok, "a move past the owner is refused");
 
     commit_tests();
+    after_tests();
 
     if (failed) {
         std::printf("%d failed\n", failed);

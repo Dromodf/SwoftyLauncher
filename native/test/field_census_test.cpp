@@ -97,6 +97,38 @@ int main()
     }
     expect(fc::kind_of(0) == fc::KIND_READ && fc::kind_of(1) == fc::KIND_WRITE && fc::kind_of(8) == fc::KIND_EXECUTE,
            "access codes map to kinds");
+    {
+        fc::Spec s;
+        bool ok = fc::parse("pit:@pit.sys:0x60:0x320,mgr:@pit.mgr:0:0xca0,vs:*0x146ce86b0:0xb0:0x290", s, error, sizeof error);
+        expect(ok && s.count == 3, "published and global watches parse together");
+        expect(!std::strcmp(s.watches[0].key, "pit.sys") && !s.watches[0].at && !s.watches[0].deref &&
+                   s.watches[0].lo == 0x60 && s.watches[0].hi == 0x320,
+               "a published watch keeps its key and range");
+        expect(!s.watches[2].key[0] && s.watches[2].deref, "a global watch has no key");
+        expect(!fc::parse("x:@:0:8", s, error, sizeof error), "an empty key is refused");
+        expect(!fc::parse("x:@pit.sys:0x20:0x10", s, error, sizeof error), "a published watch needs lo below hi");
+        expect(!fc::parse("x:@pit/sys:0:8", s, error, sizeof error), "a key character outside [A-Za-z0-9._-] is refused");
+        expect(!fc::parse("x:@key.of.16.chars_:0:8", s, error, sizeof error) && std::strstr(error, "at most 15"),
+               "a key longer than 15 characters is refused, not cut");
+        expect(fc::parse("x:@key.of.15.chars:0:8", s, error, sizeof error), "a 15-character key parses");
+    }
+    {
+        auto b = std::make_unique<fc::Board>();
+        expect(!b->find("pit.sys"), "nothing is published at first");
+        expect(b->publish("pit.sys", 0x2000) && b->publish("pit.mgr", 0x3000), "two keys publish");
+        expect(b->find("pit.sys") == 0x2000 && b->find("pit.mgr") == 0x3000, "each key finds its object");
+        char key[] = "pit.sys";
+        expect(b->publish(key, 0x4000) && b->find("pit.sys") == 0x4000, "the latest publish of a key wins, by text");
+        expect(b->publish("pit.sys", 0) && !b->find("pit.sys") && b->find("pit.mgr") == 0x3000, "0 withdraws one key");
+        expect(!b->publish(nullptr, 1) && !b->publish("", 1), "a key is needed");
+        static char keys[14][4];
+        for (int i = 0; i < 14; i++) {
+            std::snprintf(keys[i], sizeof keys[i], "k%d", i + 2);
+            b->publish(keys[i], 1);
+        }
+        expect(b->dropped() == 0 && b->find("k15") == 1, "16 keys fit");
+        expect(!b->publish("k16", 1) && b->dropped() == 1 && !b->find("k16"), "a 17th key is dropped and counted");
+    }
 
     if (failed) {
         std::printf("%d failed\n", failed);
