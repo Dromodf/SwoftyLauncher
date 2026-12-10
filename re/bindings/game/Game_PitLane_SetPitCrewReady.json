@@ -42,7 +42,7 @@
  "verify": [
   {
    "date": "2026-12-10",
-   "verifier": "gt3-v1-pit",
+   "verifier": "gt3-vp",
    "kind": "func",
    "item": "Game_PitLane_SetPitCrewReady",
    "claimed": "L2",
@@ -91,7 +91,7 @@
    "digest": "b46c692bdd14f79b4cc62cd82ad25ce5f37c3ff0a9ac6c0135242848e85543ae"
   },
   {
-   "by": "gt3-v1-pit",
+   "by": "gt3-vp",
    "date": "2026-12-10",
    "tool": "binding.py verify",
    "exe": {
@@ -110,7 +110,7 @@
    "digest": "7d525c16e708f60292bde0a0ed8949d5573a05fb83cf9424dfa6a31432beb5d4"
   },
   {
-   "by": "gt3-v1-pit",
+   "by": "gt3-vp",
    "date": "2026-12-10",
    "tool": "binding.py verify",
    "exe": {
