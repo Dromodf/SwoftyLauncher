@@ -502,6 +502,8 @@ inline constexpr address<"Sess_GarageState_OnStateExit"> Sess_GarageState_OnStat
 inline constexpr address<"Sess_GarageState_RefreshHudVisibility"> Sess_GarageState_RefreshHudVisibility{}; // L2 experimental
 inline constexpr address<"Sess_Garage_HasPendingName"> Sess_Garage_HasPendingName{}; // L2 experimental
 inline constexpr address<"Sess_Get_CarDriverName"> Sess_Get_CarDriverName{}; // L2 experimental
+using Sess_Get_CarScaledTrackOrPracticeMetric_t = float(void *self, uint8_t carIdx, void *trackKey);
+inline constexpr fn<"Sess_Get_CarScaledTrackOrPracticeMetric", Sess_Get_CarScaledTrackOrPracticeMetric_t> Sess_Get_CarScaledTrackOrPracticeMetric{}; // L2 experimental
 using Sess_Get_CurrentContentSetName_t = NeInlineStr128 *(NeInlineStr128 *out);
 inline constexpr fn<"Sess_Get_CurrentContentSetName", Sess_Get_CurrentContentSetName_t> Sess_Get_CurrentContentSetName{}; // L2 experimental
 using Sess_Get_PlayerVehicleIndex_t = uint8_t(void *ctx, int local_player);

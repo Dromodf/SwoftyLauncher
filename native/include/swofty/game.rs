@@ -5414,6 +5414,8 @@ pub type Sess_GameWeatherSystem_SetupSession_t =
     unsafe extern "C" fn(ws: *mut c_void, settings: *mut c_void, config: *mut c_void);
 pub type Sess_GameWeatherSystem_UpdateRandomSeed_t =
     unsafe extern "C" fn(ws: *mut c_void, seed: u32, weekend: u32);
+pub type Sess_Get_CarScaledTrackOrPracticeMetric_t =
+    unsafe extern "C" fn(self_: *mut c_void, carIdx: u8, trackKey: *mut c_void) -> f32;
 pub type Sess_Get_CurrentContentSetName_t =
     unsafe extern "C" fn(out: *mut NeInlineStr128) -> *mut NeInlineStr128;
 pub type Sess_Get_PlayerVehicleIndex_t = unsafe extern "C" fn(ctx: *mut c_void, local_player: c_int) -> u8;
@@ -19530,6 +19532,11 @@ pub mod bindings {
     };
     pub const Sess_Get_CarDriverName: Binding = Binding {
         id: "Sess_Get_CarDriverName",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Sess_Get_CarScaledTrackOrPracticeMetric: Binding = Binding {
+        id: "Sess_Get_CarScaledTrackOrPracticeMetric",
         kind: "func",
         status: Status::Experimental,
     };

@@ -39,7 +39,18 @@
   "made_on_target": "0x1436b0be0",
   "twin": "made on steam-26566308; the target 0x1436b0be0 is KB 0x1436ae650: Sess_Get_VehicleTrackFactor (0x36b0a00) and Sess_RaceStrategy_SortCandidatesA (0x36bc9a0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vv",
+   "kind": "func",
+   "item": "Sess_Get_CarScaledTrackOrPracticeMetric",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1436ae650.c;xref:0x1414e82f9,0x14176c19f,0x141d6a2c8,0x142d0466d,0x142fdac72,0x142fdacda,0x1490d3c63,0x1490d50ee",
+   "notes": "V283017 blind L2 check from my own capstone disasm of the KB exe (pdata 0x1436ae650-0x1436ae7b0, 93 insns) against the lead's L2 decomp export 1436ae650.c (sha256 OK); I read only the record. The proto holds: rcx self, dl carIdx (movzx edi,bl, so uint8_t), r8 trackKey passed on as rdx to Game_TrackData_GetTrack 0x142e60e00 with r8 = &query at rsp+0x24, result in xmm0. Query: 6 bytes (dword rsp+0x24, word rsp+0x28) zeroed unless [[self+0xd0]+0x88] and its +0x260 are non-null, else [vtable+0xc8](obj, &query). The track is used at 0x1436ae6ff ([rax+0xf0]) with no null check. Factor: xmm7 = 1.0 (0x145381184 = 0x3f800000); cmp [rcx+0x180],rdi / jbe is an unsigned qword bound; the slot [rcx+rdi*8+0xb0] and its +0x58 are null-checked, then vmovd xmm7 of (block+0x38 xor block+0x40), a bit reinterpret, not a conversion (the decomp's (float) cast reads like one). CORRECTION: the +0x548 block is not null-checked (0x1436ae6ee loads it, 0x1436ae6f5 reads it), so \"all non-null\" overstates the guard: a null block faults, it does not fall back to 1.0. The practice override is as stated: [self+0x70] != 0, both vectors non-empty, carIdx below both sizes (sar 3), both entries non-null, slot 0 of the entry called twice (the entry re-read and null-checked in between) and compared with lea 0x1461015c8, then 0x1436a3750([entry+0x10], &rsp+0x2c), and vcmpltss 0<v with vblendvps picks factor*v. Census steam: 8 calls from 7 functions, exactly the 8 xrefs; no jumps, lea or pointers. At 0x142d0466d and 0x14176c19f the caller adds -0.1 (0x1454c0230 = 0xbdcccccd) to [[car+0x540]+0x100], passes [car+0xe8], then vdivss by the result, zeroed unless both are > 0, so per-lap fuel use fits. All four builds: sig unique, the same 93 insns with 0 differing, at 0x1436b0be0 (steam 1.0.145), 0x14369e890 (EA 1.0.141) and 0x1436a0e20 (EA 1.0.145); the GetTrack calls go to 0x142e63390, 0x142e54b40 and 0x142e570d0, each what Game_TrackData_GetTrack's own sig resolves to there; 1.0 on all; the 0x1436a3750 callee and the type key move with the function (0x1436a5ce0/0x1461035c8, 0x143693990/0x146237248, 0x143695f20/0x14623a248). Id set to V283017 by hand as the lead assigned: this base has no #1927 rows yet, so kb.py handed out V283000, which #1927 holds."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
@@ -78,6 +89,44 @@
    },
    "sigcheck": "passed",
    "digest": "7f99f8dc0fcd21b5d349e9ee4134cb3c2d02fb1cb0cf434eb6e7ea25280d556b"
+  },
+  {
+   "by": "gt3-vv",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1436ae650",
+    "target": "0x1436ae650"
+   },
+   "sigcheck": "passed",
+   "digest": "7f99f8dc0fcd21b5d349e9ee4134cb3c2d02fb1cb0cf434eb6e7ea25280d556b"
+  },
+  {
+   "by": "gt3-vv",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1436b0be0",
+    "target": "0x1436b0be0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b366ce78586786ef05d539245a4d3d7823b981e16f0697c9e53aed26bfce0f20"
   }
  ]
 }
