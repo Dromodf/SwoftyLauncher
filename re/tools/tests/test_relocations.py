@@ -232,3 +232,72 @@ class FunctionScoped(unittest.TestCase):
         code, out = self.run_cmd(relocations.cmd_fsites, tsv=path, kb=self.kb, image=self.images)
         self.assertEqual(code, 1)
         self.assertIn('not an instruction of a KB function', out)
+
+
+EXT_COUNT = 0x1000     # cmp [rcx+0xc20], rbx
+EXT_INDEX = 0x1010     # imul r14, rbx, 0x70
+EXT_SCALED = 0x1020    # mov r9, [rcx+r8+0xb0]
+WALK = 0x1030          # lea rbx, [rsi+0x50]
+EXT_STEP = 0x1040      # add rbx, 0x70
+OTHER_STEP = 0x1050    # add rbx, 0x10
+
+
+def extension_image():
+    xtls = page((EXT_COUNT - 0x1000, bytes.fromhex('483999200c0000')),
+                (EXT_INDEX - 0x1000, bytes.fromhex('4c6bf370')),
+                (EXT_SCALED - 0x1000, bytes.fromhex('4e8b8c01b0000000')),
+                (WALK - 0x1000, bytes.fromhex('488d5e50')),
+                (EXT_STEP - 0x1000, bytes.fromhex('4883c370')),
+                (OTHER_STEP - 0x1000, bytes.fromhex('4883c310')))
+    return pe({'.xtls': (0x1000, CODE, xtls), '.rdata': (0x3000, DATA, page())})
+
+
+class Extensions(unittest.TestCase):
+    write = Relocations.write
+    run_cmd = Relocations.run_cmd
+    tearDown = Relocations.tearDown
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.exe = os.path.join(self.dir.name, 'F1_25.exe')
+        with open(self.exe, 'wb') as f:
+            f.write(extension_image())
+
+    def test_check_passes_extension_rows(self):
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'ext_count', '0xc20', '', '', '.xtls', 'scan', 'count'],
+            [hex(BASE + EXT_INDEX), 'ext_index', '0x70', '', '', '.xtls', 'scan', 'record offset'],
+            [hex(BASE + EXT_SCALED), 'ext_scaled', '0xb0', '', '', '.xtls', 'scan', 'byte offset read'],
+            [hex(BASE + EXT_STEP), 'ext_step', '0x70', '', '', '.xtls', 'scan', f'walk start {hex(BASE + WALK)}: rbx = rsi+0x50'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.exe)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count('ok  '), 4)
+
+    def test_check_refuses_extension_rows_that_do_not_hold(self):
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'ext_count', '0xc28', '', '', '.xtls', 'scan', 'wrong count offset'],
+            [hex(BASE + EXT_STEP), 'ext_index', '0x70', '', '', '.xtls', 'scan', 'not an imul'],
+            [hex(BASE + EXT_COUNT), 'ext_scaled', '0xc20', '', '', '.xtls', 'scan', 'not indexed'],
+            [hex(BASE + OTHER_STEP), 'ext_step', '0x70', '', '', '.xtls', 'scan', f'walk start {hex(BASE + WALK)}'],
+            [hex(BASE + EXT_STEP), 'ext_step', '0x70', '', '', '.xtls', 'scan', 'no walk start'],
+            [hex(BASE + EXT_STEP), 'ext_step', '0x70', '', '', '.xtls', 'scan', f'walk start {hex(BASE + OTHER_STEP)}'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.exe)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count('FAIL'), 6, out)
+        self.assertIn('has no displacement of 0xc28', out)
+        self.assertIn('is not an imul by 0x70', out)
+        self.assertIn('has no indexed memory operand at 0xc20', out)
+        self.assertIn('is not a step of 0x70', out)
+        self.assertIn('do not name the walk start', out)
+        self.assertIn('is not an instruction before the step', out)
+
+    def test_emit_writes_extension_rows(self):
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + EXT_COUNT), 'ext_count', '0xc20', '', 'site_Count', '.xtls', 'scan', ''],
+            [hex(BASE + EXT_STEP), 'ext_step', '0x70', '', 'site_Step', '.xtls', 'scan', f'walk start {hex(BASE + WALK)}'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_emit, tsv=path)
+        self.assertEqual(out.splitlines(), ['    {"site_Count", cap::Field::ext_count, 0xc20},',
+                                            '    {"site_Step", cap::Field::ext_step, 0x70},'])

@@ -14,6 +14,14 @@ instruction reaches the field through a pointer it computed, which needs reading
 hex: the displacement, the rip target's offset from the owner, or the immediate), new (blank to derive, or an
 expression in VEHICLES), site (the binding name once registered), section, evidence, notes.
 
+Extension table rows (lanes/COMMON.md item 11; native/README.md "Capacity relocations") name the site of a table whose
+ids past its stock capacity live in the owner's extension: `ext_count` (a displacement of the game's count, old = the
+count's offset), `ext_index` (an imul by the stride, old = the stride), `ext_scaled` (one indexed memory operand, old =
+its displacement inside the stock table, the index an id or a byte offset) and `ext_step` (a walk's `add p, stride` or
+`lea p, [p + stride]`, old = the stride). A step stub moves a pointer only at a stock end that holds its own owner's
+tag, so an ext_step row's notes name the instruction that points the walk at its owner, `walk start 0x<va>`, an
+instruction before the step in the same code, which a reviewer reads to see the walk stays in one owner.
+
 Function-scoped rows (lanes/COMMON.md "Shared mechanisms" item 7 in the GT3 repo): a KB row whose site is
 `<FunctionBinding>+0x<offset>` (the instruction's offset in that function on the KB build) is placed through the
 function's binding, and has one row per other build with field `fsite`: `va` = the KB row's va, `old` = the offset on
@@ -40,7 +48,9 @@ sys.path.insert(0, HERE)
 import bindverify
 
 COLUMNS = ['va', 'field', 'old', 'new', 'site', 'section', 'evidence', 'notes']
-FIELDS = ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'indirect')
+FIELDS = ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'indirect', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')
+WALK_START = re.compile(r'\bwalk start (0x[0-9a-f]+)\b')
+WALK_REACH = 0x1000
 LISTED = ('scan', 'data1', 'write')
 OVERLAY_DIR = os.path.join(os.path.dirname(HERE), 'db', 'builds')
 OVERLAYS = {'steam-26566308': 'steam_1_0_145', 'ea': 'ea', 'ea-1-0-145': 'ea_1_0_145'}
@@ -315,6 +325,39 @@ def field_why(r, i, kb, va):
             return f'not a disp{8 * want} of {r["old"]}'
     elif r['field'] == 'rip' and not any(m[1] for m in mem_operands(i)):
         return 'not rip-relative'
+    elif r['field'].startswith('ext_'):
+        return extension_why(r, i, kb, va)
+    return None
+
+
+def imm_is(i, kb, va, old):
+    return i.imm_size != 0 and old & ((1 << (8 * i.imm_size)) - 1) == int.from_bytes(kb.read(va + i.imm_offset, i.imm_size), 'little')
+
+
+def extension_why(r, i, kb, va):
+    """Why an extension table row does not hold at its instruction, or None."""
+    old = int(r['old'], 16)
+    mems = mem_operands(i)
+    if r['field'] == 'ext_count':
+        if i.disp_size not in (1, 4) or int.from_bytes(kb.read(va + i.disp_offset, i.disp_size), 'little', signed=True) != old:
+            return f'has no displacement of {r["old"]}'
+    elif r['field'] == 'ext_index':
+        if i.mnemonic != 'imul' or not imm_is(i, kb, va, old):
+            return f'is not an imul by {r["old"]}'
+    elif r['field'] == 'ext_scaled':
+        if len(mems) != 1 or not mems[0][2] or mems[0][1] or mems[0][0] != old:
+            return f'has no indexed memory operand at {r["old"]}'
+    elif r['field'] == 'ext_step':
+        add = i.mnemonic == 'add' and not mems and imm_is(i, kb, va, old)
+        lea = i.mnemonic == 'lea' and len(mems) == 1 and not mems[0][1] and not mems[0][2] and mems[0][0] == old
+        if not add and not lea:
+            return f'is not a step of {r["old"]}'
+        m = WALK_START.search(r['notes'])
+        if not m:
+            return 'its notes do not name the walk start (walk start 0x<va>), the instruction that points it at its owner'
+        start = int(m.group(1), 16)
+        if not 0 < va - start <= WALK_REACH or not insn(kb, start) or kb.sec_of(start) != '.xtls':
+            return f'walk start {m.group(1)} is not an instruction before the step in its code'
     return None
 
 
@@ -377,7 +420,7 @@ def cmd_check(a):
 
 
 def cmd_emit(a):
-    names = {'disp': 'disp', 'disp8': 'disp8', 'rip': 'rip', 'imm': 'imm', 'imm_wide': 'imm_wide'}
+    names = {f: f for f in ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')}
     rows = read_rows(a.tsv)
     builds = {}
     for r in rows:
