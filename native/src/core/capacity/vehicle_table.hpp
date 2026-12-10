@@ -18,6 +18,6 @@ struct VehicleTable {
 
 // Where the core reads the game's cars: the plan's block once it applied (every car, up to VEHICLES), else the game's
 // g_Sess_VehicleTable and g_Sess_VehicleCount (up to 32). Both zero when the bindings do not resolve.
-VehicleTable vehicle_table();
+VehicleTable live_vehicle_table();
 
 }

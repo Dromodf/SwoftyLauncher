@@ -144,7 +144,7 @@ void armed()
     car_table = runtime::build_proof::proven_on(live_car::CAR_TABLE, runtime::running_build());
     wheel_fields = runtime::build_proof::proven_on(live_car::WHEEL_FIELDS, runtime::running_build());
     if (car_table && swofty::api) {
-        swofty_core::capacity::VehicleTable t = swofty_core::capacity::vehicle_table();
+        swofty_core::capacity::VehicleTable t = swofty_core::capacity::live_vehicle_table();
         vehicle_table = t.table;
         vehicle_count = t.count;
     }

@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 
-// The vehicle table plan and its mirror (vehicle_table_logic.hpp). The plan's `after` hooks the game's two writers of the
+// The vehicle table plan and its mirror (vehicle_table_logic.hpp). The plan's `finish` hooks the game's two writers of the
 // table, both under the critical section at 0x146ce86a8 on the KB build:
 //   site_Car_RegisterVehicleId (mov [rdi+0xe8], al): al = the new car's id (the count before it), rdi = its CarLive;
 //     the count byte and the slot are written by the next instructions.
@@ -196,10 +196,10 @@ constinit const Plan vehicle_table_plan{
     .moves = vt::MOVES,
     .accessors = {},
     .scans = vt::SCANS,
-    .after = keep_mirror,
+    .finish = keep_mirror,
 };
 
-VehicleTable vehicle_table()
+VehicleTable live_vehicle_table()
 {
     if (uint64_t at = block_of(vehicle_table_plan))
         return {at + vt::TABLE_AT, at + vt::COUNT_AT};

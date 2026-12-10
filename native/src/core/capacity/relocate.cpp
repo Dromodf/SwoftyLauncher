@@ -485,7 +485,7 @@ bool apply(const cap::Plan &p)
             return refuse(p, nullptr, ops.why ? ops.why : "a game thread could not be suspended");
         return refuse(p, site, "could not be written; every write before it undone");
     }
-    if (p.after && !p.after(owner, block)) {
+    if (p.finish && !p.finish(owner, block)) {
         // Code may have run through the block and the hooks since the thaw, so both are kept.
         for (size_t i = 0; i < pending.size(); i++)
             if (pending[i].patch.hooked)

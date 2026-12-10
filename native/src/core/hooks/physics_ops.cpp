@@ -993,7 +993,7 @@ static std::vector<CoreMixins> physics_mixins()
     g_offered = true;
     bool cars = build_proof::proven_on(live_car::CAR_TABLE, running_build());
     if (cars) {
-        swofty_core::capacity::VehicleTable t = swofty_core::capacity::vehicle_table();
+        swofty_core::capacity::VehicleTable t = swofty_core::capacity::live_vehicle_table();
         g_vehicle_table = t.table;
         g_vehicle_count = t.count;
     } else

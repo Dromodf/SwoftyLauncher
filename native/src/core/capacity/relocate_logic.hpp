@@ -85,7 +85,7 @@ struct Plan {
     // Runs once every field is written, with the owner's old address and its block: a plan whose old owner other code
     // keeps reading installs what keeps that copy current here. False puts every written field back and refuses the
     // plan.
-    bool (*after)(uint64_t owner, uint64_t block) = nullptr;
+    bool (*finish)(uint64_t owner, uint64_t block) = nullptr;
 };
 
 struct Layout {
