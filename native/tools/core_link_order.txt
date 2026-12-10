@@ -271,3 +271,5 @@ src/core/capacity/plans_pit.cpp
 src/core/capacity/pit_lane.cpp
 src/core/capacity/pit_stream_trace.cpp
 src/core/capacity/relocate.cpp
+src/core/capacity/rip_scan.cpp
+src/core/capacity/vehicle_table.cpp

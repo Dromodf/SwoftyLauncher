@@ -169,6 +169,8 @@ UNITS = [
     Unit('relocate', 'Capacity relocation plan unit test'),
     Unit('fn_site', 'Function-scoped capacity accessor unit test'),
     Unit('pit_lane', 'Pit lane capacity hooks unit test'),
+    Unit('rip_scan', 'Capacity scanned accessor and vehicle table unit test',
+         args=['../../re/db/relocations/vehicle_table.tsv'], inputs=['../re/db/relocations/vehicle_table.tsv']),
     Unit('session_loader', 'Load-stall report session loader section unit test'),
     Unit('unload_unstick', 'Unload unstick decision unit test'),
     Unit('boot_route', 'Load-stall report front end boot route section unit test'),

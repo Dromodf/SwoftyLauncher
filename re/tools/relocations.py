@@ -23,6 +23,12 @@ masked; copies of the same code are told apart by their order on the KB build), 
 with the KB's and takes the one at the same place, which must have the same bytes. `check --image NAME=PATH` checks
 them again on that image: the offset starts an instruction of the function's decode and holds the bytes.
 
+Rows a plan finds by scan (lanes/COMMON.md item 5, re/tools/ripscan.py) are listed but never registered or emitted:
+`rip` rows whose evidence starts with scan: (the KB build's hits), `scan` rows (va the owner global on the KB build,
+old the offset, new the count expected on the build that `site` names by its overlay, notes starting with the target
+on that build), `data1` rows (.data1 instructions toward the owner, which nothing patches) and `write` rows (the
+instructions that write the owner, with what keeps a moved owner's old copy current).
+
 `census` reads `[census] <name> +0x<offset> <kind> at 0x<rip> (F1_25.exe+0x<rva>), <n> hits so far` lines. With --exe
 naming the build the census ran on (1.0.145 on the test box) each instruction is found on the KB build by a unique
 pattern made around it; without it the addresses are taken as KB addresses. KB_EXE defaults to $SWOFTY_STEAM_EXE.
@@ -35,6 +41,8 @@ import bindverify
 
 COLUMNS = ['va', 'field', 'old', 'new', 'site', 'section', 'evidence', 'notes']
 FIELDS = ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'indirect')
+LISTED = ('scan', 'data1', 'write')
+OVERLAY_DIR = os.path.join(os.path.dirname(HERE), 'db', 'builds')
 OVERLAYS = {'steam-26566308': 'steam_1_0_145', 'ea': 'ea', 'ea-1-0-145': 'ea_1_0_145'}
 FN_SITE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\+0x([0-9a-f]+)$')
 MAX_INSTRUCTION = 15
@@ -352,10 +360,25 @@ def cmd_check(a):
             bad += 1 if why else 0
             print(f'{"FAIL" if why else "ok  "} {r["va"]} fsite {r["site"]} {r["old"]}' + (f': {why}' if why else ''))
             continue
+        if r['field'] == 'scan':
+            why = None
+            if not os.path.exists(os.path.join(OVERLAY_DIR, f'{r["site"]}.json')):
+                why = f'no build overlay {r["site"]!r}'
+            elif not r['new'].isdigit():
+                why = f'count {r["new"]!r} is not a number'
+            bad += why is not None
+            print(f'{"FAIL" if why else "ok  "} {r["va"]} scan +{r["old"]} on {r["site"]}: {r["new"]}' + (f': {why}' if why else ''))
+            continue
         i = insn(kb, va)
         why = None
         fs = fn_site(r)
-        if fs:
+        if r['field'] in ('data1', 'write'):
+            want = '.data1' if r['field'] == 'data1' else '.xtls'
+            if not i:
+                why = 'does not decode'
+            elif kb.sec_of(va) != want:
+                why = f'in {kb.sec_of(va)}, not {want}'
+        elif fs:
             f = kb_function(funcs, kb, va - fs[1])
             missing = sorted(set(OVERLAYS) - builds.get(r['va'], set()))
             if not f.ok:
@@ -364,7 +387,7 @@ def cmd_check(a):
                 why = f'+0x{fs[1]:x} does not start an instruction of {fs[0]}'
             elif missing:
                 why = f'no fsite row for {", ".join(missing)}'
-        if not why:
+        if not why and r['field'] not in ('data1', 'write'):
             why = field_why(r, i, kb, va)
         if why:
             bad += 1
@@ -380,7 +403,7 @@ def cmd_emit(a):
     for r in rows:
         if r['field'] == 'fsite' and r['site'] in OVERLAYS:
             builds.setdefault(r['va'], []).append(r)
-    scoped = [r for r in rows if r['field'] in names and fn_site(r)]
+    scoped = [r for r in rows if r['field'] in names and fn_site(r) and not r['evidence'].startswith('scan:')]
     kb = kb_exe(getattr(a, 'kb', None)) if scoped else None
     for r in scoped:
         i = insn(kb, int(r['va'], 16))
@@ -391,7 +414,11 @@ def cmd_emit(a):
         print(f'static_assert(cap::fn_table_ok(AT_{int(r["va"], 16):X}));')
     if scoped:
         print()
+    scanned = 0
     for r in rows:
+        if r['field'] in LISTED or r['evidence'].startswith('scan:'):
+            scanned += r['field'] == 'rip'
+            continue
         if r['field'] == 'fsite':
             continue
         if r['field'] not in names:
@@ -408,6 +435,8 @@ def cmd_emit(a):
             continue
         new = ', ' + new if new else ''
         print(f'    {{"{site}", cap::Field::{names[r["field"]]}, {r["old"]}{new}}},')
+    if scanned:
+        print(f'// {scanned} rip rows are found by the plan\'s scans (scan rows), not listed as accessors')
 
 
 def cmd_fsites(a):
@@ -460,7 +489,7 @@ def cmd_fsites(a):
 def cmd_register(a):
     rows = read_rows(a.tsv)
     for r in rows:
-        if r['site'] or not r['va'] or r['field'] not in ('disp', 'rip', 'imm'):
+        if r['site'] or not r['va'] or r['field'] not in ('disp', 'rip', 'imm') or r['evidence'].startswith('scan:'):
             continue
         if r['section'] != '.xtls':
             print(f'skip {r["va"]}: {r["section"]} is never patched', file=sys.stderr)
