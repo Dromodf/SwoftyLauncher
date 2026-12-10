@@ -67,6 +67,9 @@ struct Accessor {
     const char *site = nullptr;
     Field field = Field::disp;
     int64_t old_value = 0;
+    // The new value, DERIVE to take it from the plan. On an ext_scaled row: the instruction's own displacement when it is
+    // not the table offset old_value names, because its base register already holds owner + (old_value - value), such as
+    // `mov rdx, [rbx + rcx]` after `lea rbx, [rsi + 0xb0]` (old_value 0xb0, value 0).
     int64_t value = DERIVE;
     // A function-scoped accessor (fn_site_logic.hpp): set, it places the instruction and site is only its log label.
     FnSite fn = {};
@@ -413,9 +416,10 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
             return fail(out, "an extension needs a heap owner");
         if (d.rip_relative)
             return fail(out, "is rip-relative");
-        if (a.field == Field::ext_scaled && d.disp != a.old_value) {
+        int64_t disp = a.field == Field::ext_scaled && a.value != DERIVE ? a.value : a.old_value;
+        if (a.field == Field::ext_scaled && d.disp != disp) {
             std::snprintf(text, sizeof text, "displacement 0x%llx, the plan says 0x%llx", (unsigned long long)d.disp,
-                          (unsigned long long)a.old_value);
+                          (unsigned long long)disp);
             return fail(out, text);
         }
         if (a.field != Field::ext_scaled && (!d.imm_size || int64_t(d.imm) != a.old_value) &&
