@@ -684,7 +684,7 @@ pub fn read_all(
         .map(|(id, m)| {
             let mut s = match store.is_builtin(id) {
                 true => Std::bare(m),
-                false => Std::read(&store.addons_dir().join(id), m),
+                false => Std::read(&store.addon_dir(id), m),
             };
             if !s.has_records(crate::tracks::TRACK_REGISTRY) {
                 s.older_tracks = crate::tracks::older_ids(store, id, m);

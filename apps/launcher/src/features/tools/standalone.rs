@@ -1,0 +1,383 @@
+use std::collections::BTreeSet;
+use std::process::{Command, Stdio};
+
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::{Disableable, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+use swofty_core::tools::{Platform, Tool, Tools, catalog};
+use swofty_i18n::{tr, trf};
+
+use crate::shell::Shell;
+use crate::shell::notices::{Notification, Notify};
+use crate::ui::scale::px;
+use crate::ui::theme::Palette;
+use crate::ui::tokens::space::GUTTER;
+
+const CREATOR_DOCS: &str = "https://launcher.swofty.net/reference/tools/publishing";
+
+#[derive(Default)]
+pub(super) struct Standalone {
+    installed: Option<Result<Vec<Tool>, String>>,
+    catalog: Option<Vec<catalog::Listing>>,
+    busy: bool,
+    running: BTreeSet<String>,
+}
+
+impl Shell {
+    pub(crate) fn standalone_tools_busy(&self) -> bool {
+        self.tools.standalone.busy || !self.tools.standalone.running.is_empty()
+    }
+
+    pub(crate) fn standalone_tools(
+        &mut self,
+        p: Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.tools.standalone.installed.is_none() && !self.tools.standalone.busy {
+            self.change_tools(window, cx, |_| Ok(None));
+        }
+        let state = &self.tools.standalone;
+        let installed = state.installed.as_ref().and_then(|items| items.as_ref().ok());
+        let actions = h_flex()
+            .gap(px(8.))
+            .flex_wrap()
+            .child(
+                Button::new("tool-install-package")
+                    .primary()
+                    .label(tr("Install package…"))
+                    .disabled(state.busy)
+                    .on_click(cx.listener(|this, _, window, cx| this.pick_tool(window, cx))),
+            )
+            .child(
+                Button::new("tool-catalog")
+                    .outline()
+                    .label(if state.catalog.is_some() {
+                        tr("Refresh catalog")
+                    } else {
+                        tr("Browse catalog")
+                    })
+                    .disabled(state.busy)
+                    .on_click(cx.listener(|this, _, window, cx| this.fetch_tool_catalog(window, cx))),
+            )
+            .child(
+                Button::new("tool-publish")
+                    .outline()
+                    .label(tr("Publish a Tool"))
+                    .on_click(|_, _, cx| cx.open_url(CREATOR_DOCS)),
+            );
+        let mut section = v_flex()
+            .px(px(GUTTER))
+            .pb(px(24.))
+            .gap(px(12.))
+            .child(div().text_xl().text_color(p.text).child(tr("Standalone Tools")))
+            .child(actions);
+        if state.busy {
+            section = section.child(div().text_color(p.text_muted).child(tr("Working…")));
+        }
+        if let Some(Err(error)) = &state.installed {
+            section = section.child(div().text_color(p.text_muted).child(error.clone()));
+        }
+        if let Some(installed) = installed {
+            if installed.is_empty() && !state.busy {
+                section = section.child(
+                    div()
+                        .text_color(p.text_muted)
+                        .child(tr("No standalone Tools installed")),
+                );
+            }
+            for tool in installed {
+                section = section.child(self.installed_tool(tool, p, cx));
+            }
+        }
+        if let Some(catalog) = &state.catalog {
+            section = section.child(
+                div()
+                    .text_lg()
+                    .pt(px(8.))
+                    .text_color(p.text)
+                    .child(tr("Tool catalog")),
+            );
+            if catalog.is_empty() {
+                section = section.child(
+                    div()
+                        .text_color(p.text_muted)
+                        .child(tr("No Tools available for this platform")),
+                );
+            }
+            for tool in catalog {
+                let current =
+                    installed.and_then(|items| items.iter().find(|item| item.manifest.id == tool.id));
+                let busy = state.busy || state.running.contains(&tool.id);
+                if current.is_some_and(|item| item.manifest.version >= tool.version) {
+                    continue;
+                }
+                let label = if current.is_some() {
+                    tr("Update")
+                } else {
+                    tr("Install")
+                };
+                let listing = tool.clone();
+                section = section.child(tool_row(
+                    &tool.name,
+                    &tool.publisher,
+                    &tool.version.to_string(),
+                    &tool.description,
+                    p,
+                    Button::new(SharedString::from(format!("tool-get-{}", tool.id)))
+                        .outline()
+                        .label(label)
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let listing = listing.clone();
+                            this.change_tools(window, cx, move |tools| {
+                                tools.install_release(&listing).map(|item| {
+                                    Some(trf!(
+                                        "Installed {name} {version}",
+                                        name = item.manifest.name,
+                                        version = item.manifest.version
+                                    ))
+                                })
+                            });
+                        })),
+                ));
+            }
+        }
+        section.into_any_element()
+    }
+
+    fn installed_tool(&self, tool: &Tool, p: Palette, cx: &mut Context<Self>) -> Div {
+        let m = &tool.manifest;
+        let running = self.tools.standalone.running.contains(&m.id);
+        let disabled = self.tools.standalone.busy || running;
+        let open = m.id.clone();
+        let access = m.id.clone();
+        let remove = m.id.clone();
+        let actions = h_flex()
+            .gap(px(8.))
+            .flex_wrap()
+            .items_center()
+            .child(
+                Button::new(SharedString::from(format!("tool-open-{}", m.id)))
+                    .primary()
+                    .label(if running { tr("Running") } else { tr("Open") })
+                    .disabled(disabled)
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.open_tool(&open, false, window, cx)),
+                    ),
+            )
+            .when(m.permissions.game_content || m.permissions.game_launch, |d| {
+                d.child(
+                    Button::new(SharedString::from(format!("tool-open-access-{}", m.id)))
+                        .outline()
+                        .label(if m.permissions.game_launch {
+                            tr("Open with game launch access")
+                        } else {
+                            tr("Open with game content access")
+                        })
+                        .disabled(disabled)
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.open_tool(&access, true, window, cx)),
+                        ),
+                )
+            })
+            .child(
+                Button::new(SharedString::from(format!("tool-remove-{}", m.id)))
+                    .outline()
+                    .label(tr("Remove"))
+                    .disabled(disabled)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let id = remove.clone();
+                        this.change_tools(window, cx, move |tools| {
+                            tools.remove(&id).map(|()| Some(tr("Tool removed").to_owned()))
+                        });
+                    })),
+            );
+        tool_row(
+            &m.name,
+            &m.publisher,
+            &m.version.to_string(),
+            &m.description,
+            p,
+            actions,
+        )
+    }
+
+    fn pick_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("Install Tool package").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            this.update_in(cx, |this, window, cx| {
+                this.change_tools(window, cx, move |tools| {
+                    tools.install(&path).map(|item| {
+                        Some(trf!(
+                            "Installed {name} {version}",
+                            name = item.manifest.name,
+                            version = item.manifest.version
+                        ))
+                    })
+                });
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn change_tools(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&Tools) -> swofty_core::Result<Option<String>> + Send + 'static,
+    ) {
+        if self.tools.standalone.busy {
+            return;
+        }
+        self.tools.standalone.busy = true;
+        let tools = Tools::new(&self.store.root);
+        cx.spawn_in(window, async move |this, cx| {
+            let (result, installed) = cx
+                .background_executor()
+                .spawn(async move {
+                    let result = change(&tools);
+                    (result, tools.list().map_err(|e| e.to_string()))
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.tools.standalone.installed = Some(installed);
+                this.tools.standalone.busy = false;
+                match result {
+                    Ok(Some(message)) => window.notify(Notification::success(message), cx),
+                    Err(e) => window.notify(Notification::error(e.to_string()), cx),
+                    Ok(None) => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn fetch_tool_catalog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tools.standalone.busy {
+            return;
+        }
+        self.tools.standalone.busy = true;
+        cx.spawn_in(window, async move |this, cx| {
+            let catalog = cx
+                .background_executor()
+                .spawn(async { catalog::Catalog::fetch() })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.tools.standalone.busy = false;
+                match catalog {
+                    Ok(catalog) => {
+                        this.tools.standalone.catalog = Some(
+                            catalog
+                                .tools
+                                .into_iter()
+                                .filter(|tool| {
+                                    Platform::current()
+                                        .is_some_and(|platform| tool.packages.contains_key(&platform))
+                                })
+                                .collect(),
+                        );
+                    }
+                    Err(e) => window.notify(Notification::error(e.to_string()), cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn open_tool(&mut self, id: &str, allow: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cli) = crate::services::game::cli_path(&self.store) else {
+            window.notify(Notification::error(tr("Swofty command not found")), cx);
+            return;
+        };
+        let id = id.to_owned();
+        if !self.tools.standalone.running.insert(id.clone()) {
+            return;
+        }
+        let root = self.store.root.clone();
+        let profile = self.library.profile.name.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn({
+                    let id = id.clone();
+                    async move {
+                        let mut command = Command::new(cli);
+                        command
+                            .arg("--data-dir")
+                            .arg(root)
+                            .arg(format!("--profile={profile}"))
+                            .args(["tools", "run", &id]);
+                        if allow {
+                            command.arg("--allow-game-access");
+                        }
+                        #[cfg(windows)]
+                        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+                        let output = command
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .output()
+                            .map_err(|e| e.to_string())?;
+                        if output.status.success() {
+                            Ok(())
+                        } else {
+                            Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+                        }
+                    }
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.tools.standalone.running.remove(&id);
+                if let Err(e) = result {
+                    window.notify(Notification::error(e), cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+fn tool_row(
+    name: &str,
+    publisher: &str,
+    version: &str,
+    description: &str,
+    p: Palette,
+    actions: impl IntoElement,
+) -> Div {
+    v_flex()
+        .gap(px(6.))
+        .p(px(12.))
+        .border_1()
+        .border_color(p.border)
+        .rounded(px(6.))
+        .child(div().text_color(p.text).child(name.to_owned()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(p.text_muted)
+                .child(format!("{publisher} · {version}")),
+        )
+        .child(div().text_color(p.text_muted).child(description.to_owned()))
+        .child(actions)
+}
