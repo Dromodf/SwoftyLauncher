@@ -98,9 +98,10 @@ void note(int kind, void *stream, uintptr_t before)
         return;
     char chain[FRAMES * 24] = {};
     size_t used = 0;
-    for (USHORT i = 0; i < n && used < sizeof chain; i++)
-        used += std::snprintf(chain + used, sizeof chain - used, "%s0x%llx", i ? " < " : "",
-                              (unsigned long long)rva(frames[i]));
+    for (USHORT i = 0; i < n && used < sizeof chain; i++) {
+        unsigned long long from = rva(frames[i]);
+        used += std::snprintf(chain + used, sizeof chain - used, "%s0x%llx", i ? " < " : "", from);
+    }
     swofty::log("[pit] stream %s path %d call %u: cursor moved %lld bytes; stream +0 0x%llx, +0x10 0x%llx, +0x18 0x%llx, "
                 "+0x20 0x%llx; from %s",
                 kind ? "read" : "write", slot, count, (long long)(cursor(stream) - before),
@@ -183,8 +184,8 @@ uint64_t read_entry(void *self, void *stream)
     if (!self || !stream)
         return h_read.call<uint64_t>(self, stream);
     uint8_t *sys = bytes(self) - BASE_OFFSET;
-    uint32_t garage = cap::applied(pit::system_plan) ? cap::offset_of(pit::system_plan, pit::SYSTEM_GARAGE_OLD)
-                                                     : pit::SYSTEM_GARAGE_OLD;
+    bool grown = cap::applied(pit::system_plan);
+    uint32_t garage = grown ? cap::offset_of(pit::system_plan, pit::SYSTEM_GARAGE_OLD) : pit::SYSTEM_GARAGE_OLD;
     uintptr_t before = cursor(stream);
     uint32_t held[WORDS], was[WORDS], now[WORDS];
     std::memcpy(held, reinterpret_cast<const void *>(before), sizeof held);

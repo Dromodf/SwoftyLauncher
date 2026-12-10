@@ -165,8 +165,8 @@ bool arm(size_t n)
     namespace pit = swofty_core::capacity::pit;
     if (cap::applied(pit::system_plan) && std::string(s.sig.section) == ".xtls") {
         uint32_t sc = cap::applied(pit::manager_plan) ? pit::SAFETY_CAR_BOX : 0;
-        std::string pattern =
-            pgs::relocated_pattern(s.sig.pattern, cap::offset_of(pit::system_plan, pit::SYSTEM_GARAGE_OLD), sc);
+        uint32_t disp = cap::offset_of(pit::system_plan, pit::SYSTEM_GARAGE_OLD);
+        std::string pattern = pgs::relocated_pattern(s.sig.pattern, disp, sc);
         if (pattern.size() >= sizeof patterns[n])
             return false;
         std::memcpy(patterns[n], pattern.c_str(), pattern.size() + 1);
