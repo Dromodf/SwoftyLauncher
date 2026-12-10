@@ -13,6 +13,11 @@ std::span<const Plan *const> plans();
 // True once the plan was applied in this process.
 bool applied(const Plan &p);
 
+// For a plan's finish, once it put a hook at `at` whose jump covers `length` bytes: records them with the bytes every
+// applied plan patched or hooked. False, logged, when any of them is another plan's, one of this plan's accessors or
+// another hook of its finish; the finish then takes its hook out and returns false, which undoes the plan.
+bool claim_hook(const Plan &p, const char *site, uint64_t at, uint64_t length);
+
 // Where the owner byte at old_offset lives: its new offset when the plan was applied and moved it, else old_offset.
 uint32_t offset_of(const Plan &p, uint32_t old_offset);
 
