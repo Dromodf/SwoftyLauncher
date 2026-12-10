@@ -204,11 +204,13 @@ impl Store {
                 p.set_enabled(id, true).expect("not vanilla");
             }
         }
-        if self
-            .addons_dir()
-            .join(crate::updates::managed::ID)
-            .join(MANIFEST_FILE)
-            .is_file()
+        // A career room's profile holds the career's set and nothing else, on both players' games.
+        if p.name != crate::online::multiplayer::matching::CAREER_PROFILE
+            && self
+                .addons_dir()
+                .join(crate::updates::managed::ID)
+                .join(MANIFEST_FILE)
+                .is_file()
         {
             p.set_enabled(crate::updates::managed::ID, true)
                 .expect("not vanilla");
