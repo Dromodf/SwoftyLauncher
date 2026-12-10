@@ -27,6 +27,10 @@ namespace ext {
 // applied, else null.
 void *slot(const Plan &p, size_t x, uint64_t owner, uint32_t id);
 
+// The owner the plan's ready hook last zeroed: the latest one allocated at the grown size, or 0 before the first (or
+// when the plan was not applied). An owner the plan has not seen may be one allocated at the stock size, so a caller
+// with a single owner checks it before touching its extensions.
+uint64_t latest(const Plan &p);
 // The table's total: the u64 in the extension's header once the plan was applied, else the game's count (0 for a table
 // without a count).
 uint64_t total(const Plan &p, size_t x, uint64_t owner);
