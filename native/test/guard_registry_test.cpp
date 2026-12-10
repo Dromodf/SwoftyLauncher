@@ -37,6 +37,7 @@ const std::vector<std::string> OFFERED = {
     "pit_box",
     "garage_slots",
     "chassis_registry",
+    "terminal_damage",
     "standings_guard",
     "ai_corner_guard",
     "replay_grid_guard",
@@ -88,6 +89,10 @@ const std::vector<std::string> OFFERED = {
     "garage_exit",
     "rolling_start",
     "physics_ops",
+    "ai_vehicle_slots",
+    "humans_first",
+    "trackinfo_count",
+    "param_studio_slots",
 };
 
 const std::vector<std::string> SETTLED = {
@@ -120,6 +125,7 @@ const std::vector<std::string> SETTLED = {
     "pit_box",
     "garage_slots",
     "chassis_registry",
+    "terminal_damage",
     "track_acclim",
     "audio_queue",
     "loading",
@@ -160,6 +166,10 @@ const std::vector<std::string> SETTLED = {
     "garage_exit",
     "rolling_start",
     "physics_ops",
+    "ai_vehicle_slots",
+    "humans_first",
+    "trackinfo_count",
+    "param_studio_slots",
 };
 
 // The order 1.9.63 armed the hook guards in, each from its own SWOFTY_ON_LOAD entry, as the armed lines of a 1.9.63

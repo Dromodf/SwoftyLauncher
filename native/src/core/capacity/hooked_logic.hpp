@@ -4,6 +4,7 @@
 
 #include "Zydis.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -201,11 +202,29 @@ inline bool clash(std::span<const Extent> e, size_t &hooked, size_t &other)
     return false;
 }
 
-// The instructions the 5-byte jump at `site` covers, checked against the whole function [begin, end) whose bytes are
-// `func`: the site starts an instruction of a linear decode from `begin`, the covered instructions neither branch,
-// call, return nor move rsp, no direct branch of the function lands inside the span past its first byte, and the span
-// ends inside the function.
-inline Span span(const uint8_t *func, uint64_t begin, uint64_t end, uint64_t site)
+// Plans patch code independently, so no byte an applied plan writes or hooks may be another plan's: true with the
+// first pair (an index into mine, one into theirs) whose bytes meet.
+inline bool overlap(std::span<const Extent> mine, std::span<const Extent> theirs, size_t &a, size_t &b)
+{
+    for (size_t i = 0; i < mine.size(); i++) {
+        uint64_t end = mine[i].at + std::max<uint64_t>(mine[i].length, mine[i].span);
+        for (size_t j = 0; j < theirs.size(); j++) {
+            uint64_t other = theirs[j].at + std::max<uint64_t>(theirs[j].length, theirs[j].span);
+            if (mine[i].at < other && theirs[j].at < end) {
+                a = i;
+                b = j;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// The instructions a `jump`-byte jump at `site` covers (5, or more for a hook that writes an absolute jump because no
+// trampoline is in reach), checked against the whole function [begin, end) whose bytes are `func`: the site starts an
+// instruction of a linear decode from `begin`, the covered instructions neither branch, call, return nor move rsp, no
+// direct branch of the function lands inside the span past its first byte, and the span ends inside the function.
+inline Span span(const uint8_t *func, uint64_t begin, uint64_t end, uint64_t site, size_t jump = JUMP)
 {
     Span out;
     if (site < begin || site >= end)
@@ -234,7 +253,7 @@ inline Span span(const uint8_t *func, uint64_t begin, uint64_t end, uint64_t sit
             if (moves_rsp(i, ops))
                 return failed(out, "covers an instruction that moves rsp");
             out.count++;
-            if (at + i.length - site >= JUMP) {
+            if (at + i.length - site >= jump) {
                 in_span = false;
                 span_end = at + i.length;
             }
