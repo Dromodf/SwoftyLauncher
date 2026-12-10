@@ -95,6 +95,58 @@ constexpr cap::FnAt AT_1434CCA1F[] = {{cap::Build::kb, 0x36f, "4e8b742360"}, {ca
 static_assert(cap::fn_table_ok(AT_1434CCA1F));
 constexpr cap::FnAt AT_1434CCB5D[] = {{cap::Build::kb, 0x4ad, "4a8b443868"}, {cap::Build::steam_1_0_145, 0x4ad, "4a8b443868"}, {cap::Build::ea, 0x4ad, "4a8b443868"}, {cap::Build::ea_1_0_145, 0x4ad, "4a8b443868"}};
 static_assert(cap::fn_table_ok(AT_1434CCB5D));
+constexpr cap::FnAt AT_1434CE104[] = {{cap::Build::kb, 0x4, "448b81f0010000"}, {cap::Build::steam_1_0_145, 0x4, "448b81f0010000"}, {cap::Build::ea, 0x4, "448b81f0010000"}, {cap::Build::ea_1_0_145, 0x4, "448b81f0010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE104));
+constexpr cap::FnAt AT_1434CE11A[] = {{cap::Build::kb, 0x1a, "448b81f4010000"}, {cap::Build::steam_1_0_145, 0x1a, "448b81f4010000"}, {cap::Build::ea, 0x1a, "448b81f4010000"}, {cap::Build::ea_1_0_145, 0x1a, "448b81f4010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE11A));
+constexpr cap::FnAt AT_1434CE131[] = {{cap::Build::kb, 0x31, "448b81f8010000"}, {cap::Build::steam_1_0_145, 0x31, "448b81f8010000"}, {cap::Build::ea, 0x31, "448b81f8010000"}, {cap::Build::ea_1_0_145, 0x31, "448b81f8010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE131));
+constexpr cap::FnAt AT_1434CE148[] = {{cap::Build::kb, 0x48, "448b81fc010000"}, {cap::Build::steam_1_0_145, 0x48, "448b81fc010000"}, {cap::Build::ea, 0x48, "448b81fc010000"}, {cap::Build::ea_1_0_145, 0x48, "448b81fc010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE148));
+constexpr cap::FnAt AT_1434CE15F[] = {{cap::Build::kb, 0x5f, "448b8100020000"}, {cap::Build::steam_1_0_145, 0x5f, "448b8100020000"}, {cap::Build::ea, 0x5f, "448b8100020000"}, {cap::Build::ea_1_0_145, 0x5f, "448b8100020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE15F));
+constexpr cap::FnAt AT_1434CE176[] = {{cap::Build::kb, 0x76, "448b8104020000"}, {cap::Build::steam_1_0_145, 0x76, "448b8104020000"}, {cap::Build::ea, 0x76, "448b8104020000"}, {cap::Build::ea_1_0_145, 0x76, "448b8104020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE176));
+constexpr cap::FnAt AT_1434CE18D[] = {{cap::Build::kb, 0x8d, "448b8108020000"}, {cap::Build::steam_1_0_145, 0x8d, "448b8108020000"}, {cap::Build::ea, 0x8d, "448b8108020000"}, {cap::Build::ea_1_0_145, 0x8d, "448b8108020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE18D));
+constexpr cap::FnAt AT_1434CE1A4[] = {{cap::Build::kb, 0xa4, "448b810c020000"}, {cap::Build::steam_1_0_145, 0xa4, "448b810c020000"}, {cap::Build::ea, 0xa4, "448b810c020000"}, {cap::Build::ea_1_0_145, 0xa4, "448b810c020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE1A4));
+constexpr cap::FnAt AT_1434CE1BB[] = {{cap::Build::kb, 0xbb, "448b8110020000"}, {cap::Build::steam_1_0_145, 0xbb, "448b8110020000"}, {cap::Build::ea, 0xbb, "448b8110020000"}, {cap::Build::ea_1_0_145, 0xbb, "448b8110020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE1BB));
+constexpr cap::FnAt AT_1434CE1D2[] = {{cap::Build::kb, 0xd2, "448b8114020000"}, {cap::Build::steam_1_0_145, 0xd2, "448b8114020000"}, {cap::Build::ea, 0xd2, "448b8114020000"}, {cap::Build::ea_1_0_145, 0xd2, "448b8114020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE1D2));
+constexpr cap::FnAt AT_1434CE1E9[] = {{cap::Build::kb, 0xe9, "448b8118020000"}, {cap::Build::steam_1_0_145, 0xe9, "448b8118020000"}, {cap::Build::ea, 0xe9, "448b8118020000"}, {cap::Build::ea_1_0_145, 0xe9, "448b8118020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE1E9));
+constexpr cap::FnAt AT_1434CE200[] = {{cap::Build::kb, 0x100, "448b811c020000"}, {cap::Build::steam_1_0_145, 0x100, "448b811c020000"}, {cap::Build::ea, 0x100, "448b811c020000"}, {cap::Build::ea_1_0_145, 0x100, "448b811c020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE200));
+constexpr cap::FnAt AT_1434CE217[] = {{cap::Build::kb, 0x117, "448b8120020000"}, {cap::Build::steam_1_0_145, 0x117, "448b8120020000"}, {cap::Build::ea, 0x117, "448b8120020000"}, {cap::Build::ea_1_0_145, 0x117, "448b8120020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE217));
+constexpr cap::FnAt AT_1434CE488[] = {{cap::Build::kb, 0x18, "8981f0010000"}, {cap::Build::steam_1_0_145, 0x18, "8981f0010000"}, {cap::Build::ea, 0x18, "8981f0010000"}, {cap::Build::ea_1_0_145, 0x18, "8981f0010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE488));
+constexpr cap::FnAt AT_1434CE49D[] = {{cap::Build::kb, 0x2d, "8987f4010000"}, {cap::Build::steam_1_0_145, 0x2d, "8987f4010000"}, {cap::Build::ea, 0x2d, "8987f4010000"}, {cap::Build::ea_1_0_145, 0x2d, "8987f4010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE49D));
+constexpr cap::FnAt AT_1434CE4B2[] = {{cap::Build::kb, 0x42, "8987f8010000"}, {cap::Build::steam_1_0_145, 0x42, "8987f8010000"}, {cap::Build::ea, 0x42, "8987f8010000"}, {cap::Build::ea_1_0_145, 0x42, "8987f8010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE4B2));
+constexpr cap::FnAt AT_1434CE4C7[] = {{cap::Build::kb, 0x57, "8987fc010000"}, {cap::Build::steam_1_0_145, 0x57, "8987fc010000"}, {cap::Build::ea, 0x57, "8987fc010000"}, {cap::Build::ea_1_0_145, 0x57, "8987fc010000"}};
+static_assert(cap::fn_table_ok(AT_1434CE4C7));
+constexpr cap::FnAt AT_1434CE4DC[] = {{cap::Build::kb, 0x6c, "898700020000"}, {cap::Build::steam_1_0_145, 0x6c, "898700020000"}, {cap::Build::ea, 0x6c, "898700020000"}, {cap::Build::ea_1_0_145, 0x6c, "898700020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE4DC));
+constexpr cap::FnAt AT_1434CE4F1[] = {{cap::Build::kb, 0x81, "898704020000"}, {cap::Build::steam_1_0_145, 0x81, "898704020000"}, {cap::Build::ea, 0x81, "898704020000"}, {cap::Build::ea_1_0_145, 0x81, "898704020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE4F1));
+constexpr cap::FnAt AT_1434CE506[] = {{cap::Build::kb, 0x96, "898708020000"}, {cap::Build::steam_1_0_145, 0x96, "898708020000"}, {cap::Build::ea, 0x96, "898708020000"}, {cap::Build::ea_1_0_145, 0x96, "898708020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE506));
+constexpr cap::FnAt AT_1434CE51B[] = {{cap::Build::kb, 0xab, "89870c020000"}, {cap::Build::steam_1_0_145, 0xab, "89870c020000"}, {cap::Build::ea, 0xab, "89870c020000"}, {cap::Build::ea_1_0_145, 0xab, "89870c020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE51B));
+constexpr cap::FnAt AT_1434CE530[] = {{cap::Build::kb, 0xc0, "898710020000"}, {cap::Build::steam_1_0_145, 0xc0, "898710020000"}, {cap::Build::ea, 0xc0, "898710020000"}, {cap::Build::ea_1_0_145, 0xc0, "898710020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE530));
+constexpr cap::FnAt AT_1434CE545[] = {{cap::Build::kb, 0xd5, "898714020000"}, {cap::Build::steam_1_0_145, 0xd5, "898714020000"}, {cap::Build::ea, 0xd5, "898714020000"}, {cap::Build::ea_1_0_145, 0xd5, "898714020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE545));
+constexpr cap::FnAt AT_1434CE55A[] = {{cap::Build::kb, 0xea, "898718020000"}, {cap::Build::steam_1_0_145, 0xea, "898718020000"}, {cap::Build::ea, 0xea, "898718020000"}, {cap::Build::ea_1_0_145, 0xea, "898718020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE55A));
+constexpr cap::FnAt AT_1434CE56F[] = {{cap::Build::kb, 0xff, "89871c020000"}, {cap::Build::steam_1_0_145, 0xff, "89871c020000"}, {cap::Build::ea, 0xff, "89871c020000"}, {cap::Build::ea_1_0_145, 0xff, "89871c020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE56F));
+constexpr cap::FnAt AT_1434CE584[] = {{cap::Build::kb, 0x114, "898720020000"}, {cap::Build::steam_1_0_145, 0x114, "898720020000"}, {cap::Build::ea, 0x114, "898720020000"}, {cap::Build::ea_1_0_145, 0x114, "898720020000"}};
+static_assert(cap::fn_table_ok(AT_1434CE584));
 constexpr cap::FnAt AT_1434CEC08[] = {{cap::Build::kb, 0x28, "488b440668"}, {cap::Build::steam_1_0_145, 0x28, "488b440668"}, {cap::Build::ea, 0x28, "488b440668"}, {cap::Build::ea_1_0_145, 0x28, "488b440668"}};
 static_assert(cap::fn_table_ok(AT_1434CEC08));
 constexpr cap::FnAt AT_1434CF842[] = {{cap::Build::kb, 0x82, "488b440768"}, {cap::Build::steam_1_0_145, 0x82, "488b440768"}, {cap::Build::ea, 0x82, "488b440768"}, {cap::Build::ea_1_0_145, 0x82, "488b440768"}};
@@ -185,6 +237,32 @@ constexpr cap::Accessor SYSTEM_ACCESSORS[] = {
     {.site = "Game_PitLane_UpdateLimitZones+0x19b", .field = cap::Field::disp8, .old_value = 0x68, .fn = {"Game_PitLane_UpdateLimitZones", AT_1434CC84B}},
     {.site = "Game_PitLane_UpdateLimitZones+0x36f", .field = cap::Field::disp8, .old_value = 0x60, .fn = {"Game_PitLane_UpdateLimitZones", AT_1434CCA1F}},
     {.site = "Game_PitLane_UpdateLimitZones+0x4ad", .field = cap::Field::disp8, .old_value = 0x68, .fn = {"Game_PitLane_UpdateLimitZones", AT_1434CCB5D}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x4", .field = cap::Field::disp, .old_value = 0x1f0, .value = SYS_GARAGE - 0x20, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE104}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x1a", .field = cap::Field::disp, .old_value = 0x1f4, .value = SYS_GARAGE - 0x20 + 0x4, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE11A}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x31", .field = cap::Field::disp, .old_value = 0x1f8, .value = SYS_GARAGE - 0x20 + 0x8, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE131}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x48", .field = cap::Field::disp, .old_value = 0x1fc, .value = SYS_GARAGE - 0x20 + 0xc, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE148}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x5f", .field = cap::Field::disp, .old_value = 0x200, .value = SYS_GARAGE - 0x20 + 0x10, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE15F}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x76", .field = cap::Field::disp, .old_value = 0x204, .value = SYS_GARAGE - 0x20 + 0x14, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE176}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x8d", .field = cap::Field::disp, .old_value = 0x208, .value = SYS_GARAGE - 0x20 + 0x18, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE18D}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0xa4", .field = cap::Field::disp, .old_value = 0x20c, .value = SYS_GARAGE - 0x20 + 0x1c, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE1A4}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0xbb", .field = cap::Field::disp, .old_value = 0x210, .value = SYS_GARAGE - 0x20 + 0x20, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE1BB}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0xd2", .field = cap::Field::disp, .old_value = 0x214, .value = SYS_GARAGE - 0x20 + 0x24, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE1D2}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0xe9", .field = cap::Field::disp, .old_value = 0x218, .value = SYS_GARAGE - 0x20 + 0x28, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE1E9}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x100", .field = cap::Field::disp, .old_value = 0x21c, .value = SYS_GARAGE - 0x20 + 0x2c, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE200}},
+    {.site = "site_Game_PitLane_SerializeStateToStream+0x117", .field = cap::Field::disp, .old_value = 0x220, .value = SYS_GARAGE - 0x20 + 0x30, .fn = {"site_Game_PitLane_SerializeStateToStream", AT_1434CE217}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x18", .field = cap::Field::disp, .old_value = 0x1f0, .value = SYS_GARAGE - 0x20, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE488}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x2d", .field = cap::Field::disp, .old_value = 0x1f4, .value = SYS_GARAGE - 0x20 + 0x4, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE49D}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x42", .field = cap::Field::disp, .old_value = 0x1f8, .value = SYS_GARAGE - 0x20 + 0x8, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE4B2}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x57", .field = cap::Field::disp, .old_value = 0x1fc, .value = SYS_GARAGE - 0x20 + 0xc, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE4C7}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x6c", .field = cap::Field::disp, .old_value = 0x200, .value = SYS_GARAGE - 0x20 + 0x10, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE4DC}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x81", .field = cap::Field::disp, .old_value = 0x204, .value = SYS_GARAGE - 0x20 + 0x14, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE4F1}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x96", .field = cap::Field::disp, .old_value = 0x208, .value = SYS_GARAGE - 0x20 + 0x18, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE506}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0xab", .field = cap::Field::disp, .old_value = 0x20c, .value = SYS_GARAGE - 0x20 + 0x1c, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE51B}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0xc0", .field = cap::Field::disp, .old_value = 0x210, .value = SYS_GARAGE - 0x20 + 0x20, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE530}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0xd5", .field = cap::Field::disp, .old_value = 0x214, .value = SYS_GARAGE - 0x20 + 0x24, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE545}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0xea", .field = cap::Field::disp, .old_value = 0x218, .value = SYS_GARAGE - 0x20 + 0x28, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE55A}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0xff", .field = cap::Field::disp, .old_value = 0x21c, .value = SYS_GARAGE - 0x20 + 0x2c, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE56F}},
+    {.site = "Game_PitLane_Deserialize_StateFromStream+0x114", .field = cap::Field::disp, .old_value = 0x220, .value = SYS_GARAGE - 0x20 + 0x30, .fn = {"Game_PitLane_Deserialize_StateFromStream", AT_1434CE584}},
     {.site = "Game_PitLane_OnGarageCrewMessage+0x28", .field = cap::Field::disp8, .old_value = 0x68, .fn = {"Game_PitLane_OnGarageCrewMessage", AT_1434CEC08}},
     {.site = "Game_PitLane_VehicleEntering+0x82", .field = cap::Field::disp8, .old_value = 0x68, .fn = {"Game_PitLane_VehicleEntering", AT_1434CF842}},
     {.site = "Game_PitLane_VehicleEntering+0x16c", .field = cap::Field::disp8, .old_value = 0x68, .fn = {"Game_PitLane_VehicleEntering", AT_1434CF92C}},

@@ -188,6 +188,110 @@ va	field	old	new	site	section	evidence	notes
 0x1434ccb5d	fsite	0x4ad	4a8b443868	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34cec40	
 0x1434ccb5d	fsite	0x4ad	4a8b443868	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bc9e0	
 0x1434ccb5d	fsite	0x4ad	4a8b443868	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bef70	
+0x1434ce104	disp	0x1f0	SYS_GARAGE - 0x20	site_Game_PitLane_SerializeStateToStream+0x4	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 0 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x1f0]
+0x1434ce104	fsite	0x4	448b81f0010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce104	fsite	0x4	448b81f0010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce104	fsite	0x4	448b81f0010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce11a	disp	0x1f4	SYS_GARAGE - 0x20 + 0x4	site_Game_PitLane_SerializeStateToStream+0x1a	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 1 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x1f4]
+0x1434ce11a	fsite	0x1a	448b81f4010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce11a	fsite	0x1a	448b81f4010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce11a	fsite	0x1a	448b81f4010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce131	disp	0x1f8	SYS_GARAGE - 0x20 + 0x8	site_Game_PitLane_SerializeStateToStream+0x31	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 2 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x1f8]
+0x1434ce131	fsite	0x31	448b81f8010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce131	fsite	0x31	448b81f8010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce131	fsite	0x31	448b81f8010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce148	disp	0x1fc	SYS_GARAGE - 0x20 + 0xc	site_Game_PitLane_SerializeStateToStream+0x48	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 3 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x1fc]
+0x1434ce148	fsite	0x48	448b81fc010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce148	fsite	0x48	448b81fc010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce148	fsite	0x48	448b81fc010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce15f	disp	0x200	SYS_GARAGE - 0x20 + 0x10	site_Game_PitLane_SerializeStateToStream+0x5f	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 4 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x200]
+0x1434ce15f	fsite	0x5f	448b8100020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce15f	fsite	0x5f	448b8100020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce15f	fsite	0x5f	448b8100020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce176	disp	0x204	SYS_GARAGE - 0x20 + 0x14	site_Game_PitLane_SerializeStateToStream+0x76	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 5 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x204]
+0x1434ce176	fsite	0x76	448b8104020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce176	fsite	0x76	448b8104020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce176	fsite	0x76	448b8104020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce18d	disp	0x208	SYS_GARAGE - 0x20 + 0x18	site_Game_PitLane_SerializeStateToStream+0x8d	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 6 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x208]
+0x1434ce18d	fsite	0x8d	448b8108020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce18d	fsite	0x8d	448b8108020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce18d	fsite	0x8d	448b8108020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce1a4	disp	0x20c	SYS_GARAGE - 0x20 + 0x1c	site_Game_PitLane_SerializeStateToStream+0xa4	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 7 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x20c]
+0x1434ce1a4	fsite	0xa4	448b810c020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce1a4	fsite	0xa4	448b810c020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce1a4	fsite	0xa4	448b810c020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce1bb	disp	0x210	SYS_GARAGE - 0x20 + 0x20	site_Game_PitLane_SerializeStateToStream+0xbb	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 8 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x210]
+0x1434ce1bb	fsite	0xbb	448b8110020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce1bb	fsite	0xbb	448b8110020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce1bb	fsite	0xbb	448b8110020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce1d2	disp	0x214	SYS_GARAGE - 0x20 + 0x24	site_Game_PitLane_SerializeStateToStream+0xd2	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 9 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x214]
+0x1434ce1d2	fsite	0xd2	448b8114020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce1d2	fsite	0xd2	448b8114020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce1d2	fsite	0xd2	448b8114020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce1e9	disp	0x218	SYS_GARAGE - 0x20 + 0x28	site_Game_PitLane_SerializeStateToStream+0xe9	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 10 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x218]
+0x1434ce1e9	fsite	0xe9	448b8118020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce1e9	fsite	0xe9	448b8118020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce1e9	fsite	0xe9	448b8118020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce200	disp	0x21c	SYS_GARAGE - 0x20 + 0x2c	site_Game_PitLane_SerializeStateToStream+0x100	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 11 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x21c]
+0x1434ce200	fsite	0x100	448b811c020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce200	fsite	0x100	448b811c020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce200	fsite	0x100	448b811c020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce217	disp	0x220	SYS_GARAGE - 0x20 + 0x30	site_Game_PitLane_SerializeStateToStream+0x117	.xtls	decomp:re/decomp/1434ce100.c	sys.garage word 12 through the replay recordable base at sys+0x20 (read): mov r8d, dword ptr [rcx + 0x220]
+0x1434ce217	fsite	0x117	448b8120020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0690	
+0x1434ce217	fsite	0x117	448b8120020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be430	
+0x1434ce217	fsite	0x117	448b8120020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c09c0	
+0x1434ce488	disp	0x1f0	SYS_GARAGE - 0x20	Game_PitLane_Deserialize_StateFromStream+0x18	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 0 through the replay recordable base at sys+0x20 (write): mov dword ptr [rcx + 0x1f0], eax
+0x1434ce488	fsite	0x18	8981f0010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce488	fsite	0x18	8981f0010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce488	fsite	0x18	8981f0010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce49d	disp	0x1f4	SYS_GARAGE - 0x20 + 0x4	Game_PitLane_Deserialize_StateFromStream+0x2d	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 1 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x1f4], eax
+0x1434ce49d	fsite	0x2d	8987f4010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce49d	fsite	0x2d	8987f4010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce49d	fsite	0x2d	8987f4010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce4b2	disp	0x1f8	SYS_GARAGE - 0x20 + 0x8	Game_PitLane_Deserialize_StateFromStream+0x42	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 2 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x1f8], eax
+0x1434ce4b2	fsite	0x42	8987f8010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce4b2	fsite	0x42	8987f8010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce4b2	fsite	0x42	8987f8010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce4c7	disp	0x1fc	SYS_GARAGE - 0x20 + 0xc	Game_PitLane_Deserialize_StateFromStream+0x57	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 3 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x1fc], eax
+0x1434ce4c7	fsite	0x57	8987fc010000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce4c7	fsite	0x57	8987fc010000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce4c7	fsite	0x57	8987fc010000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce4dc	disp	0x200	SYS_GARAGE - 0x20 + 0x10	Game_PitLane_Deserialize_StateFromStream+0x6c	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 4 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x200], eax
+0x1434ce4dc	fsite	0x6c	898700020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce4dc	fsite	0x6c	898700020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce4dc	fsite	0x6c	898700020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce4f1	disp	0x204	SYS_GARAGE - 0x20 + 0x14	Game_PitLane_Deserialize_StateFromStream+0x81	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 5 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x204], eax
+0x1434ce4f1	fsite	0x81	898704020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce4f1	fsite	0x81	898704020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce4f1	fsite	0x81	898704020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce506	disp	0x208	SYS_GARAGE - 0x20 + 0x18	Game_PitLane_Deserialize_StateFromStream+0x96	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 6 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x208], eax
+0x1434ce506	fsite	0x96	898708020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce506	fsite	0x96	898708020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce506	fsite	0x96	898708020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce51b	disp	0x20c	SYS_GARAGE - 0x20 + 0x1c	Game_PitLane_Deserialize_StateFromStream+0xab	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 7 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x20c], eax
+0x1434ce51b	fsite	0xab	89870c020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce51b	fsite	0xab	89870c020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce51b	fsite	0xab	89870c020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce530	disp	0x210	SYS_GARAGE - 0x20 + 0x20	Game_PitLane_Deserialize_StateFromStream+0xc0	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 8 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x210], eax
+0x1434ce530	fsite	0xc0	898710020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce530	fsite	0xc0	898710020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce530	fsite	0xc0	898710020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce545	disp	0x214	SYS_GARAGE - 0x20 + 0x24	Game_PitLane_Deserialize_StateFromStream+0xd5	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 9 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x214], eax
+0x1434ce545	fsite	0xd5	898714020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce545	fsite	0xd5	898714020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce545	fsite	0xd5	898714020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce55a	disp	0x218	SYS_GARAGE - 0x20 + 0x28	Game_PitLane_Deserialize_StateFromStream+0xea	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 10 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x218], eax
+0x1434ce55a	fsite	0xea	898718020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce55a	fsite	0xea	898718020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce55a	fsite	0xea	898718020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce56f	disp	0x21c	SYS_GARAGE - 0x20 + 0x2c	Game_PitLane_Deserialize_StateFromStream+0xff	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 11 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x21c], eax
+0x1434ce56f	fsite	0xff	89871c020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce56f	fsite	0xff	89871c020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce56f	fsite	0xff	89871c020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
+0x1434ce584	disp	0x220	SYS_GARAGE - 0x20 + 0x30	Game_PitLane_Deserialize_StateFromStream+0x114	.xtls	decomp:re/decomp/1434ce470.c	sys.garage word 12 through the replay recordable base at sys+0x20 (write): mov dword ptr [rdi + 0x220], eax
+0x1434ce584	fsite	0x114	898720020000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434d0a00	
+0x1434ce584	fsite	0x114	898720020000	ea	.xtls	scan:relocations.py fsites, start 0x1434be7a0	
+0x1434ce584	fsite	0x114	898720020000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434c0d30	
 0x1434cec08	disp8	0x68		Game_PitLane_OnGarageCrewMessage+0x28	.xtls	scan:build/pit/rows.py cluster	sys.carstate: mov rax, qword ptr [rsi + rax + 0x68]
 0x1434cec08	fsite	0x28	488b440668	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34d1170	
 0x1434cec08	fsite	0x28	488b440668	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bef10	

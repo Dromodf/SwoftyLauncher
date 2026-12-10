@@ -5,7 +5,9 @@
 // emit, with the instruction's offset and bytes on each known build. The system plan moves the car state pairs and the
 // garage states; the manager plan, which needs the system plan, moves the box records, box handles, spline cache and
 // vehicle record pairs, and raises the vehicle bounds (26 and 27 to VEHICLES - 1 and VEHICLES), the safety car's box
-// (12 to SAFETY_CAR_BOX) and the box count (13 to BOXES).
+// (12 to SAFETY_CAR_BOX) and the box count (13 to BOXES). The replay recordable stream pair (Serialize and
+// Deserialize) runs on the system's base at +0x20, so its garage state rows read this+0x1f0 for sys+0x210 and take
+// SYS_GARAGE - 0x20; the stream keeps its stock 13 words.
 //
 // SWOFTY_CAP_PIT_SYSTEM=0 and SWOFTY_CAP_PIT_MANAGER=0 turn them off; the manager plan is refused without the system
 // plan.
