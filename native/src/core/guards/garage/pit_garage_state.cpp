@@ -132,7 +132,7 @@ const Store STORE_SITES[STORE_COUNT] = {
 uintptr_t resume[STORE_COUNT];
 uint32_t words[STORE_COUNT];
 char patterns[STORE_COUNT][256];
-runtime::Sig moved[STORE_COUNT];
+constinit runtime::Sig moved[STORE_COUNT]{};
 safetyhook::MidHook hooks[STORE_COUNT];
 std::atomic<bool> said{false};
 
