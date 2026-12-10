@@ -73,7 +73,7 @@ struct FakeOps {
     std::string log;
     int fail_freeze = -1, fail_write = -1, fail_enable = -1, fail_restore = -1;
     int freezes = 0;
-    bool frozen = false;
+    bool frozen = false, fail_finish = false;
     bool freeze()
     {
         log += "F";
@@ -103,6 +103,11 @@ struct FakeOps {
         return int(i) != fail_enable;
     }
     void disable(size_t i) { log += "d" + std::to_string(i); }
+    bool finish()
+    {
+        log += frozen ? "!f" : "f";
+        return !fail_finish;
+    }
 };
 
 static void commit_tests()
@@ -111,7 +116,7 @@ static void commit_tests()
     std::span<const bool> k(kinds);
     FakeOps ok;
     cap::Committed c = cap::commit(ok, k);
-    expect(c && ok.log == "Fw0w2w4Te1e3", "the in-place writes go in frozen, then the hooks are enabled thawed");
+    expect(c && ok.log == "Fw0w2w4Te1e3f", "the in-place writes go in frozen, then the hooks are enabled thawed, then finish");
 
     FakeOps bad_write;
     bad_write.fail_write = 2;
@@ -124,7 +129,20 @@ static void commit_tests()
     c = cap::commit(bad_enable, k);
     expect(!c && c.stage == cap::Committed::Stage::enable && c.at == 3 && c.restored &&
                bad_enable.log == "Fw0w2w4Te1e3d1Fr4r2r0T",
-           "a failed enable disables the hooks before it and puts every in-place write back, frozen");
+           "a failed enable disables the hooks before it and puts every in-place write back, frozen, without finish");
+
+    FakeOps bad_finish;
+    bad_finish.fail_finish = true;
+    c = cap::commit(bad_finish, k);
+    expect(!c && c.stage == cap::Committed::Stage::finish && c.restored && bad_finish.log == "Fw0w2w4Te1e3fd3d1Fr4r2r0T",
+           "a failed finish disables every hook and puts every in-place write back, frozen");
+
+    FakeOps finish_undo;
+    finish_undo.fail_finish = true;
+    finish_undo.fail_restore = 2;
+    c = cap::commit(finish_undo, k);
+    expect(!c && c.stage == cap::Committed::Stage::finish && !c.restored && finish_undo.log == "Fw0w2w4Te1e3fd3d1Fr4r2r0T",
+           "a failed undo after a failed finish still tries every write and reports half patched");
 
     FakeOps bad_freeze;
     bad_freeze.fail_freeze = 0;

@@ -22,6 +22,8 @@
 #include "core/runtime/stage.hpp"
 #include "core/services/services.hpp"
 
+#include <swofty/mixin.hpp>
+
 extern "C" __declspec(dllexport) int SwoftyCoreAttach(SwoftyApi *a);
 
 namespace runtime {
@@ -147,6 +149,11 @@ int Runtime::attach(SwoftyApi *a)
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach scan cache open");
     mixins().read_manifest(dir);
     publish_addon_api(a);
+    // From here the table is whole, and it is the one the core's own SwoftyAddonInit stores in swofty::api later: set it
+    // now, so the code_first and attach_code setups, the code-ready tasks and everything they call (hook_install, the
+    // SDK's swofty::log and swofty::api->resolve) read it before that init. Setups at Start::attach run before this line
+    // and use loader::api.
+    swofty::api = a;
     mixins().add_core_sets(runtime::career_mixins());
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach addon api");
     set.build.sha = scanner().exe_sha256(exe, scanner().caches(dir) + L"exe-sha256.tsv", exe_size, running_stamp);
