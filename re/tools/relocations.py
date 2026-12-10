@@ -8,6 +8,7 @@ relocations"): one TSV per plan, re/db/relocations/<plan>.tsv.
   relocations.py register TSV --agent A --subsystem S --prefix P [--used-by FILE] [--dry-run]
                                                                          a KB site binding for each row without one
   relocations.py fsites TSV --image NAME=PATH... [--kb KB_EXE]          the fsite rows of every function-scoped row
+  relocations.py overlaps TSV... [--kb KB_EXE]                           rows of different plans that patch the same bytes
 
 Columns: va (the instruction on the KB build), field (disp, disp8, rip, imm; `indirect` from the census when the
 instruction reaches the field through a pointer it computed, which needs reading), old (the value on the KB build,
@@ -21,6 +22,11 @@ its displacement inside the stock table, the index an id or a byte offset) and `
 `lea p, [p + stride]`, old = the stride). A step stub moves a pointer only at a stock end that holds its own owner's
 tag, so an ext_step row's notes name the instruction that points the walk at its owner, `walk start 0x<va>`, an
 instruction before the step in the same code, which a reviewer reads to see the walk stays in one owner.
+
+Plans patch code independently, so `overlaps` takes the TSVs of every plan that may apply together and fails when two
+plans patch the same bytes on the KB build, or when a hooked span of one plan (the instructions the 5-byte jump of a
+disp8, imm_wide or extension stub covers) holds another of its accessors. The core refuses a plan the same way at run
+time on every build (`cap::hooked::overlap` in native/src/core/capacity/hooked_logic.hpp).
 
 Function-scoped rows (lanes/COMMON.md "Shared mechanisms" item 7 in the GT3 repo): a KB row whose site is
 `<FunctionBinding>+0x<offset>` (the instruction's offset in that function on the KB build) is placed through the
@@ -52,6 +58,8 @@ FIELDS = ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'indirect', 'ext_count', 'e
 WALK_START = re.compile(r'\bwalk start (0x[0-9a-f]+)\b')
 WALK_REACH = 0x1000
 LISTED = ('scan', 'data1', 'write')
+HOOKED = ('disp8', 'imm_wide', 'ext_index', 'ext_scaled', 'ext_step')
+JUMP = 5
 OVERLAY_DIR = os.path.join(os.path.dirname(HERE), 'db', 'builds')
 OVERLAYS = {'steam-26566308': 'steam_1_0_145', 'ea': 'ea', 'ea-1-0-145': 'ea_1_0_145'}
 FN_SITE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\+0x([0-9a-f]+)$')
@@ -419,6 +427,53 @@ def cmd_check(a):
     sys.exit(1 if bad else 0)
 
 
+def extent(kb, va, field):
+    """The KB bytes a row's patch takes: its instruction, or for a field the core hooks every instruction its 5-byte
+    jump covers (as cap::hooked::span measures it). None when the code does not decode."""
+    i = insn(kb, va)
+    if not i:
+        return None
+    end = va + i.size
+    while field in HOOKED and end - va < JUMP:
+        j = insn(kb, end)
+        if not j:
+            return None
+        end += j.size
+    return va, end
+
+
+def cmd_overlaps(a):
+    kb = kb_exe(a.kb)
+    spans, bad = [], 0
+    for path in a.tsv:
+        plan = os.path.splitext(os.path.basename(path))[0]
+        for r in read_rows(path):
+            if r['field'] not in FIELDS or r['field'] == 'indirect' or not r['va']:
+                continue
+            e = extent(kb, int(r['va'], 16), r['field'])
+            if not e:
+                print(f'FAIL {plan} {r["va"]} {r["field"]}: does not decode')
+                bad += 1
+                continue
+            spans.append((e[0], e[1], plan, r))
+    spans.sort(key=lambda s: (s[0], s[1]))
+    live = []
+    for s in spans:
+        live = [t for t in live if t[1] > s[0]]
+        for t in live:
+            same = t[2] == s[2]
+            if same and t[3]['field'] not in HOOKED and s[3]['field'] not in HOOKED:
+                continue
+            why = 'a hooked span of one plan holds another accessor' if same else 'two plans patch the same bytes'
+            print(f'FAIL {t[2]} {t[3]["va"]} {t[3]["field"]} [0x{t[0]:x}, 0x{t[1]:x}) and {s[2]} {s[3]["va"]} '
+                  f'{s[3]["field"]} [0x{s[0]:x}, 0x{s[1]:x}): {why}')
+            bad += 1
+        live.append(s)
+    plans = len(a.tsv)
+    print(f'overlaps: {len(spans)} patched rows in {plans} plan(s), {bad} problem(s)')
+    sys.exit(1 if bad else 0)
+
+
 def cmd_emit(a):
     names = {f: f for f in ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')}
     rows = read_rows(a.tsv)
@@ -549,6 +604,10 @@ def main(argv=None):
     k.add_argument('--kb')
     k.add_argument('--image', action='append')
     k.set_defaults(fn=cmd_check)
+    o = sub.add_parser('overlaps')
+    o.add_argument('tsv', nargs='+')
+    o.add_argument('--kb')
+    o.set_defaults(fn=cmd_overlaps)
     e = sub.add_parser('emit')
     e.add_argument('tsv')
     e.add_argument('--kb')

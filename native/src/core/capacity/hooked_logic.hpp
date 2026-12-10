@@ -4,6 +4,7 @@
 
 #include "Zydis.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -194,6 +195,24 @@ inline bool clash(std::span<const Extent> e, size_t &hooked, size_t &other)
             if (e[j].at < e[i].at + e[i].span && e[i].at < end) {
                 hooked = i;
                 other = j;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Plans patch code independently, so no byte an applied plan writes or hooks may be another plan's: true with the
+// first pair (an index into mine, one into theirs) whose bytes meet.
+inline bool overlap(std::span<const Extent> mine, std::span<const Extent> theirs, size_t &a, size_t &b)
+{
+    for (size_t i = 0; i < mine.size(); i++) {
+        uint64_t end = mine[i].at + std::max<uint64_t>(mine[i].length, mine[i].span);
+        for (size_t j = 0; j < theirs.size(); j++) {
+            uint64_t other = theirs[j].at + std::max<uint64_t>(theirs[j].length, theirs[j].span);
+            if (mine[i].at < other && theirs[j].at < end) {
+                a = i;
+                b = j;
                 return true;
             }
         }

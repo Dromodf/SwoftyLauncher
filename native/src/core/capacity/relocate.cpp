@@ -133,6 +133,26 @@ std::vector<safetyhook::MidHook> &held_ready()
     return *all;
 }
 
+// The bytes every applied plan patches or hooks, with whose they are, for the cross-plan overlap check.
+struct Claims {
+    std::vector<cap::hooked::Extent> extents;
+    std::vector<const char *> plans;
+    std::vector<const char *> sites;
+
+    void add(const char *plan, const char *site, cap::hooked::Extent e)
+    {
+        extents.push_back(e);
+        plans.push_back(plan);
+        sites.push_back(site);
+    }
+};
+
+Claims &claims()
+{
+    static auto *all = new Claims();
+    return *all;
+}
+
 // The other threads of the process while a plan writes.
 struct Frozen {
     HANDLE threads[MAX_THREADS] = {};
@@ -570,6 +590,16 @@ bool apply(const cap::Plan &p)
         std::snprintf(why, sizeof why, "its hooked span holds the accessor %s", pending[clash_other].accessor.site);
         return refuse(p, pending[clash_hooked].accessor.site, why);
     }
+    size_t mine = 0, theirs = 0;
+    if (cap::hooked::overlap(extents, claims().extents, mine, theirs)) {
+        if (base)
+            VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
+        char why[cap::ERROR_SIZE];
+        std::snprintf(why, sizeof why, "its bytes are patched by %s's accessor %s already", claims().plans[theirs],
+                      claims().sites[theirs]);
+        return refuse(p, pending[mine].accessor.site, why);
+    }
+    cap::hooked::Extent ready_bytes = {};
     size_t slot = state_count;
     std::optional<safetyhook::MidHook> ready;
     if (!p.extensions.empty()) {
@@ -594,6 +624,9 @@ bool apply(const cap::Plan &p)
                 if (from < at + covered && at < to)
                     why = "its mid hook's bytes hold an accessor of the plan";
             }
+            ready_bytes = {at, uint32_t(covered), 0};
+            if (ready && !why && cap::hooked::overlap(std::span(&ready_bytes, 1), claims().extents, mine, theirs))
+                why = "its mid hook's bytes are patched by another plan already";
             if (why && ready) {
                 held_ready().push_back(std::move(*ready));
                 ready.reset();
@@ -783,6 +816,10 @@ bool apply(const cap::Plan &p)
         }
     }
     states[state_count++] = {&p, l, block};
+    for (size_t i = 0; i < pending.size(); i++)
+        claims().add(p.name, pending[i].accessor.site, extents[i]);
+    if (ready_bytes.length)
+        claims().add(p.name, p.ready, ready_bytes);
     unsigned long long where = block;
     const char *what = image ? "block" : "owner";
     uint32_t was = image ? 0 : p.owner.size;
