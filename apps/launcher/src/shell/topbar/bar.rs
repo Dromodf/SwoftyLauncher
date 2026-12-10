@@ -515,7 +515,7 @@ impl Shell {
                 .id("sub-row")
                 .absolute()
                 .top(fixed(BAR_HEIGHT))
-                .left_0()
+                .left(self.sub_nav_left())
                 .right_0()
                 .justify_center()
                 .child(

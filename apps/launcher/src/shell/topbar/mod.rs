@@ -70,6 +70,10 @@ impl Shell {
         tab.home_with(self.nav_mp())
     }
 
+    fn sub_nav_left(&self) -> Pixels {
+        crate::ui::scale::px(self.profiles_width())
+    }
+
     pub(crate) fn sub_nav(&self, layout_width: f32) -> Option<SubNav> {
         let tab = self.current_tab();
         let own_store = self.games.side().is_some();
@@ -106,7 +110,8 @@ impl Shell {
             }
             _ => return None,
         };
-        let (inline, more) = split_overflow(links, fixed, (layout_width - 140.).max(300.));
+        let content_width = layout_width - f32::from(self.sub_nav_left());
+        let (inline, more) = split_overflow(links, fixed, (content_width - 140.).max(300.));
         let split = (tab == Some(Tab::Library) && inline.len() + more.len() > fixed).then_some(fixed);
         Some(SubNav { split, inline, more })
     }
