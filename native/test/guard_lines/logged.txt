@@ -186,6 +186,13 @@
 [log cars/ers_newlap.cpp]
 [ers] vehicle_newlap for vehicle %u: participant %lld of %lld has no vehicle (entry 0x%llx, vehicle 0x%llx); skipped%s
 
+[log cars/terminal_damage.cpp]
+[damage] terminal damage: the game holds %llu records, so vehicle %u's goes to the system's extension, which the game reads (#%d)%s
+[damage] terminal damage: the game holds %llu records, so the core keeps vehicle %u's (#%d)%s
+[damage] terminal damage: the game holds %llu records and vehicle %u is %s, so it gets none (#%d)%s
+[damage] terminal damage: vehicle %u is terminally damaged and its message is not posted, as the game's subscribers hold 27 vehicles (logged once per car)
+[damage] terminal damage: the vehicle table or CarLive's is_ai is not proven or does not resolve on this build, so no vehicle past the game's 27 records gets one
+
 [log cars/tyre_curve_guard.cpp]
 [car] a tyre curve lookup got a key that is not a number, so it uses the curve's first point%s
 
@@ -374,6 +381,8 @@
 
 [log session/session_enter.cpp]
 [session] name hash decision took %llu us (memo %d hits, %d misses)
+[session] AI record: vehicle slot %u (hash %llx) borrows %llx
+[session] AI record: vehicle slot %u (hash %llx) %s
 [session] vehicle slot %u (hash %llx) is in no AI asset group; using %llx for its AI record%s
 
 [log session/team_slots.cpp]

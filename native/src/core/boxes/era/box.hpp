@@ -94,9 +94,13 @@ struct FrontEndLeave {
     bool restore = false, clear_selected = false, forget_pick = false;
 };
 
-inline FrontEndLeave leaving_front_end(std::string_view mode_label, bool selected_is_box)
+// What a session load leaving the front end puts back: a career's (an online career in a room whose addon set is known,
+// room_set, among them: facts::box_mode), a story's or an F1 World session's loads its own list, so a box's narrowed
+// lists, its selected list and the last pick go.
+inline FrontEndLeave leaving_front_end(std::string_view mode_label, bool selected_is_box, bool room_set = false)
 {
-    std::string mode = swofty_core::apply::facts::mode_of(mode_label);
+    namespace facts = swofty_core::apply::facts;
+    std::string mode = facts::box_mode(facts::mode_of(mode_label), room_set);
     if (mode != "driver_career" && mode != "my_team" && mode != "story" && mode != "f1_world")
         return {};
     return {true, selected_is_box, true};
