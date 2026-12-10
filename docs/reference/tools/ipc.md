@@ -30,7 +30,7 @@ Open a TCP connection per request, write a four-byte unsigned big-endian length 
   "id": "req-1",
   "result": {
     "ipc": 1,
-    "launcher_version": "1.10.132",
+    "launcher_version": "1.10.134",
     "platform": "linux-x86_64",
     "tool": "yourstudio.paint-suite",
     "tool_version": "1.0.0",
