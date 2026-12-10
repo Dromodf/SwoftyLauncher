@@ -370,6 +370,8 @@
 
 [log session/session_enter.cpp]
 [session] name hash decision took %llu us (memo %d hits, %d misses)
+[session] AI record: vehicle slot %u (hash %llx) borrows %llx
+[session] AI record: vehicle slot %u (hash %llx) %s
 [session] vehicle slot %u (hash %llx) is in no AI asset group; using %llx for its AI record%s
 
 [log session/team_slots.cpp]
