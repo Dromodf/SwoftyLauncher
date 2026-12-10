@@ -380,6 +380,35 @@ static void test_named_lowering()
     check(full.ops.size() == 0 && !row3["season"].is_string() && !full.lines.empty() &&
               full.lines.back().find("no free season id (0 to 31)") != std::string::npos,
           "no free season id: no rows, with a line naming world.season");
+
+    next = {{bw::SEASON_IDS, 25}, {bw::LAYER_IDS, 30}, {bw::BRANDING_IDS, 13}};
+    content::Plan stock;
+    Value row4 = Value::object({{"_metadata_", "f5_1950"}});
+    content::lower_named_world("vmknolle.season-1950/f5_1950", rec, "swofty_f1", 12, "f1_2025", row4, d.reader(), stat, stock,
+                               nullptr, false);
+    auto stock_ops = ops_of(stock);
+    const Value *stock_layer = nullptr;
+    bool stock_branding = false;
+    for (std::size_t i = 0; i < stock.ops.size(); i++) {
+        if (stock_ops[i].rfind("add-row track_data.track_layers from track_data.track_layers.TrackLayer[_metadata_=myteam_26]",
+                               0) == 0)
+            stock_layer = &stock.ops[i]["set"];
+        stock_branding = stock_branding || stock_ops[i].rfind("add-row game_setup.branding", 0) == 0;
+    }
+    check(stock_layer && !(*stock_layer)["worldEri"].is_string() && !(*stock_layer)["worldAssetGroup"].is_string() &&
+              (*stock_layer)["seasons"].as_string() == "swofty_world_e1950s",
+          "without the flag the layer row keeps the world of the row it copies (myteam_26 for 12 teams)");
+    check(stock_branding && row4["season"].as_string() == "swofty_world_e1950s",
+          "without the flag the box still gets its shared season and branding row");
+    check(!stock.lines.empty() &&
+              stock.lines.back().find("on myteam_26's world (SWOFTY_BOX_OWN_WORLDS=1 loads e1950)") != std::string::npos,
+          "its line says which world it loads");
+
+    check(content::season_without_archive(world), "a world with a season and branding gets them without the flag");
+    check(content::season_without_archive(Value::object({{"name", "gt3"}, {"season", "gt3"}})),
+          "a world that names a season gets it without the flag");
+    check(!content::season_without_archive(Value::object({{"name", "gt3"}})), "a world with a name only waits for the flag");
+    check(!content::season_without_archive(Value()), "no world, nothing");
 }
 
 int main()
