@@ -73,7 +73,7 @@ core/assets/overlay.cpp: hook(h_lang, at, &load_lang_hook, "lang: Loc_Load_Langu
 core/assets/resources.cpp: auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(at), site); => mid sig S_SITE
 core/audio/speech.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(&post_event_hook)); => inline sig AK_POST
 core/boxes/picker/time_trial.cpp: auto r = runtime::loader::install(entrant_cap.fill_participants, FILL_PARTICIPANTS, entrant_cap_mid); => mid sig SIG_FILL_PARTICIPANTS
-core/capacity/pit_lane.cpp: runtime::loader::Installed r = runtime::loader::install(h, at, what, detour); => inline binding CTOR CREW_READY
+core/capacity/pit_lane.cpp: runtime::loader::Installed r = runtime::loader::install(h, at, what, detour); => inline binding CTOR CREW_READY RELEASE
 core/capacity/relocate.cpp: bool write_code(uint64_t at, uint64_t bytes, size_t n) => none
 core/capacity/relocate.cpp: if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old)) => via
 core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.patch.bytes, x.patch.size); => bytes=8 accessors-in core/capacity/plans*.cpp core/capacity/plans*.inc

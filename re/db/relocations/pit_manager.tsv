@@ -1,4 +1,16 @@
 va	field	old	new	site	section	evidence	notes
+0x1434b48ec	imm	-0x1b0	-int64_t(VEHICLES * 0x10)	Game_PitLane_UnsubscribeAndFreeCrewData+0xfc	.xtls	decomp:re/decomp/1434b47f0.c	manager release loop end: cmp r12, -0x1b0 (27 pairs walked down from pair 26); the grown loop walks all VEHICLES pairs, so the stock copy of 0..26 is not freed twice
+0x1434b48ec	fsite	0xfc	4981fc50feffff	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34b6d70	
+0x1434b48ec	fsite	0xfc	4981fc50feffff	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34a4b20	
+0x1434b48ec	fsite	0xfc	4981fc50feffff	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34a70a0	
+0x1434b48f9	disp	0xad8	MGR_PAIRS + 8 + (VEHICLES - 1) * 0x10	Game_PitLane_UnsubscribeAndFreeCrewData+0x109	.xtls	decomp:re/decomp/1434b47f0.c	manager release loop: mov rdi, [rsi+r12+0xad8], the record of pair 26 at r12 = 0; grown: the last pair, MGR_PAIRS + 8 + (VEHICLES - 1) * 0x10
+0x1434b48f9	fsite	0x109	4a8bbc26d80a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34b6d70	
+0x1434b48f9	fsite	0x109	4a8bbc26d80a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34a4b20	
+0x1434b48f9	fsite	0x109	4a8bbc26d80a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34a70a0	
+0x1434b4906	disp	0xad0	MGR_PAIRS + (VEHICLES - 1) * 0x10	Game_PitLane_UnsubscribeAndFreeCrewData+0x116	.xtls	decomp:re/decomp/1434b47f0.c	manager release loop: mov rbx, [rsi+r12+0xad0], the allocator of pair 26; grown: the last pair, MGR_PAIRS + (VEHICLES - 1) * 0x10
+0x1434b4906	fsite	0x116	4a8b9c26d00a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34b6d70	
+0x1434b4906	fsite	0x116	4a8b9c26d00a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34a4b20	
+0x1434b4906	fsite	0x116	4a8b9c26d00a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34a70a0	
 0x1434b4d4e	imm	0x1a	VEHICLES - 1	Game_PitLane_GetDistanceToBox+0x1e	.xtls	scan:build/pit/imms.py 0x1a,0x1b cmp	vehicle bound: cmp dl, 0x1a; ja 0x1434b509d
 0x1434b4d4e	fsite	0x1e	80fa1a	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34b72b0	
 0x1434b4d4e	fsite	0x1e	80fa1a	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34a5060	

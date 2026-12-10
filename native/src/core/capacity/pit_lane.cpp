@@ -10,6 +10,7 @@
 #include <swofty/mem.hpp>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
@@ -19,8 +20,10 @@
 //
 // Game_PitLane_Ctor: with the system plan, the grown system's new bytes are zeroed before the constructor runs (its
 // car state loop, moved by the plan, frees whatever pointer it finds there), and afterwards the stock car state pairs
-// 0..26 are made a copy of the grown ones, for the .data1 bodies that read them there (all bounded at 26). The stock
-// release (Game_PitLaneSystem_Release) frees the cars through that copy.
+// 0..26 are made a copy of the grown ones, for the .data1 bodies that read them there (all bounded at 26).
+//
+// Game_PitLaneSystem_Release: the stock destructor body frees the car states through the stock pairs, so 0..26 once
+// through the copy; the hook frees the grown pairs 27 and up first (the car state holds no allocation of its own).
 //
 // Game_PitLane_SetPitCrewReady: the 'pitstop_crewready' handler is a jmp into a .data1 body that writes the garage
 // state at the stock offset, which the system plan leaves dead. The hook does what the body does on the grown arrays:
@@ -38,9 +41,12 @@ namespace pl = swofty_core::capacity::pit_lane;
 
 constexpr const char *CTOR = "Game_PitLane_Ctor";
 constexpr const char *CREW_READY = "Game_PitLane_SetPitCrewReady";
+constexpr const char *RELEASE = "Game_PitLaneSystem_Release";
+constexpr size_t FREE_SLOT = 7;
 
 safetyhook::InlineHook h_ctor;
 safetyhook::InlineHook h_crew;
+safetyhook::InlineHook h_release;
 pl::CrewReadyShape shape;
 bool shaped = false;
 std::atomic<bool> said_vehicle{false};
@@ -82,6 +88,30 @@ void *ctor_entry(void *self, void *alloc)
     std::memcpy(bytes(self) + pit::SYSTEM_PAIRS_OLD, bytes(self) + cap::offset_of(pit::system_plan, pit::SYSTEM_PAIRS_OLD),
                 pl::STOCK_RECORDS * pit::PAIR);
     return made;
+}
+
+void free_with(void *alloc, void *p)
+{
+    using FreeFn = void (*)(void *, void *);
+    FreeFn fn = (*reinterpret_cast<FreeFn **>(alloc))[FREE_SLOT];
+    fn(alloc, p);
+}
+
+void release_entry(void *sys)
+{
+    if (sys && cap::applied(pit::system_plan)) {
+        uint32_t pairs = cap::offset_of(pit::system_plan, pit::SYSTEM_PAIRS_OLD);
+        for (uint32_t v = pl::STOCK_RECORDS; v < cap::VEHICLES; v++) {
+            uint32_t at = pairs + v * pit::PAIR;
+            void *alloc = read<void *>(sys, at);
+            void *state = read<void *>(sys, at + 8);
+            if (alloc && state)
+                free_with(alloc, state);
+            write<void *>(sys, at, nullptr);
+            write<void *>(sys, at + 8, nullptr);
+        }
+    }
+    h_release.call<void>(sys);
 }
 
 uint64_t crew_ready_entry(void *mgr, const void *msg)
@@ -144,16 +174,22 @@ void pit_lane_capacity_setup()
         swofty::log("[pit] capacity hooks off (SWOFTY_CAP_PIT_SYSTEM=%s)", v);
         return;
     }
-    if (!swofty::api->resolve(CTOR) || !swofty::api->resolve(CREW_READY))
-        return plans_off("this build does not resolve Game_PitLane_Ctor and Game_PitLane_SetPitCrewReady");
+    if (!swofty::api->resolve(CTOR) || !swofty::api->resolve(CREW_READY) || !swofty::api->resolve(RELEASE))
+        return plans_off("this build does not resolve Game_PitLane_Ctor, Game_PitLane_SetPitCrewReady and "
+                         "Game_PitLaneSystem_Release");
     if (!place(h_ctor, CTOR, reinterpret_cast<void *>(&ctor_entry)))
         return plans_off("the constructor hook did not go on");
     if (!place(h_crew, CREW_READY, reinterpret_cast<void *>(&crew_ready_entry))) {
         h_ctor = {};
         return plans_off("the crew ready hook did not go on");
     }
-    swofty::log("[pit] capacity hooks placed on Game_PitLane_Ctor and Game_PitLane_SetPitCrewReady; they run the stock "
-                "code until the pit lane plans apply");
+    if (!place(h_release, RELEASE, reinterpret_cast<void *>(&release_entry))) {
+        h_ctor = {};
+        h_crew = {};
+        return plans_off("the release hook did not go on");
+    }
+    swofty::log("[pit] capacity hooks placed on Game_PitLane_Ctor, Game_PitLane_SetPitCrewReady and "
+                "Game_PitLaneSystem_Release; they run the stock code until the pit lane plans apply");
 }
 
 }

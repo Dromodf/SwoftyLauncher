@@ -1,6 +1,12 @@
 // Generated: the tables and rows are the output of re/tools/relocations.py emit re/db/relocations/pit_manager.tsv --kb <KB exe>,
 // with the rows inside the accessor array. Regenerate rather than edit. Included by plans_pit.cpp.
 
+constexpr cap::FnAt AT_1434B48EC[] = {{cap::Build::kb, 0xfc, "4981fc50feffff"}, {cap::Build::steam_1_0_145, 0xfc, "4981fc50feffff"}, {cap::Build::ea, 0xfc, "4981fc50feffff"}, {cap::Build::ea_1_0_145, 0xfc, "4981fc50feffff"}};
+static_assert(cap::fn_table_ok(AT_1434B48EC));
+constexpr cap::FnAt AT_1434B48F9[] = {{cap::Build::kb, 0x109, "4a8bbc26d80a0000"}, {cap::Build::steam_1_0_145, 0x109, "4a8bbc26d80a0000"}, {cap::Build::ea, 0x109, "4a8bbc26d80a0000"}, {cap::Build::ea_1_0_145, 0x109, "4a8bbc26d80a0000"}};
+static_assert(cap::fn_table_ok(AT_1434B48F9));
+constexpr cap::FnAt AT_1434B4906[] = {{cap::Build::kb, 0x116, "4a8b9c26d00a0000"}, {cap::Build::steam_1_0_145, 0x116, "4a8b9c26d00a0000"}, {cap::Build::ea, 0x116, "4a8b9c26d00a0000"}, {cap::Build::ea_1_0_145, 0x116, "4a8b9c26d00a0000"}};
+static_assert(cap::fn_table_ok(AT_1434B4906));
 constexpr cap::FnAt AT_1434B4D4E[] = {{cap::Build::kb, 0x1e, "80fa1a"}, {cap::Build::steam_1_0_145, 0x1e, "80fa1a"}, {cap::Build::ea, 0x1e, "80fa1a"}, {cap::Build::ea_1_0_145, 0x1e, "80fa1a"}};
 static_assert(cap::fn_table_ok(AT_1434B4D4E));
 constexpr cap::FnAt AT_1434B4D64[] = {{cap::Build::kb, 0x34, "488b843938090000"}, {cap::Build::steam_1_0_145, 0x34, "488b843938090000"}, {cap::Build::ea, 0x34, "488b843938090000"}, {cap::Build::ea_1_0_145, 0x34, "488b843938090000"}};
@@ -645,6 +651,9 @@ constexpr cap::FnAt AT_1434D1AB8[] = {{cap::Build::kb, 0x8, "80fa1a"}, {cap::Bui
 static_assert(cap::fn_table_ok(AT_1434D1AB8));
 
 constexpr cap::Accessor MANAGER_ACCESSORS[] = {
+    {.site = "Game_PitLane_UnsubscribeAndFreeCrewData+0xfc", .field = cap::Field::imm, .old_value = -0x1b0, .value = -int64_t(cap::VEHICLES * 0x10), .fn = {"Game_PitLane_UnsubscribeAndFreeCrewData", AT_1434B48EC}},
+    {.site = "Game_PitLane_UnsubscribeAndFreeCrewData+0x109", .field = cap::Field::disp, .old_value = 0xad8, .value = MGR_PAIRS + 8 + (cap::VEHICLES - 1) * 0x10, .fn = {"Game_PitLane_UnsubscribeAndFreeCrewData", AT_1434B48F9}},
+    {.site = "Game_PitLane_UnsubscribeAndFreeCrewData+0x116", .field = cap::Field::disp, .old_value = 0xad0, .value = MGR_PAIRS + (cap::VEHICLES - 1) * 0x10, .fn = {"Game_PitLane_UnsubscribeAndFreeCrewData", AT_1434B4906}},
     {.site = "Game_PitLane_GetDistanceToBox+0x1e", .field = cap::Field::imm, .old_value = 0x1a, .value = cap::VEHICLES - 1, .fn = {"Game_PitLane_GetDistanceToBox", AT_1434B4D4E}},
     {.site = "Game_PitLane_GetDistanceToBox+0x34", .field = cap::Field::disp, .old_value = 0x938, .fn = {"Game_PitLane_GetDistanceToBox", AT_1434B4D64}},
     {.site = "Game_PitLane_GetDistanceToBox+0x7a", .field = cap::Field::imm, .old_value = 0xc, .value = cap::VEHICLES / 2, .fn = {"Game_PitLane_GetDistanceToBox", AT_1434B4DAA}},
