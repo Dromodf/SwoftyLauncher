@@ -505,10 +505,24 @@ void apply_all()
         swofty::log("[cap] relocations off (SWOFTY_CAPACITY=%s)", value);
         return;
     }
+    std::span<const cap::Plan *const> list = cap::plans();
+    std::unique_ptr<bool[]> ok(new bool[list.size()]());
     size_t done = 0;
-    for (const cap::Plan *p : cap::plans())
-        done += p && apply(*p);
-    swofty::log("[cap] vehicle capacity %u: %zu of %zu relocation plans applied", cap::VEHICLES, done, cap::plans().size());
+    for (size_t i = 0; i < list.size(); i++) {
+        if (!list[i])
+            continue;
+        cap::After after = cap::after_state(list, i, std::span<const bool>(ok.get(), i));
+        if (after != cap::After::ok) {
+            char why[cap::ERROR_SIZE];
+            const char *state = after == cap::After::not_listed ? "is not listed before it" : "was not applied";
+            std::snprintf(why, sizeof why, "after %s, which %s", list[i]->after, state);
+            refuse(*list[i], nullptr, why);
+            continue;
+        }
+        ok[i] = apply(*list[i]);
+        done += ok[i];
+    }
+    swofty::log("[cap] vehicle capacity %u: %zu of %zu relocation plans applied", cap::VEHICLES, done, list.size());
 }
 
 }
