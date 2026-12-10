@@ -168,6 +168,11 @@ pub struct GameMfdSystem {
 }
 
 #[repr(C)]
+pub struct GarageCockpitViewModel {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
 pub struct GdbTableCursor {
     _opaque: [u8; 0],
 }
@@ -5101,10 +5106,19 @@ pub type Game_PhysicsObjects_LoadResource_t = unsafe extern "C" fn(
 ) -> *mut c_void;
 pub type Game_PitLane_ApplyPitstopTyres_t = unsafe extern "C" fn(mgr: *mut c_void, car: u8);
 pub type Game_PitLane_AssignGarageIndices_t = unsafe extern "C" fn(pit_lane_manager: *mut c_void);
+pub type Game_PitLane_Ctor_t = unsafe extern "C" fn(self_: *mut c_void, alloc: *mut c_void) -> *mut c_void;
+pub type Game_PitLane_EnterVehicleAndRefreshEntry_t = unsafe extern "C" fn(sys: *mut c_void, car: u32);
 pub type Game_PitLane_GetDistanceToBox_t =
     unsafe extern "C" fn(pit_lane_manager: *mut c_void, vehicle: u8) -> f32;
 pub type Game_PitLane_GetGaragePose_Thunk_t =
     unsafe extern "C" fn(pit_system: *mut c_void, out_matrix: *mut f32, garage: u32) -> *mut f32;
+pub type Game_PitLane_IsArrivalWindowConflictAtSpline_t =
+    unsafe extern "C" fn(mgr: *mut c_void, carA: u32, carB: u8, frac: f32) -> bool;
+pub type Game_PitLane_IsArrivalWindowConflictBetweenSplines_t =
+    unsafe extern "C" fn(mgr: *mut c_void, carA: u32, carB: u8, frac: f32) -> bool;
+pub type Game_PitLane_IsOtherCarPastBoxPoint_t =
+    unsafe extern "C" fn(mgr: *mut c_void, other: u8, car: u8) -> bool;
+pub type Game_PitLane_IsVehicleEntryBlocked_t = unsafe extern "C" fn(sys: *mut c_void, car: u8) -> bool;
 pub type Game_PitLane_MoveDownSpline_t = unsafe extern "C" fn(
     pitlane: *mut c_void,
     car: u8,
@@ -5125,6 +5139,7 @@ pub type Game_PitLane_ProjectBoxPose_t = unsafe extern "C" fn(
 ) -> bool;
 pub type Game_PitLane_PutVehicleInPitBox_t = unsafe extern "C" fn(pitlane: *mut c_void, vehicle: u8);
 pub type Game_PitLane_UpdateMovement_t = unsafe extern "C" fn(mgr: *mut c_void, dt: f32);
+pub type Game_PitLane_UpdateSpeedLimiterState_t = unsafe extern "C" fn(sys: *mut c_void, car: u32);
 pub type Game_PitLane_VehicleWantsToLeaveGarage_Thunk_t =
     unsafe extern "C" fn(pit_lane_system: *mut c_void, vehicle_idx: u8, instant: bool);
 pub type Game_Pitlane_SetVehicleStatus_t = unsafe extern "C" fn(self_: *mut c_void, vehicle: u8, status: u32);
@@ -13126,6 +13141,21 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLane_BuildBoxExitSpline: Binding = Binding {
+        id: "Game_PitLane_BuildBoxExitSpline",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_Ctor: Binding = Binding {
+        id: "Game_PitLane_Ctor",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_Deserialize_StateFromStream: Binding = Binding {
+        id: "Game_PitLane_Deserialize_StateFromStream",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_EnterControlRelease: Binding = Binding {
         id: "Game_PitLane_EnterControlRelease",
         kind: "func",
@@ -13133,6 +13163,11 @@ pub mod bindings {
     };
     pub const Game_PitLane_EnterLimitZone: Binding = Binding {
         id: "Game_PitLane_EnterLimitZone",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_EnterVehicleAndRefreshEntry: Binding = Binding {
+        id: "Game_PitLane_EnterVehicleAndRefreshEntry",
         kind: "func",
         status: Status::Experimental,
     };
@@ -13176,6 +13211,36 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLane_InitForSession: Binding = Binding {
+        id: "Game_PitLane_InitForSession",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_IsArrivalWindowConflictAtSpline: Binding = Binding {
+        id: "Game_PitLane_IsArrivalWindowConflictAtSpline",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_IsArrivalWindowConflictBetweenSplines: Binding = Binding {
+        id: "Game_PitLane_IsArrivalWindowConflictBetweenSplines",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_IsOtherCarPastBoxPoint: Binding = Binding {
+        id: "Game_PitLane_IsOtherCarPastBoxPoint",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_IsVehicleEntryBlocked: Binding = Binding {
+        id: "Game_PitLane_IsVehicleEntryBlocked",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_LerpSlotPlacementTransform: Binding = Binding {
+        id: "Game_PitLane_LerpSlotPlacementTransform",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_MoveDownSpline: Binding = Binding {
         id: "Game_PitLane_MoveDownSpline",
         kind: "func",
@@ -13186,6 +13251,16 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLane_OnPitLimOnUpdate: Binding = Binding {
+        id: "Game_PitLane_OnPitLimOnUpdate",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_OnPlrPitTrgrUpdate: Binding = Binding {
+        id: "Game_PitLane_OnPlrPitTrgrUpdate",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_ProjectBoxPose: Binding = Binding {
         id: "Game_PitLane_ProjectBoxPose",
         kind: "func",
@@ -13193,6 +13268,16 @@ pub mod bindings {
     };
     pub const Game_PitLane_PutVehicleInPitBox: Binding = Binding {
         id: "Game_PitLane_PutVehicleInPitBox",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_RecordsPassA: Binding = Binding {
+        id: "Game_PitLane_RecordsPassA",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_RecordsPassB: Binding = Binding {
+        id: "Game_PitLane_RecordsPassB",
         kind: "func",
         status: Status::Experimental,
     };
@@ -13216,8 +13301,28 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLane_TryStartVehicleOnPath: Binding = Binding {
+        id: "Game_PitLane_TryStartVehicleOnPath",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_UpdateLimitZones: Binding = Binding {
+        id: "Game_PitLane_UpdateLimitZones",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_UpdateMovement: Binding = Binding {
         id: "Game_PitLane_UpdateMovement",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_UpdateSpeedLimiterState: Binding = Binding {
+        id: "Game_PitLane_UpdateSpeedLimiterState",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_UpdateVehicleFollowLimit: Binding = Binding {
+        id: "Game_PitLane_UpdateVehicleFollowLimit",
         kind: "func",
         status: Status::Experimental,
     };
@@ -24273,6 +24378,16 @@ pub mod bindings {
     };
     pub const site_Game_PitLane_BoxSlotRead: Binding = Binding {
         id: "site_Game_PitLane_BoxSlotRead",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitLane_ManagerAllocSize: Binding = Binding {
+        id: "site_Game_PitLane_ManagerAllocSize",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitLane_SystemAllocSize: Binding = Binding {
+        id: "site_Game_PitLane_SystemAllocSize",
         kind: "site",
         status: Status::Experimental,
     };

@@ -1095,8 +1095,14 @@ using Game_PitLane_ApplyPitstopTyres_t = void(void *mgr, uint8_t car);
 inline constexpr fn<"Game_PitLane_ApplyPitstopTyres", Game_PitLane_ApplyPitstopTyres_t> Game_PitLane_ApplyPitstopTyres{}; // L2 experimental
 using Game_PitLane_AssignGarageIndices_t = void(void *pit_lane_manager);
 inline constexpr fn<"Game_PitLane_AssignGarageIndices", Game_PitLane_AssignGarageIndices_t> Game_PitLane_AssignGarageIndices{}; // L2 experimental
+inline constexpr address<"Game_PitLane_BuildBoxExitSpline"> Game_PitLane_BuildBoxExitSpline{}; // L2 experimental
+using Game_PitLane_Ctor_t = void *(void *self, void *alloc);
+inline constexpr fn<"Game_PitLane_Ctor", Game_PitLane_Ctor_t> Game_PitLane_Ctor{}; // L2 experimental
+inline constexpr address<"Game_PitLane_Deserialize_StateFromStream"> Game_PitLane_Deserialize_StateFromStream{}; // L2 experimental
 inline constexpr address<"Game_PitLane_EnterControlRelease"> Game_PitLane_EnterControlRelease{}; // L2 experimental
 inline constexpr address<"Game_PitLane_EnterLimitZone"> Game_PitLane_EnterLimitZone{}; // L2 experimental
+using Game_PitLane_EnterVehicleAndRefreshEntry_t = void(void *sys, uint32_t car);
+inline constexpr fn<"Game_PitLane_EnterVehicleAndRefreshEntry", Game_PitLane_EnterVehicleAndRefreshEntry_t> Game_PitLane_EnterVehicleAndRefreshEntry{}; // L2 experimental
 inline constexpr address<"Game_PitLane_ExitControlRelease"> Game_PitLane_ExitControlRelease{}; // L2 experimental
 inline constexpr address<"Game_PitLane_ExitLimitZone"> Game_PitLane_ExitLimitZone{}; // L2 experimental
 using Game_PitLane_GetDistanceToBox_t = float(void *pit_lane_manager, uint8_t vehicle);
@@ -1107,19 +1113,38 @@ inline constexpr address<"Game_PitLane_HandleEnterPitBox"> Game_PitLane_HandleEn
 inline constexpr address<"Game_PitLane_HoldInGarage"> Game_PitLane_HoldInGarage{}; // L2 experimental
 inline constexpr address<"Game_PitLane_HoldInPitBox"> Game_PitLane_HoldInPitBox{}; // L2 experimental
 inline constexpr address<"Game_PitLane_IllegalPitEntry"> Game_PitLane_IllegalPitEntry{}; // L2 experimental
+inline constexpr address<"Game_PitLane_InitForSession"> Game_PitLane_InitForSession{}; // L2 experimental
+using Game_PitLane_IsArrivalWindowConflictAtSpline_t = bool(void *mgr, uint32_t carA, uint8_t carB, float frac);
+inline constexpr fn<"Game_PitLane_IsArrivalWindowConflictAtSpline", Game_PitLane_IsArrivalWindowConflictAtSpline_t> Game_PitLane_IsArrivalWindowConflictAtSpline{}; // L2 experimental
+using Game_PitLane_IsArrivalWindowConflictBetweenSplines_t = bool(void *mgr, uint32_t carA, uint8_t carB, float frac);
+inline constexpr fn<"Game_PitLane_IsArrivalWindowConflictBetweenSplines", Game_PitLane_IsArrivalWindowConflictBetweenSplines_t> Game_PitLane_IsArrivalWindowConflictBetweenSplines{}; // L2 experimental
+using Game_PitLane_IsOtherCarPastBoxPoint_t = bool(void *mgr, uint8_t other, uint8_t car);
+inline constexpr fn<"Game_PitLane_IsOtherCarPastBoxPoint", Game_PitLane_IsOtherCarPastBoxPoint_t> Game_PitLane_IsOtherCarPastBoxPoint{}; // L2 experimental
+using Game_PitLane_IsVehicleEntryBlocked_t = bool(void *sys, uint8_t car);
+inline constexpr fn<"Game_PitLane_IsVehicleEntryBlocked", Game_PitLane_IsVehicleEntryBlocked_t> Game_PitLane_IsVehicleEntryBlocked{}; // L2 experimental
+inline constexpr address<"Game_PitLane_LerpSlotPlacementTransform"> Game_PitLane_LerpSlotPlacementTransform{}; // L2 experimental
 using Game_PitLane_MoveDownSpline_t = void(void *pitlane, uint8_t car, void *teleport_req, bool alt_spline, float dt, bool p6, bool blend, bool p8, bool p9);
 inline constexpr fn<"Game_PitLane_MoveDownSpline", Game_PitLane_MoveDownSpline_t> Game_PitLane_MoveDownSpline{}; // L2 experimental
 inline constexpr address<"Game_PitLane_OnGarageCrewMessage"> Game_PitLane_OnGarageCrewMessage{}; // L2 experimental
+inline constexpr address<"Game_PitLane_OnPitLimOnUpdate"> Game_PitLane_OnPitLimOnUpdate{}; // L2 experimental
+inline constexpr address<"Game_PitLane_OnPlrPitTrgrUpdate"> Game_PitLane_OnPlrPitTrgrUpdate{}; // L2 experimental
 using Game_PitLane_ProjectBoxPose_t = bool(void *mgr, void *out, void *mtx, uint32_t box, uint32_t flags);
 inline constexpr fn<"Game_PitLane_ProjectBoxPose", Game_PitLane_ProjectBoxPose_t> Game_PitLane_ProjectBoxPose{}; // L2 experimental
 using Game_PitLane_PutVehicleInPitBox_t = void(void *pitlane, uint8_t vehicle);
 inline constexpr fn<"Game_PitLane_PutVehicleInPitBox", Game_PitLane_PutVehicleInPitBox_t> Game_PitLane_PutVehicleInPitBox{}; // L2 experimental
+inline constexpr address<"Game_PitLane_RecordsPassA"> Game_PitLane_RecordsPassA{}; // L2 experimental
+inline constexpr address<"Game_PitLane_RecordsPassB"> Game_PitLane_RecordsPassB{}; // L2 experimental
 inline constexpr address<"Game_PitLane_ResetCarToTrack"> Game_PitLane_ResetCarToTrack{}; // L2 experimental
 inline constexpr address<"Game_PitLane_SetCrewReady"> Game_PitLane_SetCrewReady{}; // L2 experimental
 inline constexpr address<"Game_PitLane_SetDoPracticePitStop"> Game_PitLane_SetDoPracticePitStop{}; // L2 experimental
 inline constexpr address<"Game_PitLane_SetDoPracticePitStop_2"> Game_PitLane_SetDoPracticePitStop_2{}; // L2 experimental
+inline constexpr address<"Game_PitLane_TryStartVehicleOnPath"> Game_PitLane_TryStartVehicleOnPath{}; // L2 experimental
+inline constexpr address<"Game_PitLane_UpdateLimitZones"> Game_PitLane_UpdateLimitZones{}; // L2 experimental
 using Game_PitLane_UpdateMovement_t = void(void *mgr, float dt);
 inline constexpr fn<"Game_PitLane_UpdateMovement", Game_PitLane_UpdateMovement_t> Game_PitLane_UpdateMovement{}; // L2 experimental
+using Game_PitLane_UpdateSpeedLimiterState_t = void(void *sys, uint32_t car);
+inline constexpr fn<"Game_PitLane_UpdateSpeedLimiterState", Game_PitLane_UpdateSpeedLimiterState_t> Game_PitLane_UpdateSpeedLimiterState{}; // L2 experimental
+inline constexpr address<"Game_PitLane_UpdateVehicleFollowLimit"> Game_PitLane_UpdateVehicleFollowLimit{}; // L2 experimental
 inline constexpr address<"Game_PitLane_VehicleEntering"> Game_PitLane_VehicleEntering{}; // L2 experimental
 inline constexpr address<"Game_PitLane_VehicleEnteringInternal"> Game_PitLane_VehicleEnteringInternal{}; // L2 experimental
 inline constexpr address<"Game_PitLane_VehicleExiting"> Game_PitLane_VehicleExiting{}; // L2 experimental
@@ -1575,6 +1600,8 @@ inline constexpr site<"site_Game_MyTeamVehicleBases_SaveRecord"> site_Game_MyTea
 inline constexpr site<"site_Game_PhysicsWorldConfigOverrides"> site_Game_PhysicsWorldConfigOverrides{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_BoxPoseFalse"> site_Game_PitLane_BoxPoseFalse{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_BoxSlotRead"> site_Game_PitLane_BoxSlotRead{}; // L2 experimental
+inline constexpr site<"site_Game_PitLane_ManagerAllocSize"> site_Game_PitLane_ManagerAllocSize{}; // L2 experimental
+inline constexpr site<"site_Game_PitLane_SystemAllocSize"> site_Game_PitLane_SystemAllocSize{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateRead"> site_Game_PitStops_CrewTemplateRead{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateSkip"> site_Game_PitStops_CrewTemplateSkip{}; // L2 experimental
 inline constexpr site<"site_Game_SaveData_ContainersChildren"> site_Game_SaveData_ContainersChildren{}; // L3 stable
