@@ -191,6 +191,14 @@
 [damage] terminal damage: the game holds %llu records, so the core keeps vehicle %u's (#%d)%s
 [damage] terminal damage: the game holds %llu records and vehicle %u is %s, so it gets none (#%d)%s
 [damage] terminal damage: vehicle %u is terminally damaged and its message is not posted, as the game's subscribers hold 27 vehicles (logged once per car)
+[damage] check on (%s): the terminal damage ports also work out every car below the records' capacity and compare it with the game's code
+[damage] check: %llu AI pit states and %llu repair queues compared, %llu differ
+[damage] terminal damage: vehicle %u's AI pit state has no pit status past the game's 27, so its record does not reach the AI's front wing change (#%d)%s
+[damage] terminal damage: vehicle %u's record is in the extension, so its AI pit state takes front wing level %d: change %u (#%d)%s
+[damage] check: vehicle %u's AI pit state: the game's front wing change is %u, the core's %u (type %u, level %d) (#%d)%s
+[damage] terminal damage: vehicle %u is past the VehicleSystem's cars, so the game queues no damage repairs for it (#%d)%s
+[damage] terminal damage: vehicle %u's record is in the extension, so the core queues its repairs %s (#%d)%s
+[damage] check: vehicle %u's repairs: the game queued %s, the core %s (#%d)%s
 [damage] terminal damage: the vehicle table or CarLive's is_ai is not proven or does not resolve on this build, so no vehicle past the game's 27 records gets one
 
 [log cars/tyre_curve_guard.cpp]
@@ -219,6 +227,9 @@
 %s
 %s
 %s
+
+[log engine/param_studio_slots_guard.cpp]
+[vfx] parameter studio: car id %u at table position %llu has no vehicle slot (the game keeps %u); its lights and flames are not queued%s
 
 [log engine/phys_nonfinite_guard.cpp]
 %s
@@ -323,6 +334,7 @@
 [pit] box guard off (SWOFTY_PIT_BOX_GUARD=%s)
 [pit] box guard off: needs %s and %s, which this build does not resolve
 [pit] race tyre change rule %s
+[pit] census sources %s
 [pit] box 13 redirect %s
 [pit] box guard %s
 
@@ -436,6 +448,9 @@
 [tracks] grand prix track tabs %s
 [tracks] track select guard %s
 
+[log tracks/trackinfo_count_guard.cpp]
+[trackinfo] the track info wheel samples take the first %u of the vehicle table's %u cars; the other %u get none%s
+
 [log tracks/trackinfo_tiles_guard.cpp]
 [trackinfo] height tiles: the game asked for a block of 0x%llx bytes, not 0x%llx; left as it is%s
 [trackinfo] height tiles: the block of %u tiles did not allocate (heap TRACK_INFO_HEIGHT); lower %s%s
@@ -444,3 +459,7 @@
 %s%s
 [trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on)
 %s
+
+[log session/humans_first_guard.cpp]
+[cap] humans first: this session is a %s room, so its %zu cars keep the game's order and a human may get a vehicle id past %zu%s
+[cap] humans first: %zu cars, %zu of %zu humans moved to the front of the participant order (position old->new, the vehicle id when every entry before it resolves): %s%s

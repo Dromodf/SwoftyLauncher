@@ -676,6 +676,8 @@ inline constexpr address<"Sess_RaceStrategy_SortCandidatesC"> Sess_RaceStrategy_
 using Sess_RaceStrategy_UpdateVehicle_t = void(void *proc, void *race_session_data);
 inline constexpr fn<"Sess_RaceStrategy_UpdateVehicle", Sess_RaceStrategy_UpdateVehicle_t> Sess_RaceStrategy_UpdateVehicle{}; // L2 experimental
 inline constexpr address<"Sess_Race_ComputeUnlapLapState"> Sess_Race_ComputeUnlapLapState{}; // L2 experimental
+using Sess_Race_IsVehicleOutOrCriticallyDamaged_t = bool(void *self, uint8_t veh_idx);
+inline constexpr fn<"Sess_Race_IsVehicleOutOrCriticallyDamaged", Sess_Race_IsVehicleOutOrCriticallyDamaged_t> Sess_Race_IsVehicleOutOrCriticallyDamaged{}; // L2 experimental
 inline constexpr address<"Sess_Read_DeploymentPoints"> Sess_Read_DeploymentPoints{}; // L2 experimental
 inline constexpr address<"Sess_Read_LoosePartsRules"> Sess_Read_LoosePartsRules{}; // L2 experimental
 using Sess_Record_GroupTimes_t = void(void *weekend, uint8_t group, void *entries);

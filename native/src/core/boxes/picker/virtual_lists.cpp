@@ -104,46 +104,97 @@ std::optional<std::array<uint8_t, LIST_VECTOR_SIZE>> parse_rows(const std::vecto
     return v;
 }
 
-// Parses `rows` (once per row set) and swaps their entrants into `host`; false leaves the host as it was.
-bool fill_virtual(void *host, const std::vector<std::string> &rows, std::string &why)
+// The entrants a composed grid takes its drivers from, seat by seat (content.package drivers_by_seat): the box's own,
+// named by key in the parse cache.
+struct OwnSeats {
+    std::string key;
+    uintptr_t begin = 0, end = 0;
+};
+
+OwnSeats seats_of(std::string key, const uint8_t *vector)
+{
+    OwnSeats s{std::move(key)};
+    memcpy(&s.begin, vector + 8, sizeof s.begin);
+    memcpy(&s.end, vector + 16, sizeof s.end);
+    return s;
+}
+
+void seat_drivers(const std::array<uint8_t, LIST_VECTOR_SIZE> &v, const OwnSeats &own, const std::string &key)
+{
+    OwnSeats composed = seats_of({}, v.data());
+    int64_t cars = logic::entrant_count(composed.begin, composed.end), mine = logic::entrant_count(own.begin, own.end);
+    size_t seated = cars > 0 && mine > 0 ? logic::take_seats(reinterpret_cast<uint8_t *>(composed.begin), size_t(cars),
+                                                             reinterpret_cast<const uint8_t *>(own.begin), size_t(mine))
+                                         : 0;
+    if (virtual_lists.virtual_lines.note())
+        swofty::log("[era] %s: %zu of %lld seats take the box's own drivers%s", key.c_str(), seated, (long long)cars,
+                    int64_t(seated) < cars ? "; the rest keep their lists' drivers" : "");
+}
+
+// The entrants of `rows` as the game's parser reads them, with the drivers of `seats` when given: parsed once per row
+// set and kept for the session. key names them; nullptr when they can't be read (why says so).
+const std::array<uint8_t, LIST_VECTOR_SIZE> *parsed_entrants(const std::vector<std::string> &rows, const OwnSeats *seats,
+                                                             std::string &key, std::string &why)
+{
+    key.clear();
+    for (auto &row : rows)
+        key += (key.empty() ? "" : "+") + row;
+    if (seats)
+        key += " seats " + seats->key;
+    auto it = virtual_lists.parsed_lists.find(key);
+    if (it == virtual_lists.parsed_lists.end()) {
+        auto v = parse_rows(rows, why);
+        if (!v)
+            return nullptr;
+        if (seats)
+            seat_drivers(*v, *seats, key);
+        it = virtual_lists.parsed_lists.emplace(key, *v).first;
+    }
+    return &it->second;
+}
+
+// The own entrants of a virtual list's row, for its composed grid's drivers.
+std::optional<OwnSeats> row_seats(const std::string &row, std::string &why)
+{
+    std::string key;
+    auto v = parsed_entrants({row}, nullptr, key, why);
+    if (!v)
+        return std::nullopt;
+    return seats_of(row, v->data());
+}
+
+// Parses `rows` (once per row set) and swaps their entrants into `host`, seated with the drivers of `seats` when
+// given; false leaves the host as it was.
+bool fill_virtual(void *host, const std::vector<std::string> &rows, std::string &why, const OwnSeats *seats = nullptr)
 {
     if (!host || !virtual_lists.parse_list_orig || rows.empty()) {
         why = "nothing to read";
         return false;
     }
     std::string key;
-    for (auto &row : rows)
-        key += (key.empty() ? "" : "+") + row;
-    auto it = virtual_lists.parsed_lists.find(key);
-    if (it == virtual_lists.parsed_lists.end()) {
-        auto v = parse_rows(rows, why);
-        if (!v)
-            return false;
-        it = virtual_lists.parsed_lists.emplace(key, *v).first;
-    }
+    auto v = parsed_entrants(rows, seats, key, why);
+    if (!v)
+        return false;
     unfill_virtual();
     filled.host = host;
     filled.row = key;
     memcpy(filled.own.data(), static_cast<uint8_t *>(host) + LIST_VECTOR, LIST_VECTOR_SIZE);
-    memcpy(static_cast<uint8_t *>(host) + LIST_VECTOR, it->second.data(), LIST_VECTOR_SIZE);
+    memcpy(static_cast<uint8_t *>(host) + LIST_VECTOR, v->data(), LIST_VECTOR_SIZE);
     return true;
 }
 
-// The rows a press of the virtual list `label` (whose own row is `row`) reads: the rows of the lists its
-// content.package names in from_lists, as the record is now, else its own row. A named list that is not a virtual
-// list is left out (logged); if none is left, the box's own row is read.
-std::vector<std::string> press_rows(const char *label, const std::string &row)
+// The rows a press of `label` reads: the rows of the lists its content.package names in from_lists, as the record is
+// now, else `row`. A named list that is not a virtual list is left out (logged). `row` is a virtual list's own row,
+// read when no named list is left; for a list the game loaded it is empty, and no rows leave its own entrants.
+std::vector<std::string> press_rows(const char *label, const swofty_core::apply::content::Composed &composition,
+                                    const std::string &row)
 {
-    std::vector<std::string> rows;
-    for (auto &name : swofty_core::apply::content::composed_lists(label)) {
-        std::string piece = virtual_row(name.c_str());
-        if (!piece.empty())
-            rows.push_back(piece);
-        else if (virtual_lists.virtual_lines.note())
+    std::vector<std::string> left_out;
+    auto rows =
+        logic::press_rows(composition.lists, [](const std::string &name) { return virtual_row(name.c_str()); }, row, left_out);
+    for (auto &name : left_out)
+        if (virtual_lists.virtual_lines.note())
             swofty::log("[era] %s pressed: from_lists names %s, which is not a virtual list; left out", label, name.c_str());
-    }
-    if (rows.empty())
-        rows.push_back(row);
     return rows;
 }
 
@@ -174,6 +225,12 @@ void narrow(void *mode, const char *list)
     restore_lists();
     std::string row = virtual_lists.parse_list_bound ? virtual_row(list) : std::string();
     const char *want = row.empty() ? list : VIRTUAL_HOST;
+    // A list the game loaded whose content.package names from_lists is composed in place: its own stat id, season and
+    // world stay, and its own entrants come back on the next press or when the lists can't be read.
+    const auto composition = virtual_lists.parse_list_bound ? swofty_core::apply::content::composed_lists(list)
+                                                            : swofty_core::apply::content::Composed{};
+    std::vector<std::string> composed =
+        row.empty() && virtual_lists.parse_list_bound ? press_rows(list, composition, row) : std::vector<std::string>();
     const size_t seats = swofty_core::apply::content::seats_for_box(list);
     for_each_host_setup(mode, [&](uint8_t *setup) {
         int64_t count = at<int64_t>(setup, LIST_COUNT);
@@ -189,9 +246,17 @@ void narrow(void *mode, const char *list)
         if (!hit)
             return;
         if (!row.empty() && filled.host != hit) {
-            std::vector<std::string> rows = press_rows(list, row);
+            std::vector<std::string> rows = press_rows(list, composition, row);
             std::string why;
-            bool ok = fill_virtual(hit, rows, why);
+            std::optional<OwnSeats> own_seats;
+            if (composition.drivers_by_seat && (rows.size() > 1 || rows[0] != row)) {
+                own_seats = row_seats(row, why);
+                if (!own_seats && virtual_lists.virtual_lines.note())
+                    swofty::log("[era] %s pressed: its own row could not be read for its drivers (%s); the composed "
+                                "lists keep theirs",
+                                list, why.c_str());
+            }
+            bool ok = fill_virtual(hit, rows, why, own_seats ? &*own_seats : nullptr);
             if (!ok && (rows.size() > 1 || rows[0] != row)) {
                 if (virtual_lists.virtual_lines.note())
                     swofty::log("[era] %s pressed: its from_lists could not be read (%s); its own row is read", list,
@@ -206,6 +271,19 @@ void narrow(void *mode, const char *list)
             if (!ok)
                 return;
             filled.label = list;
+        } else if (!composed.empty() && filled.host != hit) {
+            std::string why;
+            std::optional<OwnSeats> own_seats;
+            if (composition.drivers_by_seat)
+                own_seats = seats_of(std::string("own ") + list, static_cast<const uint8_t *>(hit) + LIST_VECTOR);
+            bool ok = fill_virtual(hit, composed, why, own_seats ? &*own_seats : nullptr);
+            if (ok && virtual_lists.virtual_lines.note())
+                swofty::log("[era] %s pressed: from_lists %s read into its own list", list, filled.row.c_str());
+            else if (!ok && virtual_lists.virtual_lines.note())
+                swofty::log("[era] %s pressed: its from_lists could not be read (%s); it keeps its own entrants", list,
+                            why.c_str());
+            if (ok)
+                filled.label = list;
         }
         Narrowed &n = picker.narrowed[picker.narrowed_count++];
         n.setup = setup;
