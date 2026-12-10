@@ -105,8 +105,7 @@ bool raced(uint64_t page, uint64_t rip)
     if (!ours(page) && !retired_page(page))
         return false;
     MEMORY_BASIC_INFORMATION m;
-    if (!VirtualQuery(reinterpret_cast<void *>(page), &m, sizeof m) || m.State != MEM_COMMIT ||
-        (m.Protect & PAGE_NOACCESS))
+    if (!VirtualQuery(reinterpret_cast<void *>(page), &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & PAGE_NOACCESS))
         return false;
     uint64_t now = GetTickCount64();
     if (rip != retry_rip || now - retry_tick > RETRY_RESET_MS)
