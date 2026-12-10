@@ -96,3 +96,5 @@ va	field	old	new	site	section	evidence	notes
 0x14063eb45	fsite	0x7d5	486bc070	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14063e3b0	
 0x14063eb45	fsite	0x7d5	486bc070	ea	.xtls	scan:relocations.py fsites, start 0x14063ed80	
 0x14063eb45	fsite	0x7d5	486bc070	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14063edc0	
+0x1407f23a1	hook			site_Car_TerminalDamage_SystemReady	.xtls	decomp:re/decomp/1407e5420.c;xref:0x1407f239e	ready hook: mov rdi, rax after the allocation call, rax the new system (zeroes its extension)
+0x142f15ce0	hook			Car_TyreDamageMonitor_Update	.xtls	decomp:re/decomp/142f15ce0.c	finish hook at the writer's entry (on_rebuild): clears the extension and its total before the writer rebuilds the records

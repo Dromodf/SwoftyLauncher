@@ -352,6 +352,10 @@ bool keep_total(uint64_t, uint64_t)
         delete h;
         return false;
     }
+    if (!cap::claim_hook(plan, WRITER, at, h->original_bytes().size())) {
+        delete h;
+        return false;
+    }
     reset_hook = h;
     return true;
 }
