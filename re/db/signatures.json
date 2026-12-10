@@ -2724,7 +2724,7 @@
    ]
   },
   {
-   "id": "game.pit_lane_generate_splines",
+   "id": "game.pit_lane_init_for_session",
    "section": ".xtls",
    "pattern": "41 57 41 56 56 57 55 53 48 81 EC 08 07 00 00 C5 F8 29 BC 24 F0 06 00 00",
    "match": "0x1434ca550",
@@ -2735,7 +2735,7 @@
    "target": "0x1434ca550",
    "kind": "func_start",
    "names": [
-    "Game_PitLane_GenerateSplines"
+    "Game_PitLane_InitForSession"
    ],
    "verified": [
     {
