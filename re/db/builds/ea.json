@@ -834,6 +834,9 @@
   }
  },
  "hints": {
+  "site_Car_TerminalDamage_RecordAppend": {
+   "match": "0x2f09df3"
+  },
   "Car_Reset_LastFittedUpgrade": {
    "match": "0x3507f80"
   },
@@ -2314,9 +2317,6 @@
   },
   "Ne_AnimPacketS4_SampleTrack": {
    "match": "0x3a28f50"
-  },
-  "site_Car_TerminalDamage_RecordAppend": {
-   "match": "0x2f09df3"
   }
  },
  "unresolvable": {
