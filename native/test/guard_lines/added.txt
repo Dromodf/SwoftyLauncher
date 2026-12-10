@@ -84,6 +84,12 @@ not_installed [damage] terminal damage records did not install (see the [core] l
 part_unresolved [damage] terminal damage messages off: needs site_Car_TerminalDamage_MessageCheck, which this build does not resolve
 part_armed [damage] terminal damage messages armed: a vehicle past the game's 27 gets no terminally damaged message
 part_not_installed [damage] terminal damage messages did not install (see the [core] lines)
+part_unresolved [damage] terminal damage AI pit port off: needs Ai_Handle_PitStateChanged_Thunk, which this build does not resolve
+part_armed [damage] terminal damage AI pit port armed: an AI car whose record is in the extension takes its front wing change from it
+part_not_installed [damage] terminal damage AI pit port did not install (see the [core] lines)
+part_unresolved [damage] terminal damage repair port off: needs Game_RepairTimes_QueueDamageRepairs_Thunk and Game_RepairTimes_AddRepair_Thunk, which this build does not resolve
+part_armed [damage] terminal damage repair port armed: a car whose record is in the extension gets the repairs its record calls for
+part_not_installed [damage] terminal damage repair port did not install (see the [core] lines)
 
 [ai_vehicle_slots]
 off [ai] vehicle slot guard off (SWOFTY_AI_VEHICLE_SLOTS_GUARD=%s)

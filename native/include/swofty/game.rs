@@ -5143,6 +5143,8 @@ pub type Game_PitLane_UpdateMovement_t = unsafe extern "C" fn(mgr: *mut c_void, 
 pub type Game_PitLane_UpdateSpeedLimiterState_t = unsafe extern "C" fn(sys: *mut c_void, car: u32);
 pub type Game_PitLane_VehicleWantsToLeaveGarage_Thunk_t =
     unsafe extern "C" fn(pit_lane_system: *mut c_void, vehicle_idx: u8, instant: bool);
+pub type Game_PitStopAction_FrontJackAndWingChange_t =
+    unsafe extern "C" fn(action: *mut c_void, logic: *mut c_void, dt: f32) -> *mut c_void;
 pub type Game_Pitlane_SetVehicleStatus_t = unsafe extern "C" fn(self_: *mut c_void, vehicle: u8, status: u32);
 pub type Game_Place_Vehicle_t = unsafe extern "C" fn(
     car: *mut c_void,
@@ -5171,6 +5173,8 @@ pub type Game_Read_TrackLayerRow_t =
 pub type Game_Read_UIMovieBuildSetting_t = unsafe extern "C" fn(self_: *mut c_void) -> u64;
 pub type Game_Refresh_PerformanceComparison_t = unsafe extern "C" fn(comparison: *mut c_void);
 pub type Game_RendererModule_Initialise_t = unsafe extern "C" fn(module: *mut c_void) -> c_int;
+pub type Game_RepairTimes_AddRepair_Thunk_t = unsafe extern "C" fn(entry: *mut c_void, id: u32);
+pub type Game_RepairTimes_QueueDamageRepairs_Thunk_t = unsafe extern "C" fn(entry: *mut c_void);
 pub type Game_ReplaySystem_ReadDbSettings_t = unsafe extern "C" fn(sys: *mut c_void);
 pub type Game_Rnd_CalcUpgradeTypeProgress_t =
     unsafe extern "C" fn(instances: *mut *mut c_void, r#type: u8, state: u8, meta: *const c_void) -> f32;
@@ -5473,6 +5477,8 @@ pub type Sess_RaceStrategy_RedFlagRecompute_t =
     unsafe extern "C" fn(processor: *mut c_void, race_session_data: *mut c_void);
 pub type Sess_RaceStrategy_UpdateVehicle_t =
     unsafe extern "C" fn(proc: *mut c_void, race_session_data: *mut c_void);
+pub type Sess_Race_IsVehicleOutOrCriticallyDamaged_t =
+    unsafe extern "C" fn(self_: *mut c_void, veh_idx: u8) -> bool;
 pub type Sess_Record_GroupTimes_t =
     unsafe extern "C" fn(weekend: *mut c_void, group: u8, entries: *mut c_void);
 pub type Sess_RedFlagRaceStrategy_Enter_t = unsafe extern "C" fn(state: *mut c_void) -> u64;
@@ -13347,6 +13353,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitStopAction_FrontJackAndWingChange: Binding = Binding {
+        id: "Game_PitStopAction_FrontJackAndWingChange",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitStopInstance_PlaySequence: Binding = Binding {
         id: "Game_PitStopInstance_PlaySequence",
         kind: "func",
@@ -13757,6 +13768,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_RepairTimes_AddRepair_Thunk: Binding = Binding {
+        id: "Game_RepairTimes_AddRepair_Thunk",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_RepairTimes_FadeIn: Binding = Binding {
         id: "Game_RepairTimes_FadeIn",
         kind: "func",
@@ -13774,6 +13790,11 @@ pub mod bindings {
     };
     pub const Game_RepairTimes_OnVehicleStatusFadeIn: Binding = Binding {
         id: "Game_RepairTimes_OnVehicleStatusFadeIn",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_RepairTimes_QueueDamageRepairs_Thunk: Binding = Binding {
+        id: "Game_RepairTimes_QueueDamageRepairs_Thunk",
         kind: "func",
         status: Status::Experimental,
     };
@@ -20339,6 +20360,11 @@ pub mod bindings {
     };
     pub const Sess_Race_ComputeUnlapLapState: Binding = Binding {
         id: "Sess_Race_ComputeUnlapLapState",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Sess_Race_IsVehicleOutOrCriticallyDamaged: Binding = Binding {
+        id: "Sess_Race_IsVehicleOutOrCriticallyDamaged",
         kind: "func",
         status: Status::Experimental,
     };

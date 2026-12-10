@@ -1148,6 +1148,8 @@ inline constexpr address<"Game_PitLane_VehicleEnteringInternal"> Game_PitLane_Ve
 inline constexpr address<"Game_PitLane_VehicleExiting"> Game_PitLane_VehicleExiting{}; // L2 experimental
 using Game_PitLane_VehicleWantsToLeaveGarage_Thunk_t = void(void *pit_lane_system, uint8_t vehicle_idx, bool instant);
 inline constexpr fn<"Game_PitLane_VehicleWantsToLeaveGarage_Thunk", Game_PitLane_VehicleWantsToLeaveGarage_Thunk_t> Game_PitLane_VehicleWantsToLeaveGarage_Thunk{}; // L2 experimental
+using Game_PitStopAction_FrontJackAndWingChange_t = void *(void *action, void *logic, float dt);
+inline constexpr fn<"Game_PitStopAction_FrontJackAndWingChange", Game_PitStopAction_FrontJackAndWingChange_t> Game_PitStopAction_FrontJackAndWingChange{}; // L2 experimental
 inline constexpr address<"Game_PitStopInstance_PlaySequence"> Game_PitStopInstance_PlaySequence{}; // L2 experimental, PitStopInstance::playSequence
 inline constexpr address<"Game_PitStopLogic_ChangeState"> Game_PitStopLogic_ChangeState{}; // L2 experimental
 inline constexpr address<"Game_PitStopLogic_NeSequenceClipTargetImpl"> Game_PitStopLogic_NeSequenceClipTargetImpl{}; // L2 experimental, PitStopLogic::NeSequenceClipTargetImpl
@@ -1246,10 +1248,14 @@ inline constexpr address<"Game_RenderBadgeViewModel_SetupBadgeData"> Game_Render
 using Game_RendererModule_Initialise_t = int(void *module);
 inline constexpr fn<"Game_RendererModule_Initialise", Game_RendererModule_Initialise_t> Game_RendererModule_Initialise{}; // L2 experimental
 inline constexpr address<"Game_Renderer_CreateRenderPasses"> Game_Renderer_CreateRenderPasses{}; // L2 experimental
+using Game_RepairTimes_AddRepair_Thunk_t = void(void *entry, uint32_t id);
+inline constexpr fn<"Game_RepairTimes_AddRepair_Thunk", Game_RepairTimes_AddRepair_Thunk_t> Game_RepairTimes_AddRepair_Thunk{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_FadeIn"> Game_RepairTimes_FadeIn{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_FadeOut"> Game_RepairTimes_FadeOut{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_FinishFadeIn"> Game_RepairTimes_FinishFadeIn{}; // L2 experimental
 inline constexpr address<"Game_RepairTimes_OnVehicleStatusFadeIn"> Game_RepairTimes_OnVehicleStatusFadeIn{}; // L2 experimental
+using Game_RepairTimes_QueueDamageRepairs_Thunk_t = void(void *entry);
+inline constexpr fn<"Game_RepairTimes_QueueDamageRepairs_Thunk", Game_RepairTimes_QueueDamageRepairs_Thunk_t> Game_RepairTimes_QueueDamageRepairs_Thunk{}; // L2 experimental
 inline constexpr address<"Game_ReplayBuffer_WriteStats"> Game_ReplayBuffer_WriteStats{}; // L2 experimental
 inline constexpr address<"Game_ReplayCamera_SetFocusVehicle"> Game_ReplayCamera_SetFocusVehicle{}; // L2 experimental
 inline constexpr address<"Game_ReplayFile_ReadFooter"> Game_ReplayFile_ReadFooter{}; // L2 experimental
