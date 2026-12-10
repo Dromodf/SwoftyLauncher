@@ -439,6 +439,11 @@ def cmd_check(a):
     sys.exit(1 if bad else 0)
 
 
+def scanned_rip(r):
+    """A rip row the plan's scans find (evidence scan:, the KB build's hits): listed, never emitted."""
+    return r['field'] == 'rip' and r['evidence'].startswith('scan:')
+
+
 def cmd_emit(a):
     names = {f: f for f in ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')}
     rows = read_rows(a.tsv)
@@ -446,7 +451,7 @@ def cmd_emit(a):
     for r in rows:
         if r['field'] == 'fsite' and r['site'] in OVERLAYS:
             builds.setdefault(r['va'], []).append(r)
-    scoped = [r for r in rows if r['field'] in names and fn_site(r) and not r['evidence'].startswith('scan:')]
+    scoped = [r for r in rows if r['field'] in names and fn_site(r) and not scanned_rip(r)]
     kb = kb_exe(getattr(a, 'kb', None)) if scoped else None
     for r in scoped:
         i = insn(kb, int(r['va'], 16))
@@ -459,7 +464,7 @@ def cmd_emit(a):
         print()
     scanned = 0
     for r in rows:
-        if r['field'] in LISTED or r['evidence'].startswith('scan:'):
+        if r['field'] in LISTED or scanned_rip(r):
             scanned += r['field'] == 'rip'
             continue
         if r['field'] == 'fsite':
