@@ -13,6 +13,12 @@ instruction reaches the field through a pointer it computed, which needs reading
 hex: the displacement, the rip target's offset from the owner, or the immediate), new (blank to derive, or an
 expression in VEHICLES), site (the binding name once registered), section, evidence, notes.
 
+Rows a plan finds by scan (lanes/COMMON.md item 5, re/tools/ripscan.py) are listed but never registered or emitted:
+`rip` rows whose evidence starts with scan: (the KB build's hits), `scan` rows (va the owner global on the KB build,
+old the offset, new the count expected on the build that `site` names by its overlay, notes starting with the target
+on that build), `data1` rows (.data1 instructions toward the owner, which nothing patches) and `write` rows (the
+instructions that write the owner, with what keeps a moved owner's old copy current).
+
 `census` reads `[census] <name> +0x<offset> <kind> at 0x<rip> (F1_25.exe+0x<rva>), <n> hits so far` lines. With --exe
 naming the build the census ran on (1.0.145 on the test box) each instruction is found on the KB build by a unique
 pattern made around it; without it the addresses are taken as KB addresses. KB_EXE defaults to $SWOFTY_STEAM_EXE.
@@ -25,6 +31,8 @@ import bindverify
 
 COLUMNS = ['va', 'field', 'old', 'new', 'site', 'section', 'evidence', 'notes']
 FIELDS = ('disp', 'disp8', 'rip', 'imm', 'indirect')
+LISTED = ('scan', 'data1', 'write')
+OVERLAYS = os.path.join(os.path.dirname(HERE), 'db', 'builds')
 LINE = re.compile(r'\[census\] (\S+) \+0x([0-9a-f]+) (\S+) at 0x([0-9a-f]+) \(([^+]+)\+0x([0-9a-f]+)\), (\d+) hits')
 EXE_NAME = 'F1_25.exe'
 
@@ -152,9 +160,24 @@ def cmd_check(a):
             bad += 1
             continue
         va = int(r['va'], 16)
+        if r['field'] == 'scan':
+            why = None
+            if not os.path.exists(os.path.join(OVERLAYS, f'{r["site"]}.json')):
+                why = f'no build overlay {r["site"]!r}'
+            elif not r['new'].isdigit():
+                why = f'count {r["new"]!r} is not a number'
+            bad += why is not None
+            print(f'{"FAIL" if why else "ok  "} {r["va"]} scan +{r["old"]} on {r["site"]}: {r["new"]}' + (f': {why}' if why else ''))
+            continue
         i = insn(kb, va)
         why = None
-        if r['field'] not in FIELDS or r['field'] == 'indirect':
+        if r['field'] in ('data1', 'write'):
+            want = '.data1' if r['field'] == 'data1' else '.xtls'
+            if not i:
+                why = 'does not decode'
+            elif kb.sec_of(va) != want:
+                why = f'in {kb.sec_of(va)}, not {want}'
+        elif r['field'] not in FIELDS or r['field'] == 'indirect':
             why = f'field {r["field"]!r} cannot be patched'
         elif not i:
             why = 'does not decode'
@@ -179,7 +202,11 @@ def cmd_check(a):
 
 def cmd_emit(a):
     names = {'disp': 'disp', 'disp8': 'disp8', 'rip': 'rip', 'imm': 'imm'}
+    scanned = 0
     for r in read_rows(a.tsv):
+        if r['field'] in LISTED or r['evidence'].startswith('scan:'):
+            scanned += r['field'] == 'rip'
+            continue
         if r['field'] not in names:
             print(f'// {r["va"]}: {r["field"]} needs reading: {r["notes"]}')
             continue
@@ -187,12 +214,14 @@ def cmd_emit(a):
         new = r['new'].strip()
         new = ', ' + re.sub(r'\bVEHICLES\b', 'cap::VEHICLES', new) if new else ''
         print(f'    {{"{site}", cap::Field::{names[r["field"]]}, {r["old"]}{new}}},')
+    if scanned:
+        print(f'// {scanned} rip rows are found by the plan\'s scans (scan rows), not listed as accessors')
 
 
 def cmd_register(a):
     rows = read_rows(a.tsv)
     for r in rows:
-        if r['site'] or not r['va'] or r['field'] not in ('disp', 'rip', 'imm'):
+        if r['site'] or not r['va'] or r['field'] not in ('disp', 'rip', 'imm') or r['evidence'].startswith('scan:'):
             continue
         if r['section'] != '.xtls':
             print(f'skip {r["va"]}: {r["section"]} is never patched', file=sys.stderr)
