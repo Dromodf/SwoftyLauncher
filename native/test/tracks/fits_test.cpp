@@ -110,6 +110,11 @@ int main()
     };
     expect(trk::fits(added, *base.by_code("melbourne"), trk::Mode::grand_prix, &facts).ok,
            "unless the live database holds them at that track (a package the core adds at boot)");
+    expect(trk::record_present(SWOFTY_ASSET_OK, true), "a record db get reads is in the live database");
+    expect(trk::record_present(SWOFTY_ASSET_UNAVAILABLE, true),
+           "a number list record (get answers unavailable) is in the live database while it is up");
+    expect(!trk::record_present(SWOFTY_ASSET_UNAVAILABLE, false), "no record is there while the database is down");
+    expect(!trk::record_present(SWOFTY_ASSET_INVALID, true), "a missing record (get answers invalid) is not there");
 
     f = trk::fits(box, *base.by_code("okayama"), trk::Mode::time_trial, &facts);
     expect(f.ok, "D5: a track made for 1.5 runs Time Trial");

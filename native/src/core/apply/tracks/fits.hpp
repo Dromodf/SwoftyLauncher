@@ -4,6 +4,8 @@
 #include "core/apply/tracks/base.hpp"
 #include "core/apply/tracks/facts_file.hpp"
 
+#include "swofty_api.h"
+
 #include <swofty/json.hpp>
 
 #include <algorithm>
@@ -288,6 +290,13 @@ struct ListDb {
     // True when the database holds the record, whatever its type (the AI difficulty fields are number lists).
     std::function<bool(const std::string &key)> has;
 };
+
+// Whether a record is in the database, from the core's db get answer: get reads no number lists, so such a record
+// answers SWOFTY_ASSET_UNAVAILABLE while the database is up; a missing record answers SWOFTY_ASSET_INVALID.
+inline bool record_present(int answer, bool db_up)
+{
+    return answer == SWOFTY_ASSET_OK || (answer == SWOFTY_ASSET_UNAVAILABLE && db_up);
+}
 
 // A row by index, the path the game itself reads (<table>.<row>_<i>): rows the core or an addon adds have no
 // [_metadata_=...] key.

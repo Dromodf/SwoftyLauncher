@@ -93,9 +93,7 @@ ListDb db_list()
     if (db->get)
         out.has = [db](const std::string &key) {
             SwoftyDbValue v{};
-            int r = db->get(key.c_str(), &v);
-            // get reads no number lists: such a record answers UNAVAILABLE, a missing one INVALID.
-            return r == SWOFTY_ASSET_OK || (r == SWOFTY_ASSET_UNAVAILABLE && db->available());
+            return record_present(db->get(key.c_str(), &v), db->available() != 0);
         };
     return out;
 }
