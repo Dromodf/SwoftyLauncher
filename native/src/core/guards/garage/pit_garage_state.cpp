@@ -40,7 +40,7 @@
 //
 // Once the pit lane system plan has applied (capacity/plans_pit.hpp), the .xtls stores hold the displacement the plan
 // wrote and, with the manager plan, its safety car slot; the guard then looks for exactly that form (and only it) and
-// takes the grown garage state count as its bound. The .data1 store keeps its stock form.
+// takes the grown garage state count as its bound. The .data1 store keeps its stock form and bound.
 //
 // SWOFTY_PIT_GARAGE_STATE_GUARD=0 turns it off.
 
@@ -129,7 +129,7 @@ const Store STORE_SITES[STORE_COUNT] = {
 };
 
 uintptr_t resume[STORE_COUNT];
-uint32_t words = pgs::SLOTS;
+uint32_t words[STORE_COUNT];
 std::string patterns[STORE_COUNT];
 runtime::Sig moved[STORE_COUNT];
 safetyhook::MidHook hooks[STORE_COUNT];
@@ -139,7 +139,7 @@ template <size_t N> void store(safetyhook::Context &c)
 {
     const Store &s = STORE_SITES[N];
     uint64_t slot = s.slot == Slot::rax ? c.rax : s.slot == Slot::rcx ? c.rcx : c.r14;
-    if (pgs::slot_usable(slot, words))
+    if (pgs::slot_usable(slot, words[N]))
         return;
     c.rip = resume[N];
     if (!said.exchange(true))
@@ -159,6 +159,7 @@ bool arm(size_t n)
 {
     const Store &s = STORE_SITES[n];
     const runtime::Sig *sig = &s.sig;
+    words[n] = pgs::SLOTS;
     namespace cap = swofty_core::capacity;
     namespace pit = swofty_core::capacity::pit;
     if (cap::applied(pit::system_plan) && std::string(s.sig.section) == ".xtls") {
@@ -167,6 +168,7 @@ bool arm(size_t n)
         moved[n] = s.sig;
         moved[n].pattern = patterns[n].c_str();
         sig = &moved[n];
+        words[n] = pit::BOXES + 1;
     }
     uintptr_t at = runtime::find(*sig, "pit garage state guard", "pit");
     if (!at)
@@ -190,8 +192,6 @@ void setup()
     }
     if (!runtime::holds(GARAGE_STATE))
         return;
-    if (swofty_core::capacity::applied(swofty_core::capacity::pit::system_plan))
-        words = swofty_core::capacity::pit::BOXES + 1;
     unsigned armed = 0;
     for (size_t n = 0; n < STORE_COUNT; n++)
         armed += arm(n);

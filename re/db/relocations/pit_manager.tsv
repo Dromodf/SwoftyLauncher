@@ -984,123 +984,123 @@ va	field	old	new	site	section	evidence	notes
 0x1434c6f97	fsite	0x197	c4e3710c64074007	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34b7130	
 0x1434c6f97	fsite	0x197	c4e3710c64074007	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34b96b0	
 0x1434c75cd	imm	0xca0		site_Game_PitLane_ManagerAllocSize	.xtls	decomp:build/pit/decomp/1434c72f0.c	owner size: mgr allocation in Game_PitLane_Ctor (mov edx,0xca0)
-0x1434cabfd	disp	0x938		Game_PitLane_GenerateSplines+0x6ad	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x938]
+0x1434cabfd	disp	0x938		Game_PitLane_InitForSession+0x6ad	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x938]
 0x1434cabfd	fsite	0x6ad	488b8738090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cabfd	fsite	0x6ad	488b8738090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cabfd	fsite	0x6ad	488b8738090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac0e	disp	0x948		Game_PitLane_GenerateSplines+0x6be	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x948]
+0x1434cac0e	disp	0x948		Game_PitLane_InitForSession+0x6be	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x948]
 0x1434cac0e	fsite	0x6be	488b8748090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac0e	fsite	0x6be	488b8748090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac0e	fsite	0x6be	488b8748090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac1f	disp	0x958		Game_PitLane_GenerateSplines+0x6cf	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x958]
+0x1434cac1f	disp	0x958		Game_PitLane_InitForSession+0x6cf	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x958]
 0x1434cac1f	fsite	0x6cf	488b8758090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac1f	fsite	0x6cf	488b8758090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac1f	fsite	0x6cf	488b8758090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac30	disp	0x968		Game_PitLane_GenerateSplines+0x6e0	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x968]
+0x1434cac30	disp	0x968		Game_PitLane_InitForSession+0x6e0	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x968]
 0x1434cac30	fsite	0x6e0	488b8768090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac30	fsite	0x6e0	488b8768090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac30	fsite	0x6e0	488b8768090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac41	disp	0x978		Game_PitLane_GenerateSplines+0x6f1	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x978]
+0x1434cac41	disp	0x978		Game_PitLane_InitForSession+0x6f1	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x978]
 0x1434cac41	fsite	0x6f1	488b8778090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac41	fsite	0x6f1	488b8778090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac41	fsite	0x6f1	488b8778090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac52	disp	0x988		Game_PitLane_GenerateSplines+0x702	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x988]
+0x1434cac52	disp	0x988		Game_PitLane_InitForSession+0x702	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x988]
 0x1434cac52	fsite	0x702	488b8788090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac52	fsite	0x702	488b8788090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac52	fsite	0x702	488b8788090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac63	disp	0x998		Game_PitLane_GenerateSplines+0x713	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x998]
+0x1434cac63	disp	0x998		Game_PitLane_InitForSession+0x713	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x998]
 0x1434cac63	fsite	0x713	488b8798090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac63	fsite	0x713	488b8798090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac63	fsite	0x713	488b8798090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac74	disp	0x9a8		Game_PitLane_GenerateSplines+0x724	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9a8]
+0x1434cac74	disp	0x9a8		Game_PitLane_InitForSession+0x724	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9a8]
 0x1434cac74	fsite	0x724	488b87a8090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac74	fsite	0x724	488b87a8090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac74	fsite	0x724	488b87a8090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac85	disp	0x9b8		Game_PitLane_GenerateSplines+0x735	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9b8]
+0x1434cac85	disp	0x9b8		Game_PitLane_InitForSession+0x735	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9b8]
 0x1434cac85	fsite	0x735	488b87b8090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac85	fsite	0x735	488b87b8090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac85	fsite	0x735	488b87b8090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cac96	disp	0x9c8		Game_PitLane_GenerateSplines+0x746	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9c8]
+0x1434cac96	disp	0x9c8		Game_PitLane_InitForSession+0x746	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9c8]
 0x1434cac96	fsite	0x746	488b87c8090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cac96	fsite	0x746	488b87c8090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cac96	fsite	0x746	488b87c8090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434caca7	disp	0x9d8		Game_PitLane_GenerateSplines+0x757	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9d8]
+0x1434caca7	disp	0x9d8		Game_PitLane_InitForSession+0x757	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9d8]
 0x1434caca7	fsite	0x757	488b87d8090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434caca7	fsite	0x757	488b87d8090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434caca7	fsite	0x757	488b87d8090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cacb8	disp	0x9e8		Game_PitLane_GenerateSplines+0x768	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9e8]
+0x1434cacb8	disp	0x9e8		Game_PitLane_InitForSession+0x768	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9e8]
 0x1434cacb8	fsite	0x768	488b87e8090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cacb8	fsite	0x768	488b87e8090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cacb8	fsite	0x768	488b87e8090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cacc9	disp	0x9f8		Game_PitLane_GenerateSplines+0x779	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9f8]
+0x1434cacc9	disp	0x9f8		Game_PitLane_InitForSession+0x779	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0x9f8]
 0x1434cacc9	fsite	0x779	488b87f8090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cacc9	fsite	0x779	488b87f8090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cacc9	fsite	0x779	488b87f8090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cacda	disp	0xa08		Game_PitLane_GenerateSplines+0x78a	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa08]
+0x1434cacda	disp	0xa08		Game_PitLane_InitForSession+0x78a	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa08]
 0x1434cacda	fsite	0x78a	488b87080a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cacda	fsite	0x78a	488b87080a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cacda	fsite	0x78a	488b87080a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434caceb	disp	0xa18		Game_PitLane_GenerateSplines+0x79b	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa18]
+0x1434caceb	disp	0xa18		Game_PitLane_InitForSession+0x79b	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa18]
 0x1434caceb	fsite	0x79b	488b87180a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434caceb	fsite	0x79b	488b87180a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434caceb	fsite	0x79b	488b87180a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cacfc	disp	0xa28		Game_PitLane_GenerateSplines+0x7ac	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa28]
+0x1434cacfc	disp	0xa28		Game_PitLane_InitForSession+0x7ac	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa28]
 0x1434cacfc	fsite	0x7ac	488b87280a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cacfc	fsite	0x7ac	488b87280a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cacfc	fsite	0x7ac	488b87280a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad0d	disp	0xa38		Game_PitLane_GenerateSplines+0x7bd	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa38]
+0x1434cad0d	disp	0xa38		Game_PitLane_InitForSession+0x7bd	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa38]
 0x1434cad0d	fsite	0x7bd	488b87380a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad0d	fsite	0x7bd	488b87380a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad0d	fsite	0x7bd	488b87380a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad1e	disp	0xa48		Game_PitLane_GenerateSplines+0x7ce	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa48]
+0x1434cad1e	disp	0xa48		Game_PitLane_InitForSession+0x7ce	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa48]
 0x1434cad1e	fsite	0x7ce	488b87480a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad1e	fsite	0x7ce	488b87480a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad1e	fsite	0x7ce	488b87480a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad2f	disp	0xa58		Game_PitLane_GenerateSplines+0x7df	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa58]
+0x1434cad2f	disp	0xa58		Game_PitLane_InitForSession+0x7df	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa58]
 0x1434cad2f	fsite	0x7df	488b87580a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad2f	fsite	0x7df	488b87580a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad2f	fsite	0x7df	488b87580a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad40	disp	0xa68		Game_PitLane_GenerateSplines+0x7f0	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa68]
+0x1434cad40	disp	0xa68		Game_PitLane_InitForSession+0x7f0	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa68]
 0x1434cad40	fsite	0x7f0	488b87680a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad40	fsite	0x7f0	488b87680a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad40	fsite	0x7f0	488b87680a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad51	disp	0xa78		Game_PitLane_GenerateSplines+0x801	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa78]
+0x1434cad51	disp	0xa78		Game_PitLane_InitForSession+0x801	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa78]
 0x1434cad51	fsite	0x801	488b87780a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad51	fsite	0x801	488b87780a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad51	fsite	0x801	488b87780a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad62	disp	0xa88		Game_PitLane_GenerateSplines+0x812	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa88]
+0x1434cad62	disp	0xa88		Game_PitLane_InitForSession+0x812	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa88]
 0x1434cad62	fsite	0x812	488b87880a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad62	fsite	0x812	488b87880a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad62	fsite	0x812	488b87880a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad73	disp	0xa98		Game_PitLane_GenerateSplines+0x823	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa98]
+0x1434cad73	disp	0xa98		Game_PitLane_InitForSession+0x823	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xa98]
 0x1434cad73	fsite	0x823	488b87980a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad73	fsite	0x823	488b87980a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad73	fsite	0x823	488b87980a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad84	disp	0xaa8		Game_PitLane_GenerateSplines+0x834	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xaa8]
+0x1434cad84	disp	0xaa8		Game_PitLane_InitForSession+0x834	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xaa8]
 0x1434cad84	fsite	0x834	488b87a80a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad84	fsite	0x834	488b87a80a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad84	fsite	0x834	488b87a80a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cad95	disp	0xab8		Game_PitLane_GenerateSplines+0x845	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xab8]
+0x1434cad95	disp	0xab8		Game_PitLane_InitForSession+0x845	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xab8]
 0x1434cad95	fsite	0x845	488b87b80a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cad95	fsite	0x845	488b87b80a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cad95	fsite	0x845	488b87b80a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cada6	disp	0xac8		Game_PitLane_GenerateSplines+0x856	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xac8]
+0x1434cada6	disp	0xac8		Game_PitLane_InitForSession+0x856	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xac8]
 0x1434cada6	fsite	0x856	488b87c80a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cada6	fsite	0x856	488b87c80a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cada6	fsite	0x856	488b87c80a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cadb7	disp	0xad8		Game_PitLane_GenerateSplines+0x867	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xad8]
+0x1434cadb7	disp	0xad8		Game_PitLane_InitForSession+0x867	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): mov rax, qword ptr [rdi + 0xad8]
 0x1434cadb7	fsite	0x867	488b87d80a0000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cadb7	fsite	0x867	488b87d80a0000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cadb7	fsite	0x867	488b87d80a0000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434caded	disp	0x930		Game_PitLane_GenerateSplines+0x89d	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): lea r14, [rdi + 0x930]
+0x1434caded	disp	0x930		Game_PitLane_InitForSession+0x89d	.xtls	scan:build/pit/rows.py cluster	mgr.vehrec fixed (unrolled per record; core hook covers records 27..63): lea r14, [rdi + 0x930]
 0x1434caded	fsite	0x89d	4c8db730090000	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434caded	fsite	0x89d	4c8db730090000	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434caded	fsite	0x89d	4c8db730090000	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cae71	imm	0x1a	VEHICLES - 1	Game_PitLane_GenerateSplines+0x921	.xtls	scan:build/pit/imms.py 0x1a,0x1b cmp	vehicle bound: cmp al, 0x1a; ja 0x1434cae89
+0x1434cae71	imm	0x1a	VEHICLES - 1	Game_PitLane_InitForSession+0x921	.xtls	scan:build/pit/imms.py 0x1a,0x1b cmp	vehicle bound: cmp al, 0x1a; ja 0x1434cae89
 0x1434cae71	fsite	0x921	3c1a	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cae71	fsite	0x921	3c1a	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cae71	fsite	0x921	3c1a	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	
-0x1434cae8c	imm	0x1a	VEHICLES - 1	Game_PitLane_GenerateSplines+0x93c	.xtls	scan:build/pit/imms.py 0x1a,0x1b cmp	vehicle bound: cmp al, 0x1a; ja 0x1434cae07
+0x1434cae8c	imm	0x1a	VEHICLES - 1	Game_PitLane_InitForSession+0x93c	.xtls	scan:build/pit/imms.py 0x1a,0x1b cmp	vehicle bound: cmp al, 0x1a; ja 0x1434cae07
 0x1434cae8c	fsite	0x93c	3c1a	steam-26566308	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ccad0	
 0x1434cae8c	fsite	0x93c	3c1a	ea	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34ba880	
 0x1434cae8c	fsite	0x93c	3c1a	ea-1-0-145	.xtls	scan:fsite line-up (the relocations.py fsites rule), start 0x34bce00	

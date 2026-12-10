@@ -19,7 +19,7 @@
 // Game_PitLane_UpdateMovement keeps a car that sits in its garage aligned to its pit box through
 // Game_PitLane_ProjectBoxPose(mgr, out, mtx, box, flags), where box is the +0xe0 of the car's pit lane record. The
 // function caches one spline handle per box at [mgr + 0x7f8 + box * 8], with no bound on box. The cache has 24 slots:
-// Game_PitLane_GenerateSplines (0x1434ca550) zeroes only +0x7f8..+0x8b7 and keeps tuning parameter handles from
+// Game_PitLane_InitForSession (0x1434ca550) zeroes only +0x7f8..+0x8b7 and keeps tuning parameter handles from
 // +0x8b8 ("box_entry_distance_multiplier" and others), and Game_Pitlane_ApplyVehicleResetState (0x1434c03c0) checks
 // the box as signed <= 0x17 before its call. A box from 24 to 39 reads a tuning handle as its spline hint, and on a
 // null one the miss path writes a spline handle there (0x1434c36a6); the box 99 reads into the per-car records at
