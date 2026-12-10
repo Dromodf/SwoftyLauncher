@@ -51,6 +51,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142f29310.c;xref:0x142f29587,0x141033c3c",
    "notes": "V285003 blind L2 check from my own capstone disasm (106 insns, pdata 0x142f29310-0x142f294c7) and the decomp 142f29310.c (sha256 OK); I read only the record. Every claim holds. Car 0xff gives 0. The cache self+0xa0+car*8 is filled from the +0x88..+0x90 list by byte [[rec+0x18]+0x58]+0xe8 (store 0x142f293f5). Byte rec+0x31 & 0x40 gives 1. It returns 0 without rec+0x18, for car > 0x1a (0x142f29345) or without the car. The terminal damage read [[self+0x1b0]+0x2d8] (cmp at 0x142f2936f, imul at 0x142f29378, +0x78, 0 past the count) applies type 0 -> 3..5 and type 1 -> 1..5, any other type -> 0. Then come the part-state bytes +0x38 over [car+0x5c8]+0xb0..+0xb8 and the clamp sum (clamps 2.0 at 0x1453ca8c8/0x1453ca9c0, 1.0 at 0x145381184) against 1.0 at 0x145f9645c. Census: the 2 calls listed. Identical on all four builds (0x142f2b8a0, 0x142f1d2f0, 0x142f1f880), sig unique. Nit on the proto: the result is a bool in al. The false paths zero eax; the true paths only set al (at 0x142f294c3 rax can still hold [car+0x5c8]). Both callers test al, so uint64_t reads true as nonzero but not as 1; bool or uint8_t would be exact."
+  },
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vr",
+   "kind": "func",
+   "item": "Sess_Race_IsVehicleOutOrCriticallyDamaged",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142f29310.c;xref:0x142f293b2,0x142f294c3,0x142f29415,0x142f29438",
+   "notes": "V285007 blind L2 re-check of the census fix (5aa6ca29c); I read only the record. The proto is bool now, which was my V285003 nit. Against my disasm, every false exit returns eax = 0: the xor at 0x142f2933a ahead of the je/ja/je to the ret, or the xor at 0x142f293b2, which the type checks and the final vucomiss jb (0x142f294bd) also reach. Every true exit goes through mov al,1 at 0x142f294c3, and the jne at 0x142f29438 reaches it with rax = [car+0x5c8] from 0x142f29415. So only al is defined on the true paths, as the note now says. The rest is unchanged from V285003."
   }
  ],
  "proofs": [

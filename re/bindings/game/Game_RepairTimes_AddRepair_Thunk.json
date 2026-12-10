@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/14e4366a0.c;xref:0x14e42a574,0x1411cfe43",
    "notes": "V285002 blind L2 check from my own capstone disasm of the thunk and the .data1 body 0x14e4366a0-0x14e43688b on all four builds plus the decomp 14e4366a0.c (sha256 OK); I read only the record and the overlay entries. 0x142bf0200 jmp 0x14e4366a0. The body is as claimed: early return when the id is already in the 8-byte {id, time} vector +0x20..+0x28; min/max at [entry]+0x18/+0x1c + id*12; draw 0x143929b90 scaled by 2^-32 (0x14548999c); time (min+(max-min)*draw)*[[entry]]. Growth is n+n/2 (at least n+1) through allocator +0x18 slot 3 (alloc) and slot 7 (free), capacity +0x30. Then the id is appended to the u32 vector +0x40..+0x48 (capacity +0x50, allocator +0x38). Census: 6 calls and the tail jump in 0x14e42a440, the call 0x1411cfe43 and the tail jumps 0x1411cf878/0x1411d0028, as listed. A second thunk 0x157f5c5e7 in .data1 also jumps here, with no callers. On each build the thunk is the call after mov edx,0x10 in that build's QueueDamageRepairs body: 0x142bf2790 -> 0x14dfe8090, 0x142be4790 -> 0x14ced8b30, 0x142be6d20 -> 0x14d280730. Each overlay pattern matches once, there, and the bodies match KB apart from protector filler and the obfuscated alignment argument. Nit: the evidence has no decomp file (14e4366a0.c exists now); decomp:own capstone disasm is not one."
+  },
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vr",
+   "kind": "func",
+   "item": "Game_RepairTimes_AddRepair_Thunk",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14e4366a0.c;xref:0x157f5c5e7,0x157f5c5ec",
+   "notes": "V285006 blind L2 re-check of the census fix (5aa6ca29c); I read only the record. The evidence now cites the real decomp 14e4366a0.c (sha256 OK, present in re/decomp) in place of the decomp:own disasm token. The added sentence holds: 0x157f5c5e7 is a 5-byte nop (0f 1f 44 00 00), then jmp 0x142bf0200 at 0x157f5c5ec. Census steam shows no call, jump, lea or pointer to it, and for 0x142bf0200 shows 7 calls, 3 jumps and that one thunk, the same as the xrefs. The rest is unchanged from V285002."
   }
  ],
  "proofs": [
