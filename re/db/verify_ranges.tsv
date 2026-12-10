@@ -17,3 +17,4 @@ first	last	owner	granted	notes
 250000	259999	gt3-census	2026-12-10	the gt3 census lane (60-car capacity work) and its blind verifiers
 260000	269999	gt3-pit	2026-12-10	the gt3 pit lane (60-car capacity work) and its blind verifiers
 270000	279999	gt3-v1	2026-12-10	the gt3 blind verifier (60-car capacity work): reads item rows only
+280000	280999	gt3-v1-pit	2026-12-10	the gt3 blind verifier's pit branch (feat/pit-capacity)
