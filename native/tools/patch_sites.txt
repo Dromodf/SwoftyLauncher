@@ -77,9 +77,9 @@ core/audio/speech.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<
 core/boxes/picker/time_trial.cpp: auto r = runtime::loader::install(entrant_cap.fill_participants, FILL_PARTICIPANTS, entrant_cap_mid); => mid sig SIG_FILL_PARTICIPANTS
 core/capacity/relocate.cpp: bool write_code(uint64_t at, uint64_t bytes, size_t n) => none
 core/capacity/relocate.cpp: if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old)) => via
-core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.patch.bytes, x.patch.size); => bytes=8 accessors-in core/capacity/plans*.cpp
+core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.patch.bytes, x.patch.size); => bytes=8 accessors-in core/capacity/plans*.cpp core/capacity/plans*.inc
 core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.old, x.patch.size); => via
-core/capacity/relocate.cpp: auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(x.at), stub, safetyhook::InlineHook::StartDisabled); => inline accessors-in core/capacity/plans*.cpp
+core/capacity/relocate.cpp: auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(x.at), stub, safetyhook::InlineHook::StartDisabled); => inline accessors-in core/capacity/plans*.cpp core/capacity/plans*.inc
 core/capacity/relocate.cpp: safetyhook::MidHook::create(reinterpret_cast<void *>(at), READY_HOOKS[slot], safetyhook::MidHook::StartDisabled); => mid ready-in core/capacity/plans*.cpp
 core/capacity/vehicle_table.cpp: safetyhook::MidHook *place(uint64_t at, const char *what, safetyhook::MidHookFn fn) => none
 core/capacity/vehicle_table.cpp: runtime::loader::Installed r = runtime::loader::install(*h, uintptr_t(at), what, fn); => via
