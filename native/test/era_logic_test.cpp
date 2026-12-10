@@ -618,6 +618,22 @@ static void continue_tests()
     expect(era::career_stop(c).find("Driver Career load stopped: ") == 0 &&
                era::career_stop(c).find("instead of crashing") != std::string::npos,
            "no list stops the load with the reason");
+    expect(era::career_stops(c, false), "a Driver Career whose pick finds no list stops");
+
+    c = era::career_list(names, "f1_career_progressive", {}, "f1_26", true);
+    expect(c.index == 2 && c.line.find("in an online career in a room") != std::string::npos &&
+               c.line.find("named like the career's data group") != std::string::npos && !era::career_stops(c, true),
+           "an online career in a room whose addon set is known loads the list named like its data group: " + c.line);
+    expect(era::career_list(names, "f1_career_progressive", {}, "f1_26").line.find("in a Driver Career") != std::string::npos,
+           "a Driver Career's pick reads as before");
+    c = era::career_list({"f1_2025", "f1_custom_team"}, "f1_career_2025", {}, "f1", true);
+    expect(c.index < 0 && !era::career_stops(c, true) &&
+               era::career_kept(c).find("the online career's session loads as the game set it up") != std::string::npos,
+           "an online career in a room whose pick finds no list goes on; no game of the room closes alone: " +
+               era::career_kept(c));
+    expect(swofty_core::apply::facts::box_mode("online_career", false) == "online_career" &&
+               swofty_core::apply::facts::box_mode("online_career", true) == "driver_career",
+           "only in a room with a known addon set does an online career's session load take the Driver Career list path");
 
     era::IdAliases aliases;
     std::string doc =
@@ -995,8 +1011,8 @@ static void front_end_leak_tests()
         p.last_pick = list;
         p.selected = list;
     };
-    auto load = [](Pick &p, const char *mode) {
-        era::FrontEndLeave l = era::leaving_front_end(mode, !p.selected.empty());
+    auto load = [](Pick &p, const char *mode, bool room_set = false) {
+        era::FrontEndLeave l = era::leaving_front_end(mode, !p.selected.empty(), room_set);
         if (l.restore)
             p.narrowed = false;
         if (l.clear_selected)
@@ -1033,6 +1049,28 @@ static void front_end_leak_tests()
     expect(!era::leaving_front_end("grand_prix_splitscreen", true).restore &&
                !era::leaving_front_end("solo_testing", true).restore,
            "Grand Prix and Time Trial front ends are not left");
+
+    Pick room;
+    press(room, "sw_f1_2014");
+    load(room, "career_27_online", true);
+    expect(clean(room), "GP box press then an online career in a room whose addon set is known: narrowing, last pick and "
+                        "selected list are put back, as for a Driver Career");
+    Pick host, partner;
+    press(host, "sw_f1_2014");
+    press(partner, "cs_f1_2016");
+    load(host, "career_25_online", true);
+    load(partner, "career_25_online", true);
+    expect(clean(host) && clean(partner), "host and partner of the room leave with no box of their own front end selected");
+    Pick outside;
+    press(outside, "sw_f1_2014");
+    load(outside, "career_25_online");
+    expect(outside.narrowed && outside.last_pick == "sw_f1_2014" && outside.selected == "sw_f1_2014",
+           "outside a room with a known addon set an online career's session load keeps the box pick, unchanged");
+    expect(!era::leaving_front_end("career_25_online", true, false).restore,
+           "an online career outside such a room is not a front end leave");
+    expect(!era::leaving_front_end("grand_prix_23", true, true).restore &&
+               !era::leaving_front_end("solo_testing", true, true).restore,
+           "a room leaves a Grand Prix's and a Time Trial's pick as it is");
 }
 
 int main()
