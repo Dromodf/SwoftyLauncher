@@ -166,6 +166,7 @@ UNITS = [
     Unit('session_enter', 'Session enter guard unit test'),
     Unit('session_job_probe', 'Session job list scan probe unit test'),
     Unit('part_pool', 'Model part pool log unit test'),
+    Unit('pit_probe', 'Pit probe unit test'),
     Unit('field_census', 'Field census unit test'),
     Unit('humans_first', 'Humans first participant order unit test'),
     Unit('relocate', 'Capacity relocation plan unit test'),

@@ -339,6 +339,8 @@ void session_loader_flow(uint32_t to, const char *name);
 // Hooks the render model part pool's allocator and logs how full the pool is at session load and 5 s after the session
 // is ready (part_pool.cpp).
 void part_pool_setup();
+// The pit probe diagnostics switch, SWOFTY_PIT_PROBE (diagnostics/pit_probe.cpp).
+void pit_probe_setup();
 void field_census_setup();
 void capacity_setup();
 // Places the hooks the pit lane capacity plans need, ahead of the plans (capacity/pit_lane.cpp).
