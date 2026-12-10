@@ -101,8 +101,8 @@ int main()
         fc::Spec s;
         bool ok = fc::parse("pit:@pit.sys:0x60:0x320,mgr:@pit.mgr:0:0xca0,vs:*0x146ce86b0:0xb0:0x290", s, error, sizeof error);
         expect(ok && s.count == 3, "published and global watches parse together");
-        expect(!std::strcmp(s.watches[0].key, "pit.sys") && !s.watches[0].at && !s.watches[0].deref &&
-                   s.watches[0].lo == 0x60 && s.watches[0].hi == 0x320,
+        expect(!std::strcmp(s.watches[0].key, "pit.sys") && !s.watches[0].at && !s.watches[0].deref && s.watches[0].lo == 0x60 &&
+                   s.watches[0].hi == 0x320,
                "a published watch keeps its key and range");
         expect(!s.watches[2].key[0] && s.watches[2].deref, "a global watch has no key");
         expect(!fc::parse("x:@:0:8", s, error, sizeof error), "an empty key is refused");
