@@ -179,50 +179,6 @@ fn valid_project(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-' || c == b'_')
 }
 
-/// Checks the operations after the normal compiler has expanded their templates.
-pub(crate) fn check_operations(ops: &[crate::asset::AssetOp]) -> Result<()> {
-    use crate::asset::{AssetOp, FileOp, Root};
-    use crate::ops::ErpOp;
-
-    for op in ops {
-        for source in op.sources() {
-            if source.root != Root::Addon {
-                return Err(invalid("Tool operation sources must be inside the export"));
-            }
-            archive::relative(source.path.trim_end_matches('/'))?;
-        }
-        match op {
-            AssetOp::File(FileOp::Put { target, .. }) => {
-                archive::relative(target)?;
-                let data_file = target.starts_with("2025_asset_groups/")
-                    && [".erp", ".mipmaps", ".stream"]
-                        .iter()
-                        .any(|ext| target.ends_with(ext));
-                if !data_file {
-                    return Err(invalid(format!(
-                        "Tool file.put target {target:?} must be an ERP, mipmaps or stream file under 2025_asset_groups"
-                    )));
-                }
-            }
-            AssetOp::Erp(erp) => {
-                for path in crate::erp::reads(erp) {
-                    archive::relative(path)?;
-                    if !path.starts_with("2025_asset_groups/") || !path.ends_with(".erp") {
-                        return Err(invalid(format!(
-                            "Tool ERP operation target {path:?} must be an .erp under 2025_asset_groups"
-                        )));
-                    }
-                }
-                if let ErpOp::AddMipmaps { target, .. } = erp {
-                    archive::relative(target.trim_end_matches('/'))?;
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
 /// A Tool launch selection is usable by the wrapper only while the requesting CLI owns the lease.
 pub struct LaunchLease {
     path: PathBuf,

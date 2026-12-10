@@ -12,7 +12,7 @@ pub(super) const MAX_MANIFEST: u64 = 64 * 1024;
 const MAX_EXPANDED: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_FILES: usize = 40_000;
 
-pub(super) fn safe_component(name: &str) -> bool {
+pub(crate) fn safe_component(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or_default().to_ascii_uppercase();
     !name.is_empty()
         && name != "."
@@ -35,7 +35,7 @@ pub(super) fn safe_component(name: &str) -> bool {
         })
 }
 
-pub(super) fn relative(path: &str) -> Result<PathBuf> {
+pub(crate) fn relative(path: &str) -> Result<PathBuf> {
     if path.len() > 512 || !path.split('/').all(safe_component) {
         return Err(invalid(format!("invalid portable Tool path {path:?}")));
     }

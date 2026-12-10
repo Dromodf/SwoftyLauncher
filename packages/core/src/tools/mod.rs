@@ -1,7 +1,6 @@
 //! Standalone desktop Tools, their managed packages and generated game content.
 
-mod archive;
-pub mod assets;
+pub(crate) mod archive;
 pub mod catalog;
 pub mod content;
 mod packages;

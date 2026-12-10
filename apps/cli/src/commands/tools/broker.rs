@@ -10,9 +10,8 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use swofty_core::tools::{
-    IPC_VERSION, Manifest, Permissions, Platform, Tools, assets, content::Revision, nonce,
-};
+use swofty_core::games::f1_25::tool_assets as assets;
+use swofty_core::tools::{IPC_VERSION, Manifest, Permissions, Platform, Tools, content::Revision, nonce};
 
 use crate::commands::Invocation;
 
