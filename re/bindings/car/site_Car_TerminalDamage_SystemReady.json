@@ -38,7 +38,18 @@
    "native/src/core/capacity/terminal_damage_plan.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vs",
+   "kind": "global",
+   "item": "site_Car_TerminalDamage_SystemReady",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1407e5420.c;xref:0x1407f239e,0x1407f23a7",
+   "notes": "V282001 blind re-derivation from the Ghidra decomp of 0x1407e5420 (raw, kb=061b9b31d439) and own capstone disasm of the KB exe; I read only the record. 0x1407f23a1 is mov rdi,rax (48 89 c7), the return address of the 3-byte call qword [rax+0x18] at 0x1407f239e (size 0xfa0 at 0x1407f2393, r8d 0x10, allocator [rsi+0x10]). It is followed by test rax,rax at 0x1407f23a4 and je 0x1407f24f7 at 0x1407f23a7, so rax is the new 0xfa0-byte block or 0. The constructor stores the base vtable 0x145be6000 at 0x1407f23b4 and the VehicleTerminalDamageSystem vtable 0x1457f56d0 at 0x1407f242b, then zeroes +0xc20 at 0x1407f2439. The 6 bytes 0x1407f23a1..0x1407f23a6 are the two whole instructions. No in-function branch targets 0x1407f2393..0x1407f23a7, and no rel32 in any executable section of any build reaches the window. Census steam 0x7f23a1 has no refs. On each build the target (match+0xe) is mov rdi,rax: 0x7f23a1, 0x7f23ec, 0x7f12a1, 0x7f12ec. The pattern hits once per build at the overlay hint: KB .xtls 0x7f2393; steam-26566308 .tls$ 0x7f23de; EA 1.0.141 dump .rdata 0x7f1293; EA 1.0.145 dump .arch 0x7f12de. On each, the instructions from match-0x1e to match+0xb0 match KB after normalising rip displacements, and the vtable stored at match+0x98 has that build's Car_TerminalDamage_UpdateVehicle in slot 26 (0x142f16490, 0x142f18a20, 0x142f0a470, 0x142f0ca00). Elsewhere the containing function differs between builds (other systems). Note: this pattern contains the imm32 that site_Car_TerminalDamage_SystemSize patches, and that pattern contains the mov rdi,rax this hook overwrites, so each scan must run before the other site is patched."
+  }
+ ],
  "proofs": [
   {
    "by": "Swofty-Developments",
@@ -58,6 +69,44 @@
    },
    "sigcheck": "passed",
    "digest": "84e6646bcd904282e3005df546d6edc42c1b8804c2c8c73b379b2c56d39ce91d"
+  },
+  {
+   "by": "gt3-vs",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407f2393",
+    "target": "0x1407f23a1"
+   },
+   "sigcheck": "passed",
+   "digest": "84e6646bcd904282e3005df546d6edc42c1b8804c2c8c73b379b2c56d39ce91d"
+  },
+  {
+   "by": "gt3-vs",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407f23de",
+    "target": "0x1407f23ec"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "2a700058b39cbe19d87422783ad89f1064fb6a74aff83787fbb530aeea05a6d4"
   }
  ]
 }

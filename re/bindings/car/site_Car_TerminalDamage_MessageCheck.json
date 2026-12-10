@@ -38,7 +38,18 @@
    "native/src/core/guards/cars/terminal_damage.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vs",
+   "kind": "global",
+   "item": "site_Car_TerminalDamage_MessageCheck",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142f16490.c;xref:0x142f167c2,0x142f167d7",
+   "notes": "V282002 blind re-derivation from the Ghidra decomp of 0x142f16490 (kb=ae20403af35b) and own capstone disasm of the KB exe; I read only the record. 0x142f167d1 is shr rdx,4 (48 c1 ea 04), then cmp edx,ecx (39 ca) and jbe 0x142f166e2 at 0x142f167d7. It is reached only by fall-through once the state-5 timer passes (r+0x6c = 0 at 0x142f167bb). ecx = byte [rdi], the record's vehicle id (0x142f167c2), and rdx = [[rsi+0x28]+0x30] - [[rsi+0x28]+0x28], so edx is the 16-byte entry count and the jbe skips the post. The post builds its message from 0x142f16816 with vtable 0x145801020, whose slot 1 returns the key string 0x145670761 MessageVehicleTerminallyDamaged, and sends it through Ne_Post_BusMessage 0x1439876c0. rdx = 0 makes the jbe always taken: rdx is dead on the skip path (0x142f166e2 on) and is reloaded at 0x142f167dd on the post path. Subscriber claim checked: Sess_ScCond_TerminalDamage (vtable 0x1458543b0) subscribes handler 0x14363b8f0 (jmp to 0x1509e8a20 in .data1). The handler takes id = byte msg+0x10 and reads [vhs+0xa0+id*8], where vhs = [this+0x50] is the VehicleHelperSystem, bound in slot 5 (0x1509ec0e0) by registry key 0x146096ac8. When that slot is empty and a participant with that id is found in [vhs+0x88..+0x90), it stores the participant there, with no bound on id, and then sets bit id of this+0x40. The 6 bytes are two whole instructions; no in-function branch targets 0x142f167d2..0x142f167d6, and no rel32 in any executable section of any build reaches them. The raw byte hits are a vmovaps displacement at 0x142014337 on KB and a mov [rsp+0x170] displacement at 0x1418168d2 on 46009bd3. Census steam 0x2f167d1 has no refs. The pattern hits once per build at the overlay hint: KB .xtls 0x2f167d1; steam-26566308 .tls$ 0x2f18d61; EA 1.0.141 dump .rdata 0x2f0a7b1; EA 1.0.145 dump .arch 0x2f0cd41. Each is shr rdx,4 at +0x341 of a function that is KB UpdateVehicle instruction for instruction (236 insns)."
+  }
+ ],
  "proofs": [
   {
    "by": "Swofty-Developments",
@@ -58,6 +69,44 @@
    },
    "sigcheck": "passed",
    "digest": "bd407fce291180494b19b76ad8e2e077ddf8551e7930b7b1c1fbb2a4318146e1"
+  },
+  {
+   "by": "gt3-vs",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f167d1",
+    "target": "0x142f167d1"
+   },
+   "sigcheck": "passed",
+   "digest": "bd407fce291180494b19b76ad8e2e077ddf8551e7930b7b1c1fbb2a4318146e1"
+  },
+  {
+   "by": "gt3-vs",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f18d61",
+    "target": "0x142f18d61"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "36f7a0161f6fb54a7b8da13549496193743f2057ccaea0dba7d59012a8aa1133"
   }
  ]
 }
