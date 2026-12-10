@@ -9,7 +9,6 @@
 
 #include <smmintrin.h>
 
-
 // The slipstream pass of the physics pre-advance (Car_Physics_PreAdvance, KB 0x144641610; tow_pass.cpp), for grids
 // larger than the game's pass holds. No Windows or game code, so the host unit test includes it.
 //
