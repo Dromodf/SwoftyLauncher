@@ -38,7 +38,18 @@
    "native/src/core/capacity/plans_pit_crew.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vc",
+   "kind": "global",
+   "item": "site_Game_PitStopInstance_Allocated",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "xref:0x1403c6eff",
+   "notes": "V284002 blind L2 check from my own capstone disasm of VSlot8 0x1403c69e0 on the KB exe. The decomp had not arrived yet; I will cross-check it when it does. I read only the record. Every claim holds. 0x1403c6f02 mov rbp,rax directly follows call [rax+0x18] at 0x1403c6eff (edx=0x660, r8d=0x10, rcx=allocator r13), so rax is the new instance there. Then test rax,rax at 0x1403c6f05 and je 0x1403c74be. On the non-null path the PitStopInstance vtable 0x14561c8f8 is written to [rbp] at 0x1403c6f15 and [rbp+0x50]=r13. The 6-byte window (mov rbp,rax; test rax,rax) is an instruction boundary. No in-function branch and no rel32/disp32 in any executable section lands inside it. The pattern has 1 hit at anchor +0x11 on each of the four builds, at function offset +0x522 everywhere: KB 0x3c6f02, steam-26566308 0x3c6f42, ea 0x3c7642, ea-1-0-145 0x3c7682. VSlot8 matches KB instruction for instruction (the only difference is the ea-1-0-145 live jmp at +0x501, 0x21 bytes before). PitStopInstance was checked on all builds as in the AllocSize row. Caution: this pattern covers the AllocSize window (BA 60 06 00 00), so it stops matching once AllocSize is patched; scan both first."
+  }
+ ],
  "proofs": [
   {
    "by": "pit",
@@ -61,6 +72,44 @@
   },
   {
    "by": "pit",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1403c6f31",
+    "target": "0x1403c6f42"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "de0071a8bf106197b7300d4157f339b379968493a3427b4144260733c898b513"
+  },
+  {
+   "by": "gt3-vc",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1403c6ef1",
+    "target": "0x1403c6f02"
+   },
+   "sigcheck": "passed",
+   "digest": "daa6bd07f0e0b6957dfa37edf20742eaaa493acd9e44ecb1ed8bc484da2c62a5"
+  },
+  {
+   "by": "gt3-vc",
    "date": "2026-12-10",
    "tool": "binding.py verify",
    "exe": {
