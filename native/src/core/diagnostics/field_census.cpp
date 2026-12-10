@@ -28,6 +28,11 @@
 // (default 20) after the arming is open. Outside the window a page stays unguarded until the next period, so a hot
 // page costs at most the window's share of the time. Guard violations on pages it did not guard and single steps it
 // did not cause go to the next handler. The thread logs each new (instruction, offset) once, with its module.
+//
+// Under Wine, a thread that faults on a guarded page while another thread's fault is clearing that guard can get
+// ACCESS_VIOLATION instead (seen on the box: two threads reading the VehicleSystem count at once). An access violation
+// on a census page that is committed and not PAGE_NOACCESS is that race, so the handler runs the instruction again;
+// more than RETRY_LIMIT in a row at one instruction within a second go to the next handler as a real fault.
 
 namespace {
 
@@ -37,6 +42,8 @@ constexpr size_t MAX_PAGES = 64;
 constexpr size_t THREAD_SLOTS = 256;
 constexpr uint64_t PAGE = 0x1000;
 constexpr DWORD TRAP_FLAG = 0x100;
+constexpr uint32_t RETRY_LIMIT = 64;
+constexpr uint64_t RETRY_RESET_MS = 1000;
 
 constinit fc::Spec spec;
 constinit fc::Table table;
@@ -51,6 +58,10 @@ DWORD retired_protects[MAX_PAGES] = {};
 size_t page_count = 0;
 DWORD period_ms = 200;
 DWORD window_ms = 20;
+
+thread_local uint64_t retry_rip;
+thread_local uint64_t retry_tick;
+thread_local uint32_t retries;
 
 struct Pending {
     std::atomic<uint32_t> tid{0};
@@ -89,6 +100,21 @@ void guard(uint64_t page)
         VirtualProtect(reinterpret_cast<void *>(page), PAGE, base | PAGE_GUARD, &old);
 }
 
+bool raced(uint64_t page, uint64_t rip)
+{
+    if (!ours(page) && !retired_page(page))
+        return false;
+    MEMORY_BASIC_INFORMATION m;
+    if (!VirtualQuery(reinterpret_cast<void *>(page), &m, sizeof m) || m.State != MEM_COMMIT ||
+        (m.Protect & PAGE_NOACCESS))
+        return false;
+    uint64_t now = GetTickCount64();
+    if (rip != retry_rip || now - retry_tick > RETRY_RESET_MS)
+        retries = 0;
+    retry_rip = rip, retry_tick = now;
+    return ++retries <= RETRY_LIMIT;
+}
+
 LONG CALLBACK handler(EXCEPTION_POINTERS *e)
 {
     EXCEPTION_RECORD *r = e->ExceptionRecord;
@@ -112,6 +138,10 @@ LONG CALLBACK handler(EXCEPTION_POINTERS *e)
             }
         }
         return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) {
+        uint64_t page = r->ExceptionInformation[1] & ~(PAGE - 1);
+        return raced(page, e->ContextRecord->Rip) ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
     }
     if (r->ExceptionCode == EXCEPTION_SINGLE_STEP) {
         for (size_t i = 0; i < THREAD_SLOTS; i++) {
