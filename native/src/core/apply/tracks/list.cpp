@@ -93,7 +93,7 @@ ListDb db_list()
     if (db->get)
         out.has = [db](const std::string &key) {
             SwoftyDbValue v{};
-            return db->get(key.c_str(), &v) == SWOFTY_ASSET_OK;
+            return record_present(db->get(key.c_str(), &v), db->available() != 0);
         };
     return out;
 }
