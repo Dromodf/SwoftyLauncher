@@ -167,6 +167,7 @@ UNITS = [
     Unit('session_job_probe', 'Session job list scan probe unit test'),
     Unit('part_pool', 'Model part pool log unit test'),
     Unit('field_census', 'Field census unit test'),
+    Unit('humans_first', 'Humans first participant order unit test'),
     Unit('relocate', 'Capacity relocation plan unit test'),
     Unit('extension', 'Capacity extension table unit test'),
     Unit('fn_site', 'Function-scoped capacity accessor unit test'),
@@ -303,7 +304,8 @@ CONTENT = [
     Program('rows_test', [Objects(['test/content/rows_test.cpp', 'test/content/rows_test_packages.cpp',
                                    'test/content/rows_test_teams.cpp', 'test/content/rows_test_slots.cpp',
                                    'test/content/rows_test_career.cpp', 'test/content/rows_test_plan.cpp',
-                                   'test/content/rows_test_career_rules.cpp', 'src/core/apply/scheduler.cpp'],
+                                   'test/content/rows_test_career_rules.cpp', 'test/content/rows_test_composed.cpp',
+                                   'src/core/apply/scheduler.cpp'],
                                   CONTENT_FLAGS + [SDK]),
                           CONTENT_IDS, CONTENT_ENGINE]),
     *[Program(test, [Objects([f'test/content/{test}.cpp'], CONTENT_FLAGS + [SDK]), CONTENT_IDS, CONTENT_ENGINE])
