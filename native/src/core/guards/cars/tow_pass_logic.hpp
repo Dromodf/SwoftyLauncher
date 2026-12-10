@@ -9,10 +9,6 @@
 
 #include <smmintrin.h>
 
-// tools/build_graph.py EXACT_FLOAT_SOURCES builds tow_pass.cpp with -ffp-contract=off -mno-fma.
-#if defined(__FMA__)
-#error "tow_pass_logic.hpp rounds every product on its own, as the game's mulps does: build it without FMA"
-#endif
 
 // The slipstream pass of the physics pre-advance (Car_Physics_PreAdvance, KB 0x144641610; tow_pass.cpp), for grids
 // larger than the game's pass holds. No Windows or game code, so the host unit test includes it.
@@ -33,8 +29,9 @@
 // (bit n and n + 32 are one bit) and its pair tables in three 0xd00-byte blocks of its frame, a row of 32 floats per
 // car that tows: past STOCK_CARS vehicles it writes over its own frame. solve() is that pass with no table: the same
 // operations in the same order, the same estimates (rcpss, dpps), so on one processor it gives the same bits, which
-// SWOFTY_TOW_PASS_CHECK compares in game. The game's tables only skip work: a car whose row holds no pair, or a pair
-// with a car that does not race (its row holds 0, below 0.1), changes nothing.
+// SWOFTY_TOW_PASS_CHECK compares in game, as long as no product is fused into an FMA (tools/build_graph.py
+// EXACT_FLOAT_SOURCES builds tow_pass.cpp with -ffp-contract=off -mno-fma). The game's tables only skip work: a car
+// whose row holds no pair, or a pair with a car that does not race (its row holds 0, below 0.1), changes nothing.
 namespace runtime::tow_pass {
 
 namespace bp = build_proof;

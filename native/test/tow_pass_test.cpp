@@ -1,3 +1,10 @@
+// The host compiler may target FMA; every product here rounds on its own, as in the core's build of the pass.
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#elif defined(__GNUC__)
+#pragma GCC optimize("fp-contract=off")
+#endif
+
 #include "core/guards/cars/tow_pass_logic.hpp"
 
 #include <cmath>

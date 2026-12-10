@@ -11,6 +11,10 @@
 #include <cstdint>
 #include <cstring>
 
+#if defined(__FMA__)
+#error "the slipstream pass rounds every product on its own, as the game's mulps does: build it with -mno-fma"
+#endif
+
 // The physics pre-advance's slipstream pass for more than 26 cars (re/bindings/car/site_Car_PhysicsPreAdvance_TowStart.json
 // and site_Car_PhysicsPreAdvance_CarsAdvance.json; F1_25.exe+0x46416cd and +0x46423f4 on the KB build).
 //
