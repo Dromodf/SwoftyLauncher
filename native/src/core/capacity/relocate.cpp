@@ -187,6 +187,7 @@ struct Pending {
     cap::hooked::Encoded encoded = {};
     cap::extstub::Stub stub = {};
     cap::hooked::Span span = {};
+    uint64_t begin = 0, end = 0;
     uint64_t old = 0;
     uint8_t length = 0;
 };
@@ -402,6 +403,8 @@ bool check_hooked(const cap::Plan &p, const cap::Layout &l, uint64_t key, uint64
         std::snprintf(x.patch.error, sizeof x.patch.error, "its function is not readable");
         return false;
     }
+    x.begin = begin;
+    x.end = end;
     x.span = cap::hooked::span(reinterpret_cast<const uint8_t *>(begin), begin, end, x.at);
     if (!x.span.ok) {
         std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.span.error);
@@ -492,6 +495,59 @@ cap::FnResolved fn_site(const cap::FnSite &f, runtime::build_proof::Build runnin
         available = cap::MAX_INSTRUCTION;
     }
     return cap::fn_resolve(f, running, function, code, available);
+}
+
+// Takes each hooked accessor's extent from the bytes its hook overwrites, which pass the span when no trampoline was in
+// reach and the hook writes an absolute jump. A span that grew is checked again at its new length, and then the plan
+// against itself, its ready hook and the claims. Null when the plan still holds, else why (in `buffer`) and the site.
+const char *measure(std::vector<Pending> &pending, const std::vector<safetyhook::InlineHook> &made,
+                    std::vector<cap::hooked::Extent> &extents, cap::hooked::Extent ready_bytes, char *buffer, const char *&site)
+{
+    bool grew = false;
+    for (size_t i = 0, k = 0; i < pending.size(); i++) {
+        Pending &x = pending[i];
+        if (!x.patch.hooked)
+            continue;
+        size_t wrote = made[k++].original_bytes().size();
+        if (wrote <= x.span.length)
+            continue;
+        site = x.accessor.site;
+        cap::hooked::Span longer = cap::hooked::span(reinterpret_cast<const uint8_t *>(x.begin), x.begin, x.end, x.at, wrote);
+        if (!longer.ok) {
+            std::snprintf(buffer, cap::ERROR_SIZE, "its hook writes %zu bytes (no trampoline in reach), and %s", wrote,
+                          longer.error);
+            return buffer;
+        }
+        std::string inside = runtime::loader::bindings().resolved_inside(uintptr_t(x.at + 1), uintptr_t(x.at + longer.length));
+        if (!inside.empty()) {
+            std::snprintf(buffer, cap::ERROR_SIZE,
+                          "its hook writes %zu bytes (no trampoline in reach), and they hold the binding %s", wrote,
+                          inside.c_str());
+            return buffer;
+        }
+        x.span = longer;
+        extents[i].span = longer.length;
+        grew = true;
+    }
+    if (!grew)
+        return nullptr;
+    size_t a = 0, b = 0;
+    if (cap::hooked::clash(extents, a, b)) {
+        site = pending[a].accessor.site;
+        std::snprintf(buffer, cap::ERROR_SIZE, "its hooked span holds the accessor %s", pending[b].accessor.site);
+        return buffer;
+    }
+    if (ready_bytes.length && cap::hooked::overlap(std::span(&ready_bytes, 1), extents, a, b)) {
+        site = pending[b].accessor.site;
+        return "its bytes hold the plan's ready hook";
+    }
+    if (cap::hooked::overlap(extents, claims().extents, a, b)) {
+        site = pending[a].accessor.site;
+        std::snprintf(buffer, cap::ERROR_SIZE, "its bytes are patched by %s's accessor %s already", claims().plans[b],
+                      claims().sites[b]);
+        return buffer;
+    }
+    return nullptr;
 }
 
 bool refuse(const cap::Plan &p, const char *site, const char *why)
@@ -679,6 +735,9 @@ bool apply(const cap::Plan &p)
                 }
             }
         }
+        char measured[cap::ERROR_SIZE] = {};
+        if (!why)
+            why = measure(pending, made, extents, ready_bytes, measured, site);
         DWORD old = 0;
         if (!why && !VirtualProtect(stubs, hooked * STUB, PAGE_EXECUTE_READ, &old))
             why = "the stubs could not be made executable";
@@ -764,6 +823,16 @@ bool apply(const cap::Plan &p)
     cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
     Finishing finished = std::move(finishing());
     finishing() = {};
+    // Every byte the plan patched or hooked, kept from later plans. A plan left half patched claims them too, since
+    // some of them still hold its writes.
+    auto claim = [&] {
+        for (size_t i = 0; i < pending.size(); i++)
+            claims().add(p.name, pending[i].accessor.site, extents[i]);
+        if (ready_bytes.length)
+            claims().add(p.name, p.ready, ready_bytes);
+        for (size_t i = 0; i < finished.hooks.extents.size(); i++)
+            claims().add(p.name, finished.hooks.sites[i], finished.hooks.extents[i]);
+    };
     if (!done)
         drop_ready();
     if (!done) {
@@ -779,6 +848,7 @@ bool apply(const cap::Plan &p)
                 swofty::log("[cap] %s: what keeps the old owner current did not install, and an undo failed; the game is "
                             "half patched",
                             p.name);
+                claim();
                 return false;
             }
             return refuse(p, nullptr, ops.why ? ops.why : "what keeps the old owner current did not install; every write undone");
@@ -794,6 +864,7 @@ bool apply(const cap::Plan &p)
                 swofty::log("[cap] %s: %s at 0x%llx: its inline hook could not be enabled, and an undo failed; the game is "
                             "half patched",
                             p.name, site, at);
+                claim();
                 return false;
             }
             return refuse(p, site, "its inline hook could not be enabled; every write undone");
@@ -802,6 +873,7 @@ bool apply(const cap::Plan &p)
             unsigned long long at = pending[done.at].at;
             swofty::log("[cap] %s: %s at 0x%llx: could not be written, and an undo failed; the game is half patched", p.name,
                         site, at);
+            claim();
             return false;
         }
         made.clear();
@@ -836,12 +908,7 @@ bool apply(const cap::Plan &p)
         }
     }
     states[state_count++] = {&p, l, block};
-    for (size_t i = 0; i < pending.size(); i++)
-        claims().add(p.name, pending[i].accessor.site, extents[i]);
-    if (ready_bytes.length)
-        claims().add(p.name, p.ready, ready_bytes);
-    for (size_t i = 0; i < finished.hooks.extents.size(); i++)
-        claims().add(p.name, finished.hooks.sites[i], finished.hooks.extents[i]);
+    claim();
     unsigned long long where = block;
     const char *what = image ? "block" : "owner";
     uint32_t was = image ? 0 : p.owner.size;
