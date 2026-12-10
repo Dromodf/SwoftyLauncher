@@ -75,9 +75,28 @@ static void clash_tests()
     expect(!hk::clash(same, a, b), "two in-place accessors may share an instruction");
 }
 
+static void overlap_tests()
+{
+    size_t a = 99, b = 99;
+    const hk::Extent applied[] = {{0x1000, 7, 0}, {0x1010, 4, 6}};
+    const hk::Extent apart[] = {{0x1007, 3, 0}, {0x1016, 4, 5}};
+    expect(!hk::overlap(apart, applied, a, b), "a plan next to another plan's bytes applies");
+    const hk::Extent shared[] = {{0x1020, 7, 0}, {0x1000, 7, 0}};
+    expect(hk::overlap(shared, applied, a, b) && a == 1 && b == 0,
+           "a plan patching an instruction another plan patched is refused, even in place");
+    const hk::Extent in_span[] = {{0x1014, 2, 0}};
+    expect(hk::overlap(in_span, applied, a, b) && a == 0 && b == 1,
+           "a plan patching inside another plan's hooked span is refused");
+    const hk::Extent over[] = {{0x100c, 4, 6}};
+    expect(hk::overlap(over, applied, a, b) && a == 0 && b == 1,
+           "a plan whose hooked span runs into another plan's bytes is refused");
+    expect(!hk::overlap(applied, std::span<const hk::Extent>(), a, b), "the first plan meets no other");
+}
+
 int main()
 {
     clash_tests();
+    overlap_tests();
     const uint8_t store50[] = {0xc5, 0xfa, 0x11, 0x44, 0xaf, 0x50, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc};
     hk::Encoded e = hk::with_disp(store50, sizeof store50, 0x2b0);
     expect(bytes_are(e, {0xc5, 0xfa, 0x11, 0x84, 0xaf, 0xb0, 0x02, 0x00, 0x00}) && e.original == 6,
@@ -124,6 +143,10 @@ int main()
     expect(!s.ok && std::strstr(s.error, "lands inside"), "a branch target inside the span is refused");
     s = hk::span(LOOP, 0x1000, 0x1000 + sizeof LOOP, 0x1003);
     expect(s.ok && s.length == 6 && s.count == 2, "the branch target itself may start a span");
+    s = hk::span(LOOP, 0x1000, 0x1000 + sizeof LOOP, 0x1003, 6);
+    expect(s.ok && s.length == 6 && s.count == 2, "a longer jump that ends on an instruction covers exactly that");
+    s = hk::span(LOOP, 0x1000, 0x1000 + sizeof LOOP, 0x1003, 7);
+    expect(!s.ok && std::strstr(s.error, "branch"), "a longer jump is checked at its own length (here over the jne)");
     s = hk::span(LOOP, 0x1000, 0x1000 + 3, 0x1000);
     expect(!s.ok && std::strstr(s.error, "leaves"), "a span past the function end is refused");
     const uint8_t hooked[] = {0xe9, 0x00, 0x00, 0x00, 0x00, 0xc3};
