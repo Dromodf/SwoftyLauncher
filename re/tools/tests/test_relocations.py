@@ -240,6 +240,7 @@ EXT_SCALED = 0x1020    # mov r9, [rcx+r8+0xb0]
 WALK = 0x1030          # lea rbx, [rsi+0x50]
 EXT_STEP = 0x1040      # add rbx, 0x70
 OTHER_STEP = 0x1050    # add rbx, 0x10
+EXT_VIA = 0x1060       # mov rdx, [rbx+rcx]
 
 
 def extension_image():
@@ -248,7 +249,8 @@ def extension_image():
                 (EXT_SCALED - 0x1000, bytes.fromhex('4e8b8c01b0000000')),
                 (WALK - 0x1000, bytes.fromhex('488d5e50')),
                 (EXT_STEP - 0x1000, bytes.fromhex('4883c370')),
-                (OTHER_STEP - 0x1000, bytes.fromhex('4883c310')))
+                (OTHER_STEP - 0x1000, bytes.fromhex('4883c310')),
+                (EXT_VIA - 0x1000, bytes.fromhex('488b140b')))
     return pe({'.xtls': (0x1000, CODE, xtls), '.rdata': (0x3000, DATA, page())})
 
 
@@ -301,3 +303,24 @@ class Extensions(unittest.TestCase):
         code, out = self.run_cmd(relocations.cmd_emit, tsv=path)
         self.assertEqual(out.splitlines(), ['    {"site_Count", cap::Field::ext_count, 0xc20},',
                                             '    {"site_Step", cap::Field::ext_step, 0x70},'])
+
+    def test_a_scaled_row_through_a_table_pointer_names_its_displacement_and_base(self):
+        via = f'table via {hex(BASE + WALK)}: rbx = rsi+0x50'
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + EXT_VIA), 'ext_scaled', '0x50', '0x0', 'site_Via', '.xtls', 'scan', via],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.exe)
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cmd(relocations.cmd_emit, tsv=path)
+        self.assertEqual(out.splitlines(), ['    {"site_Via", cap::Field::ext_scaled, 0x50, 0x0},'])
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + EXT_VIA), 'ext_scaled', '0x50', '', '', '.xtls', 'scan', via],
+            [hex(BASE + EXT_VIA), 'ext_scaled', '0x50', '0x0', '', '.xtls', 'scan', 'no base named'],
+            [hex(BASE + EXT_VIA), 'ext_scaled', '0x50', '0x0', '', '.xtls', 'scan', 'table via 0x140000000'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.exe)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count('FAIL'), 3, out)
+        self.assertIn('has no indexed memory operand at 0x50', out)
+        self.assertIn('so its notes name the instruction that supplies the rest', out)
+        self.assertIn('is not an instruction near it in its code', out)

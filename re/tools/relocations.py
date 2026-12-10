@@ -20,7 +20,10 @@ count's offset), `ext_index` (an imul by the stride, old = the stride), `ext_sca
 its displacement inside the stock table, the index an id or a byte offset) and `ext_step` (a walk's `add p, stride` or
 `lea p, [p + stride]`, old = the stride). A step stub moves a pointer only at a stock end that holds its own owner's
 tag, so an ext_step row's notes name the instruction that points the walk at its owner, `walk start 0x<va>`, an
-instruction before the step in the same code, which a reviewer reads to see the walk stays in one owner.
+instruction before the step in the same code, which a reviewer reads to see the walk stays in one owner. An ext_scaled
+row whose instruction's displacement is not the table offset (its base register already holds owner + part of it, as
+`mov rdx, [rbx + rcx]` after `lea rbx, [rsi + 0xb0]`) gives that displacement as `new` and names the instruction that
+supplies the rest in its notes, `table via 0x<va>`, an instruction near it in the same code.
 
 Function-scoped rows (lanes/COMMON.md "Shared mechanisms" item 7 in the GT3 repo): a KB row whose site is
 `<FunctionBinding>+0x<offset>` (the instruction's offset in that function on the KB build) is placed through the
@@ -51,6 +54,7 @@ COLUMNS = ['va', 'field', 'old', 'new', 'site', 'section', 'evidence', 'notes']
 FIELDS = ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'indirect', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')
 WALK_START = re.compile(r'\bwalk start (0x[0-9a-f]+)\b')
 WALK_REACH = 0x1000
+TABLE_VIA = re.compile(r'\btable via (0x[0-9a-f]+)\b')
 LISTED = ('scan', 'data1', 'write')
 OVERLAY_DIR = os.path.join(os.path.dirname(HERE), 'db', 'builds')
 OVERLAYS = {'steam-26566308': 'steam_1_0_145', 'ea': 'ea', 'ea-1-0-145': 'ea_1_0_145'}
@@ -345,8 +349,17 @@ def extension_why(r, i, kb, va):
         if i.mnemonic != 'imul' or not imm_is(i, kb, va, old):
             return f'is not an imul by {r["old"]}'
     elif r['field'] == 'ext_scaled':
-        if len(mems) != 1 or not mems[0][2] or mems[0][1] or mems[0][0] != old:
-            return f'has no indexed memory operand at {r["old"]}'
+        disp = int(r['new'], 16) if r['new'].strip() else old
+        if len(mems) != 1 or not mems[0][2] or mems[0][1] or mems[0][0] != disp:
+            return f'has no indexed memory operand at {hex(disp)}'
+        if disp != old:
+            m = TABLE_VIA.search(r['notes'])
+            if not m:
+                return (f'its displacement {hex(disp)} is not the table offset {r["old"]}, so its notes name the '
+                        'instruction that supplies the rest (table via 0x<va>)')
+            via = int(m.group(1), 16)
+            if not 0 < abs(va - via) <= WALK_REACH or not insn(kb, via) or kb.sec_of(via) != '.xtls':
+                return f'table via {m.group(1)} is not an instruction near it in its code'
     elif r['field'] == 'ext_step':
         add = i.mnemonic == 'add' and not mems and imm_is(i, kb, va, old)
         lea = i.mnemonic == 'lea' and len(mems) == 1 and not mems[0][1] and not mems[0][2] and mems[0][0] == old

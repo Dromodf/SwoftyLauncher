@@ -194,6 +194,15 @@ static void counts()
     expect(p.ok && p.hooked && p.to == 0x390, "an ext_index imul by the stride is hooked with the records' gap");
     imul.imm = 0x68;
     expect(!cap::patch(DAMAGE, l, index[0], imul, {}).ok, "an imul by another stride is refused");
+    constexpr cap::Accessor scaled[] = {{"site_s", cap::Field::ext_scaled, 0x50},
+                                        {"site_p", cap::Field::ext_scaled, 0x50, 0}};
+    p = cap::patch(DAMAGE, l, scaled[0], disp(0x50, 4), {});
+    expect(p.ok && p.hooked && p.to == 0x390, "an ext_scaled at the table's offset is hooked with the records' gap");
+    p = cap::patch(DAMAGE, l, scaled[1], disp(0, 0), {});
+    expect(p.ok && p.hooked && p.to == 0x390,
+           "an ext_scaled whose base already holds the table (value 0, no displacement) is hooked with the same gap");
+    expect(!cap::patch(DAMAGE, l, scaled[1], disp(0x50, 4), {}).ok && !cap::patch(DAMAGE, l, scaled[0], disp(0, 0), {}).ok,
+           "an ext_scaled is refused when its displacement is not the one the row names");
     constexpr cap::Accessor end[] = {{"site_e", cap::Field::ext_end, 0x50}};
     expect(!cap::patch(DAMAGE, l, end[0], disp(0x50, 4), {}).ok, "ext_end is refused: lea and imul sites cover it");
 }
