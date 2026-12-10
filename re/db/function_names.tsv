@@ -38679,7 +38679,7 @@ addr	name
 0x1434c72f0	Game_PitLane_Ctor
 0x1434c8360	Game_PitLaneSystem_VSlot3
 0x1434c8bf0	Team_Load_PitTimes
-0x1434ca550	Game_PitLane_GenerateSplines
+0x1434ca550	Game_PitLane_InitForSession
 0x1434cb300	Game_PitLane_SetInitialStatuses
 0x1434cb520	Game_PitLane_RegisterZoneCallbacks
 0x1434cb760	Game_PitLane_OnPlrPitTrgrUpdate
