@@ -220,6 +220,30 @@ void restore()
     put_back_drs();
 }
 
+// SWOFTY_RECOMPOSE_AT_PRESS=<entrant list>:<piece list>, for the test box: a press of that composed box composes it
+// again at once with the piece in place of its last list (logic::swap_in_piece with no group), the call a team select
+// pick of a model outside the field makes, so the pick's grid can be driven without the pick's screen.
+static void recompose_at_press(const char *list)
+{
+    char v[256] = {};
+    DWORD n = GetEnvironmentVariableA("SWOFTY_RECOMPOSE_AT_PRESS", v, sizeof v);
+    if (!n || n >= sizeof v)
+        return;
+    std::string want(v, n);
+    size_t colon = want.find(':');
+    if (colon == std::string::npos || want.compare(0, colon, list) != 0)
+        return;
+    std::string piece = want.substr(colon + 1), why = "no lists";
+    size_t at = std::string::npos;
+    auto lists = logic::swap_in_piece(
+        swofty_core::apply::content::composed_lists(list).lists, piece,
+        [](const std::string &, const std::string &) { return false; }, at);
+    if (at != std::string::npos && recompose(list, lists, why))
+        why = "composed again";
+    swofty::log("[era] %s pressed: SWOFTY_RECOMPOSE_AT_PRESS puts %s in place %lld: %s", list, piece.c_str(),
+                at == std::string::npos ? -1ll : (long long)at, why.c_str());
+}
+
 void narrow(void *mode, const char *list)
 {
     restore_lists();
@@ -282,8 +306,10 @@ void narrow(void *mode, const char *list)
             else if (!ok && virtual_lists.virtual_lines.note())
                 swofty::log("[era] %s pressed: its from_lists could not be read (%s); it keeps its own entrants", list,
                             why.c_str());
-            if (ok)
+            if (ok) {
                 filled.label = list;
+                recompose_at_press(list);
+            }
         }
         Narrowed &n = picker.narrowed[picker.narrowed_count++];
         n.setup = setup;
