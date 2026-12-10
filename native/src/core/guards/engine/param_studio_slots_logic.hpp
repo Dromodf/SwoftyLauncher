@@ -29,6 +29,7 @@ static_assert(SLOTS > GAME_SLOTS && SLOTS <= 0x100, "car ids are bytes");
 // The offset the game adds to the system and a field's displacement for this id's slot (its id * 0x290 on a stock
 // system). An id past the grown slots, or past 31 on a system that was not grown, has no slot.
 constexpr bool has_slot(uint32_t id, bool grown) { return id < (grown ? SLOTS : GAME_SLOTS); }
+constexpr bool runs(uint32_t id, uint64_t position) { return id < GAME_SLOTS && position < GAME_SLOTS; }
 constexpr uint64_t slot_offset(uint32_t id) { return uint64_t(id) * SLOT_SIZE + (id >= GAME_SLOTS ? SHIFT : 0); }
 
 // The ID bound of the brake lights' slot writes (`cmp id, 0x1f; ja skip`) once raised.
