@@ -60,8 +60,9 @@ uint8_t mp_mode(uintptr_t mode)
 {
     uintptr_t network = 0, mp = 0;
     uint8_t value = 0;
-    if (!mode || !swofty::mem::read(mode + MODE_NETWORK, network) || !network ||
-        !swofty::mem::read(network + NETWORK_MP, mp) || !mp || !swofty::mem::read(mp + MP_MODE, value))
+    if (!mode || !swofty::mem::read(mode + MODE_NETWORK, network) || !network)
+        return 0;
+    if (!swofty::mem::read(network + NETWORK_MP, mp) || !mp || !swofty::mem::read(mp + MP_MODE, value))
         return 0;
     return value;
 }
