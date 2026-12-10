@@ -7,11 +7,38 @@ relocations"): one TSV per plan, re/db/relocations/<plan>.tsv.
   relocations.py emit TSV                                                the plan's C++ accessor table
   relocations.py register TSV --agent A --subsystem S --prefix P [--used-by FILE] [--dry-run]
                                                                          a KB site binding for each row without one
+  relocations.py fsites TSV --image NAME=PATH... [--kb KB_EXE]          the fsite rows of every function-scoped row
+  relocations.py overlaps TSV... [--kb KB_EXE]                           rows of different plans that patch the same bytes
 
 Columns: va (the instruction on the KB build), field (disp, disp8, rip, imm; `indirect` from the census when the
 instruction reaches the field through a pointer it computed, which needs reading), old (the value on the KB build,
 hex: the displacement, the rip target's offset from the owner, or the immediate), new (blank to derive, or an
 expression in VEHICLES), site (the binding name once registered), section, evidence, notes.
+
+Extension table rows (lanes/COMMON.md item 11; native/README.md "Capacity relocations") name the site of a table whose
+ids past its stock capacity live in the owner's extension: `ext_count` (a displacement of the game's count, old = the
+count's offset), `ext_index` (an imul by the stride, old = the stride), `ext_scaled` (one indexed memory operand, old =
+its displacement inside the stock table, the index an id or a byte offset) and `ext_step` (a walk's `add p, stride` or
+`lea p, [p + stride]`, old = the stride). A step stub moves a pointer only at a stock end that holds its own owner's
+tag, so an ext_step row's notes name the instruction that points the walk at its owner, `walk start 0x<va>`, an
+instruction before the step in the same code, which a reviewer reads to see the walk stays in one owner.
+
+Plans patch code independently, so `overlaps` takes the TSVs of every plan that may apply together and fails when two
+plans patch the same bytes on the KB build, or when a hooked span of one plan (the instructions the 5-byte jump of a
+disp8, imm_wide or extension stub covers) holds another of its accessors. A `hook` row (va = the instruction a hook of
+the plan starts at, its ready hook or one its finish installs; old and new blank) is not an accessor: check wants it to
+decode in .xtls, emit and fsites skip it, and overlaps treats the bytes its jump covers as hooked. The core refuses a
+plan the same way at run time on every build (`cap::hooked::overlap` in native/src/core/capacity/hooked_logic.hpp; a
+finish registers its hooks with `cap::claim_hook`).
+
+Function-scoped rows (lanes/COMMON.md "Shared mechanisms" item 7 in the GT3 repo): a KB row whose site is
+`<FunctionBinding>+0x<offset>` (the instruction's offset in that function on the KB build) is placed through the
+function's binding, and has one row per other build with field `fsite`: `va` = the KB row's va, `old` = the offset on
+that build, `new` = the instruction's bytes there (hex), `site` = the build overlay (steam-26566308, ea, ea-1-0-145).
+`fsites` makes them: it finds the function on each named image by its own bytes (rip displacements and branch targets
+masked; copies of the same code are told apart by their order on the KB build), decodes it, lines its instructions up
+with the KB's and takes the one at the same place, which must have the same bytes. `check --image NAME=PATH` checks
+them again on that image: the offset starts an instruction of the function's decode and holds the bytes.
 
 Rows a plan finds by scan (lanes/COMMON.md item 5, re/tools/ripscan.py) are listed but never registered or emitted:
 `rip` rows whose evidence starts with scan: (the KB build's hits), `scan` rows (va the owner global on the KB build,
@@ -30,9 +57,16 @@ sys.path.insert(0, HERE)
 import bindverify
 
 COLUMNS = ['va', 'field', 'old', 'new', 'site', 'section', 'evidence', 'notes']
-FIELDS = ('disp', 'disp8', 'rip', 'imm', 'indirect')
-LISTED = ('scan', 'data1', 'write')
-OVERLAYS = os.path.join(os.path.dirname(HERE), 'db', 'builds')
+FIELDS = ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'indirect', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')
+WALK_START = re.compile(r'\bwalk start (0x[0-9a-f]+)\b')
+WALK_REACH = 0x1000
+LISTED = ('scan', 'data1', 'write', 'hook')
+HOOKED = ('disp8', 'imm_wide', 'ext_index', 'ext_scaled', 'ext_step')
+JUMP = 5
+OVERLAY_DIR = os.path.join(os.path.dirname(HERE), 'db', 'builds')
+OVERLAYS = {'steam-26566308': 'steam_1_0_145', 'ea': 'ea', 'ea-1-0-145': 'ea_1_0_145'}
+FN_SITE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\+0x([0-9a-f]+)$')
+MAX_INSTRUCTION = 15
 LINE = re.compile(r'\[census\] (\S+) \+0x([0-9a-f]+) (\S+) at 0x([0-9a-f]+) \(([^+]+)\+0x([0-9a-f]+)\), (\d+) hits')
 EXE_NAME = 'F1_25.exe'
 
@@ -104,6 +138,102 @@ def to_kb(run, kb, va):
     return hits[0] + int(cand['anchor'], 16)
 
 
+def fn_site(r):
+    """(function binding, offset on the KB build) of a function-scoped row, else None."""
+    m = FN_SITE.match(r.get('site') or '')
+    return (m.group(1), int(m.group(2), 16)) if m else None
+
+
+def disasm(exe, va, n):
+    from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+    md = Cs(CS_ARCH_X86, CS_MODE_64)
+    md.detail = True
+    return list(md.disasm(exe.read(va, n) or b'', va))
+
+
+def masked(i):
+    """The instruction's bytes, its rip displacement and its branch or call target as None (they differ per build)."""
+    b = list(i.bytes)
+    if i.modrm is not None and i.disp_size == 4 and (i.modrm & 0xc7) == 0x05:
+        b[i.disp_offset:i.disp_offset + 4] = [None] * 4
+    if i.imm_size == 4 and (i.mnemonic.startswith('j') or i.mnemonic == 'call'):
+        b[i.imm_offset:i.imm_offset + 4] = [None] * 4
+    return tuple(b)
+
+
+def code_hits(exe, xs, n):
+    """Where the first n bytes of instructions xs, masked, stand in the exe's code section (its largest executable,
+    not writable one: .xtls on the KB build, renamed on the others)."""
+    pat, size = b'', 0
+    for i in xs:
+        pat += b''.join(b'.' if c is None else re.escape(bytes([c])) for c in masked(i))
+        size += i.size
+        if size >= n:
+            break
+    code = [sec for sec in exe.img.sections if sec.flags & bindverify.SCN_EXECUTE and not sec.flags & bindverify.SCN_WRITE]
+    if not code:
+        return []
+    sec = max(code, key=lambda sec: sec.size)
+    return [exe.base + m.start() for m in re.compile(pat, re.S).finditer(exe.img.mem, sec.va, sec.va + sec.size)]
+
+
+class KbFunction:
+    """A KB function as .pdata bounds it, decoded."""
+
+    def __init__(self, kb, start):
+        rva = start - kb.base
+        starts, ends = kb.img.pdata()
+        k = starts.index(rva) if rva in starts else -1
+        self.ok = k >= 0
+        self.start, self.end = start, (kb.base + ends[k] if self.ok else start)
+        self.insns = disasm(kb, start, self.end - start) if self.ok else []
+        self.index = {i.address: n for n, i in enumerate(self.insns)}
+
+
+def kb_function(cache, kb, start):
+    if start not in cache:
+        cache[start] = KbFunction(kb, start)
+    return cache[start]
+
+
+def find_function(exe, kb, f):
+    """The start of KB function f on another build's exe: its own masked bytes found once (or, for code the KB holds
+    more than once, the copy at the same position in the order), or None."""
+    hits = []
+    for n in (32, 64, 128, 256):
+        hits = code_hits(exe, f.insns, n)
+        if len(hits) <= 1:
+            break
+    if len(hits) == 1:
+        return hits[0]
+    if hits:
+        kb_hits = code_hits(kb, f.insns, 256)
+        if len(kb_hits) == len(hits) and f.start in kb_hits:
+            return hits[kb_hits.index(f.start)]
+    return None
+
+
+def line_up(f, ys):
+    """KB instruction index -> index in ys, by the longest runs of equal masked instructions."""
+    import difflib
+    sm = difflib.SequenceMatcher(None, [masked(i) for i in f.insns], [masked(i) for i in ys], autojunk=False)
+    m = {}
+    for a, b, size in sm.get_matching_blocks():
+        for j in range(size):
+            m[a + j] = b + j
+    return m
+
+
+def images(specs):
+    out = {}
+    for spec in specs or []:
+        name, _, path = spec.partition('=')
+        if name not in OVERLAYS or not path:
+            sys.exit(f'relocations.py: --image takes NAME=PATH with NAME one of {", ".join(OVERLAYS)}')
+        out[name] = Exe(path)
+    return out
+
+
 def read_rows(path):
     with open(path, newline='') as f:
         rows = list(csv.DictReader(f, delimiter='\t'))
@@ -151,18 +281,122 @@ def cmd_census(a):
     write_rows(rows, sys.stdout)
 
 
+def check_fsite(r, parents, seen, imgs, kb, funcs, starts):
+    """Why an fsite row is wrong, or None."""
+    parent = parents.get(r['va'])
+    if not parent:
+        return 'no function-scoped row of this va'
+    if r['site'] not in OVERLAYS:
+        return f'site {r["site"]!r} is not a build overlay ({", ".join(OVERLAYS)})'
+    if (r['va'], r['site']) in seen:
+        return f'a second row for {r["site"]}'
+    seen.add((r['va'], r['site']))
+    try:
+        off = int(r['old'], 16)
+        want = bytes.fromhex(r['new'])
+    except ValueError:
+        return 'old is not a hex offset or new is not hex bytes'
+    if not 0 < len(want) <= MAX_INSTRUCTION:
+        return f'{len(want)} bytes are not one instruction'
+    exe = imgs.get(r['site'])
+    if not exe or r['notes'].startswith('by hand'):
+        return None
+    va = int(r['va'], 16)
+    f = kb_function(funcs, kb, va - fn_site(parent)[1])
+    key = (r['site'], f.start)
+    if key not in starts:
+        s0 = find_function(exe, kb, f) if f.ok else None
+        starts[key] = (s0, {i.address: i for i in disasm(exe, s0, f.end - f.start + 0x400)} if s0 else {})
+    s0, at = starts[key]
+    if s0 is None:
+        return f'the function is not found on {r["site"]}'
+    i = at.get(s0 + off)
+    if not i:
+        return f'+0x{off:x} does not start an instruction of the function on {r["site"]}'
+    if i.bytes != want:
+        return f'+0x{off:x} holds {i.bytes.hex()} on {r["site"]}'
+    return None
+
+
+def field_why(r, i, kb, va):
+    """Why a KB row's field does not hold at its instruction, or None."""
+    if r['field'] not in FIELDS or r['field'] == 'indirect':
+        return f'field {r["field"]!r} cannot be patched'
+    if not i:
+        return 'does not decode'
+    if kb.sec_of(va) != '.xtls':
+        return f'in {kb.sec_of(va)}, which is never patched'
+    if r['field'] in ('imm', 'imm_wide'):
+        if i.imm_size == 0 or int(r['old'], 16) & ((1 << (8 * i.imm_size)) - 1) != int.from_bytes(
+                kb.read(va + i.imm_offset, i.imm_size), 'little'):
+            return f'immediate is not {r["old"]}'
+    elif r['field'] in ('disp', 'disp8'):
+        want = 4 if r['field'] == 'disp' else 1
+        if i.disp_size != want or int.from_bytes(kb.read(va + i.disp_offset, want), 'little', signed=True) != int(r['old'], 16):
+            return f'not a disp{8 * want} of {r["old"]}'
+    elif r['field'] == 'rip' and not any(m[1] for m in mem_operands(i)):
+        return 'not rip-relative'
+    elif r['field'].startswith('ext_'):
+        return extension_why(r, i, kb, va)
+    return None
+
+
+def imm_is(i, kb, va, old):
+    return i.imm_size != 0 and old & ((1 << (8 * i.imm_size)) - 1) == int.from_bytes(kb.read(va + i.imm_offset, i.imm_size), 'little')
+
+
+def extension_why(r, i, kb, va):
+    """Why an extension table row does not hold at its instruction, or None."""
+    old = int(r['old'], 16)
+    mems = mem_operands(i)
+    if r['field'] == 'ext_count':
+        if i.disp_size not in (1, 4) or int.from_bytes(kb.read(va + i.disp_offset, i.disp_size), 'little', signed=True) != old:
+            return f'has no displacement of {r["old"]}'
+    elif r['field'] == 'ext_index':
+        if i.mnemonic != 'imul' or not imm_is(i, kb, va, old):
+            return f'is not an imul by {r["old"]}'
+    elif r['field'] == 'ext_scaled':
+        if len(mems) != 1 or not mems[0][2] or mems[0][1] or mems[0][0] != old:
+            return f'has no indexed memory operand at {r["old"]}'
+    elif r['field'] == 'ext_step':
+        add = i.mnemonic == 'add' and not mems and imm_is(i, kb, va, old)
+        lea = i.mnemonic == 'lea' and len(mems) == 1 and not mems[0][1] and not mems[0][2] and mems[0][0] == old
+        if not add and not lea:
+            return f'is not a step of {r["old"]}'
+        m = WALK_START.search(r['notes'])
+        if not m:
+            return 'its notes do not name the walk start (walk start 0x<va>), the instruction that points it at its owner'
+        start = int(m.group(1), 16)
+        if not 0 < va - start <= WALK_REACH or not insn(kb, start) or kb.sec_of(start) != '.xtls':
+            return f'walk start {m.group(1)} is not an instruction before the step in its code'
+    return None
+
+
 def cmd_check(a):
     kb = kb_exe(a.kb)
+    imgs = images(getattr(a, 'image', None))
+    rows = read_rows(a.tsv)
+    parents = {r['va']: r for r in rows if r['field'] != 'fsite' and fn_site(r)}
+    builds = {}
+    for r in rows:
+        if r['field'] == 'fsite':
+            builds.setdefault(r['va'], set()).add(r['site'])
+    seen, funcs, starts = set(), {}, {}
     bad = 0
-    for r in read_rows(a.tsv):
+    for r in rows:
         if not r['va']:
             print(f'FAIL row without va: {r["notes"]}')
             bad += 1
             continue
         va = int(r['va'], 16)
+        if r['field'] == 'fsite':
+            why = check_fsite(r, parents, seen, imgs, kb, funcs, starts)
+            bad += 1 if why else 0
+            print(f'{"FAIL" if why else "ok  "} {r["va"]} fsite {r["site"]} {r["old"]}' + (f': {why}' if why else ''))
+            continue
         if r['field'] == 'scan':
             why = None
-            if not os.path.exists(os.path.join(OVERLAYS, f'{r["site"]}.json')):
+            if not os.path.exists(os.path.join(OVERLAY_DIR, f'{r["site"]}.json')):
                 why = f'no build overlay {r["site"]!r}'
             elif not r['new'].isdigit():
                 why = f'count {r["new"]!r} is not a number'
@@ -171,28 +405,24 @@ def cmd_check(a):
             continue
         i = insn(kb, va)
         why = None
-        if r['field'] in ('data1', 'write'):
+        fs = fn_site(r)
+        if r['field'] in ('data1', 'write', 'hook'):
             want = '.data1' if r['field'] == 'data1' else '.xtls'
             if not i:
                 why = 'does not decode'
             elif kb.sec_of(va) != want:
                 why = f'in {kb.sec_of(va)}, not {want}'
-        elif r['field'] not in FIELDS or r['field'] == 'indirect':
-            why = f'field {r["field"]!r} cannot be patched'
-        elif not i:
-            why = 'does not decode'
-        elif kb.sec_of(va) != '.xtls':
-            why = f'in {kb.sec_of(va)}, which is never patched'
-        elif r['field'] == 'imm':
-            if i.imm_size == 0 or int(r['old'], 16) & ((1 << (8 * i.imm_size)) - 1) != int.from_bytes(
-                    kb.read(va + i.imm_offset, i.imm_size), 'little'):
-                why = f'immediate is not {r["old"]}'
-        elif r['field'] in ('disp', 'disp8'):
-            want = 4 if r['field'] == 'disp' else 1
-            if i.disp_size != want or int.from_bytes(kb.read(va + i.disp_offset, want), 'little', signed=True) != int(r['old'], 16):
-                why = f'not a disp{8 * want} of {r["old"]}'
-        elif r['field'] == 'rip' and not any(m[1] for m in mem_operands(i)):
-            why = 'not rip-relative'
+        elif fs:
+            f = kb_function(funcs, kb, va - fs[1])
+            missing = sorted(set(OVERLAYS) - builds.get(r['va'], set()))
+            if not f.ok:
+                why = f'0x{va - fs[1]:x} does not start a KB function ({fs[0]})'
+            elif va not in f.index:
+                why = f'+0x{fs[1]:x} does not start an instruction of {fs[0]}'
+            elif missing:
+                why = f'no fsite row for {", ".join(missing)}'
+        if not why and r['field'] not in ('data1', 'write', 'hook'):
+            why = field_why(r, i, kb, va)
         if why:
             bad += 1
         print(f'{"FAIL" if why else "ok  "} {r["va"]} {r["field"]} {r["old"]} {i.mnemonic + " " + i.op_str if i else ""}'
@@ -200,22 +430,141 @@ def cmd_check(a):
     sys.exit(1 if bad else 0)
 
 
+def extent(kb, va, field):
+    """The KB bytes a row's patch takes: its instruction, or for a field the core hooks every instruction its 5-byte
+    jump covers (as cap::hooked::span measures it). None when the code does not decode."""
+    i = insn(kb, va)
+    if not i:
+        return None
+    end = va + i.size
+    while (field in HOOKED or field == 'hook') and end - va < JUMP:
+        j = insn(kb, end)
+        if not j:
+            return None
+        end += j.size
+    return va, end
+
+
+def cmd_overlaps(a):
+    kb = kb_exe(a.kb)
+    spans, bad = [], 0
+    for path in a.tsv:
+        plan = os.path.splitext(os.path.basename(path))[0]
+        for r in read_rows(path):
+            if r['field'] not in FIELDS + ('hook',) or r['field'] == 'indirect' or not r['va']:
+                continue
+            e = extent(kb, int(r['va'], 16), r['field'])
+            if not e:
+                print(f'FAIL {plan} {r["va"]} {r["field"]}: does not decode')
+                bad += 1
+                continue
+            spans.append((e[0], e[1], plan, r))
+    spans.sort(key=lambda s: (s[0], s[1]))
+    live = []
+    for s in spans:
+        live = [t for t in live if t[1] > s[0]]
+        for t in live:
+            same = t[2] == s[2]
+            if same and t[3]['field'] not in HOOKED + ('hook',) and s[3]['field'] not in HOOKED + ('hook',):
+                continue
+            why = 'a hooked span of one plan holds another accessor' if same else 'two plans patch the same bytes'
+            print(f'FAIL {t[2]} {t[3]["va"]} {t[3]["field"]} [0x{t[0]:x}, 0x{t[1]:x}) and {s[2]} {s[3]["va"]} '
+                  f'{s[3]["field"]} [0x{s[0]:x}, 0x{s[1]:x}): {why}')
+            bad += 1
+        live.append(s)
+    plans = len(a.tsv)
+    print(f'overlaps: {len(spans)} patched rows in {plans} plan(s), {bad} problem(s)')
+    sys.exit(1 if bad else 0)
+
+
 def cmd_emit(a):
-    names = {'disp': 'disp', 'disp8': 'disp8', 'rip': 'rip', 'imm': 'imm'}
+    names = {f: f for f in ('disp', 'disp8', 'rip', 'imm', 'imm_wide', 'ext_count', 'ext_index', 'ext_scaled', 'ext_step')}
+    rows = read_rows(a.tsv)
+    builds = {}
+    for r in rows:
+        if r['field'] == 'fsite' and r['site'] in OVERLAYS:
+            builds.setdefault(r['va'], []).append(r)
+    scoped = [r for r in rows if r['field'] in names and fn_site(r) and not r['evidence'].startswith('scan:')]
+    kb = kb_exe(getattr(a, 'kb', None)) if scoped else None
+    for r in scoped:
+        i = insn(kb, int(r['va'], 16))
+        at = [f'{{cap::Build::kb, 0x{fn_site(r)[1]:x}, "{i.bytes.hex() if i else "?"}"}}']
+        at += [f'{{cap::Build::{OVERLAYS[b["site"]]}, {b["old"]}, "{b["new"]}"}}'
+               for b in sorted(builds.get(r['va'], []), key=lambda b: list(OVERLAYS).index(b['site']))]
+        print(f'constexpr cap::FnAt AT_{int(r["va"], 16):X}[] = {{{", ".join(at)}}};')
+        print(f'static_assert(cap::fn_table_ok(AT_{int(r["va"], 16):X}));')
+    if scoped:
+        print()
     scanned = 0
-    for r in read_rows(a.tsv):
+    for r in rows:
         if r['field'] in LISTED or r['evidence'].startswith('scan:'):
             scanned += r['field'] == 'rip'
+            continue
+        if r['field'] == 'fsite':
             continue
         if r['field'] not in names:
             print(f'// {r["va"]}: {r["field"]} needs reading: {r["notes"]}')
             continue
         site = r['site'] or f'<site for {r["va"]}>'
         new = r['new'].strip()
-        new = ', ' + re.sub(r'\bVEHICLES\b', 'cap::VEHICLES', new) if new else ''
+        new = re.sub(r'\bVEHICLES\b', 'cap::VEHICLES', new) if new else ''
+        fs = fn_site(r)
+        if fs:
+            value = f', .value = {new}' if new else ''
+            print(f'    {{.site = "{site}", .field = cap::Field::{names[r["field"]]}, .old_value = {r["old"]}{value}, '
+                  f'.fn = {{"{fs[0]}", AT_{int(r["va"], 16):X}}}}},')
+            continue
+        new = ', ' + new if new else ''
         print(f'    {{"{site}", cap::Field::{names[r["field"]]}, {r["old"]}{new}}},')
     if scanned:
         print(f'// {scanned} rip rows are found by the plan\'s scans (scan rows), not listed as accessors')
+
+
+def cmd_fsites(a):
+    kb = kb_exe(a.kb)
+    imgs = images(a.image)
+    if not imgs:
+        sys.exit('relocations.py fsites: name each other build with --image NAME=PATH')
+    rows = read_rows(a.tsv)
+    hand = {(r['va'], r['site']) for r in rows if r['field'] == 'fsite' and r['notes'].startswith('by hand')}
+    out, funcs, starts, bad = [], {}, {}, 0
+    for r in rows:
+        if r['field'] == 'fsite' and r['site'] in imgs and (r['va'], r['site']) not in hand:
+            continue
+        out.append(r)
+        fs = fn_site(r)
+        if r['field'] == 'fsite' or not fs:
+            continue
+        va = int(r['va'], 16)
+        f = kb_function(funcs, kb, va - fs[1])
+        if not f.ok or va not in f.index:
+            print(f'FAIL {r["va"]} {r["site"]}: not an instruction of a KB function starting at 0x{va - fs[1]:x}',
+                  file=sys.stderr)
+            bad += 1
+            continue
+        k = f.index[va]
+        for name, exe in imgs.items():
+            if (r['va'], name) in hand:
+                continue
+            key = (name, f.start)
+            if key not in starts:
+                s0 = find_function(exe, kb, f)
+                ys = disasm(exe, s0, f.end - f.start + 0x400) if s0 else []
+                starts[key] = (s0, ys, line_up(f, ys) if s0 else {})
+            s0, ys, m = starts[key]
+            j = m.get(k)
+            if s0 is None or j is None or ys[j].bytes != f.insns[k].bytes:
+                why = 'the function is not found' if s0 is None else 'no instruction with the same bytes in its place'
+                print(f'FAIL {r["va"]} {r["site"]} on {name}: {why}', file=sys.stderr)
+                bad += 1
+                continue
+            out.append({'va': r['va'], 'field': 'fsite', 'old': f'0x{ys[j].address - s0:x}', 'new': ys[j].bytes.hex(),
+                        'site': name, 'section': r['section'], 'evidence': f'scan:relocations.py fsites, start 0x{s0:x}',
+                        'notes': ''})
+    with open(a.tsv, 'w', newline='') as fh:
+        write_rows(out, fh)
+    print(f'{sum(r["field"] == "fsite" for r in out)} fsite rows, {bad} failed', file=sys.stderr)
+    sys.exit(1 if bad else 0)
 
 
 def cmd_register(a):
@@ -256,10 +605,21 @@ def main(argv=None):
     k = sub.add_parser('check')
     k.add_argument('tsv')
     k.add_argument('--kb')
+    k.add_argument('--image', action='append')
     k.set_defaults(fn=cmd_check)
+    o = sub.add_parser('overlaps')
+    o.add_argument('tsv', nargs='+')
+    o.add_argument('--kb')
+    o.set_defaults(fn=cmd_overlaps)
     e = sub.add_parser('emit')
     e.add_argument('tsv')
+    e.add_argument('--kb')
     e.set_defaults(fn=cmd_emit)
+    s = sub.add_parser('fsites')
+    s.add_argument('tsv')
+    s.add_argument('--kb')
+    s.add_argument('--image', action='append', required=True)
+    s.set_defaults(fn=cmd_fsites)
     g = sub.add_parser('register')
     g.add_argument('tsv')
     g.add_argument('--agent', required=True)

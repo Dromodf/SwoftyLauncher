@@ -37,6 +37,7 @@ const std::vector<std::string> OFFERED = {
     "pit_box",
     "garage_slots",
     "chassis_registry",
+    "terminal_damage",
     "standings_guard",
     "ai_corner_guard",
     "replay_grid_guard",
@@ -88,6 +89,7 @@ const std::vector<std::string> OFFERED = {
     "garage_exit",
     "rolling_start",
     "physics_ops",
+    "ai_vehicle_slots",
     "tow_pass",
 };
 
@@ -121,6 +123,7 @@ const std::vector<std::string> SETTLED = {
     "pit_box",
     "garage_slots",
     "chassis_registry",
+    "terminal_damage",
     "track_acclim",
     "audio_queue",
     "loading",
@@ -161,6 +164,7 @@ const std::vector<std::string> SETTLED = {
     "garage_exit",
     "rolling_start",
     "physics_ops",
+    "ai_vehicle_slots",
     "tow_pass",
 };
 

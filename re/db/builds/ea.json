@@ -834,6 +834,9 @@
   }
  },
  "hints": {
+  "site_Car_TerminalDamage_RecordAppend": {
+   "match": "0x2f09df3"
+  },
   "Car_Reset_LastFittedUpgrade": {
    "match": "0x3507f80"
   },
@@ -1434,6 +1437,15 @@
   "site_Car_ErsGearModifierLoad": {
    "match": "0x46d8afc"
   },
+  "site_Car_TerminalDamage_SystemSize": {
+   "match": "0x7f1293"
+  },
+  "site_Car_TerminalDamage_SystemReady": {
+   "match": "0x7f1293"
+  },
+  "site_Car_TerminalDamage_MessageCheck": {
+   "match": "0x2f0a7b1"
+  },
   "site_Career_ApplyUpgradeBlockNameDefault": {
    "match": "0xe0d5fd6"
   },
@@ -1580,6 +1592,9 @@
   },
   "site_Career_RnDPageModifierList": {
    "match": "0x1c7808a"
+  },
+  "Car_TerminalDamage_UpdateVehicle": {
+   "match": "0x2f0a470"
   },
   "site_Career_RnDPanelModifierList": {
    "match": "0x1c88667"

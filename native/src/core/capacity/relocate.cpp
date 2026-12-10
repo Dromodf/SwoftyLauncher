@@ -1,8 +1,9 @@
+#include "core/capacity/extension_stub_logic.hpp"
 #include "core/capacity/hooked_logic.hpp"
 #include "core/capacity/relocate.hpp"
 #include "core/capacity/rip_scan.hpp"
+#include "core/runtime/build.hpp"
 #include "core/runtime/loader/bindings.hpp"
-#include "core/runtime/loader/host_api.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -15,20 +16,26 @@
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
-// Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves through
-// its KB binding, decodes, and holds the old value the plan names; then the image owner's block is allocated near the
-// image, and with every other thread of the process suspended the moved bytes are copied into it and every field is
-// written, so no game thread runs a half-written instruction or writes the old copy after it was taken. Nothing in the
-// frozen stretch allocates or logs (a suspended thread may hold the heap lock). One failure and the plan patches nothing
-// and says why. Plans run once, when the game code reads decrypted (at the end of attach on a plain build), so no mixin
-// has hooked an accessor yet; a site a hook already covers does not decode as the plan expects and the plan is refused.
+// Applies the relocation plans (relocate_logic.hpp). For each plan, all or nothing: every accessor site resolves
+// through its KB binding (or, for a function-scoped accessor, its function's binding plus the running build's offset,
+// where the bytes must equal the instruction the plan names: fn_site_logic.hpp), decodes, and holds the old value the
+// plan names; then the image owner's block is allocated near the image, and with every other thread of the process
+// suspended the moved bytes are copied into it and every field is written, so no game thread runs a half-written
+// instruction or writes the old copy after it was taken. Nothing in the frozen stretch allocates or logs (a suspended
+// thread may hold the heap lock). One failure and the plan patches nothing and says why. Plans run once, when the game
+// code reads decrypted (at the end of attach on a plain build), so no mixin has hooked an accessor yet; a site a hook
+// already covers does not decode as the plan expects and the plan is refused.
 //
 // A hooked accessor (Field::disp8, Field::imm_wide) is re-encoded into a core stub, and an inline hook at its site jumps
 // there; the stub runs the re-encoded instruction and jumps into the hook's trampoline just past its copy of that
@@ -57,6 +64,109 @@ struct State {
 constinit State states[MAX_PLANS];
 constinit size_t state_count = 0;
 
+// What a plan's ready hook needs, filled before the hook is enabled: each new owner's bytes past the stock size are
+// zeroed and each stepped table's tag is written (extension_logic.hpp, step_tag).
+struct Ready {
+    const cap::Plan *plan = nullptr;
+    cap::Layout layout;
+    uint64_t key = 0;
+};
+
+constinit Ready readies[MAX_PLANS];
+
+// Per plan: how often an extension stub saw an id at or past VEHICLES (the stubs lock inc it), and whether that was
+// logged.
+constinit uint64_t strays[MAX_PLANS] = {};
+constinit std::atomic<bool> strays_logged[MAX_PLANS] = {};
+
+// Per plan: the last owner its ready hook zeroed and how many it zeroed. The first few are logged: they are the census
+// line that shows an owner without a singleton global is first allocated after the plan applied (lanes/COMMON.md item 11,
+// amendment 5).
+constexpr uint64_t OWNERS_LOGGED = 4;
+constinit std::atomic<uint64_t> latest[MAX_PLANS] = {};
+constinit std::atomic<uint64_t> made_owners[MAX_PLANS] = {};
+
+void on_ready(size_t slot, uint64_t owner)
+{
+    const Ready &r = readies[slot];
+    if (!r.plan || !owner)
+        return;
+    uint32_t stock = r.plan->owner.size;
+    std::memset(reinterpret_cast<void *>(owner + stock), 0, r.layout.size - stock);
+    for (size_t x = 0; x < r.plan->extensions.size(); x++)
+        if (r.layout.ext[x].tag) {
+            uint64_t tag = cap::step_tag(r.plan->extensions[x], owner, r.key);
+            std::memcpy(reinterpret_cast<void *>(owner + r.layout.ext[x].tag), &tag, sizeof tag);
+        }
+    latest[slot].store(owner, std::memory_order_release);
+    uint64_t n = made_owners[slot].fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n <= OWNERS_LOGGED)
+        swofty::log("[cap] %s: owner #%llu at 0x%llx allocated after the plan applied (0x%x bytes, 0x%x stock), its "
+                    "extensions zeroed",
+                    r.plan->name, (unsigned long long)n, (unsigned long long)owner, r.layout.size, stock);
+}
+
+// A per-plan key for the step tags with its top bit set (extension_logic.hpp): not secret, only unlike game data.
+uint64_t step_key(size_t slot)
+{
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    uint64_t z =
+        uint64_t(now.QuadPart) ^ (uint64_t(GetCurrentProcessId()) << 32) ^ (uint64_t(slot) << 56) ^ 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return (z ^ (z >> 31)) | (uint64_t(1) << 63);
+}
+
+template <size_t N> void ready_hook(safetyhook::Context &c) { on_ready(N, c.rax); }
+
+template <size_t... N> constexpr std::array<safetyhook::MidHookFn, sizeof...(N)> ready_hooks(std::index_sequence<N...>)
+{
+    return {&ready_hook<N>...};
+}
+
+constexpr auto READY_HOOKS = ready_hooks(std::make_index_sequence<MAX_PLANS>{});
+
+std::vector<safetyhook::MidHook> &held_ready()
+{
+    static auto *all = new std::vector<safetyhook::MidHook>();
+    return *all;
+}
+
+// The bytes every applied plan patches or hooks, with whose they are, for the cross-plan overlap check.
+struct Claims {
+    std::vector<cap::hooked::Extent> extents;
+    std::vector<const char *> plans;
+    std::vector<const char *> sites;
+
+    void add(const char *plan, const char *site, cap::hooked::Extent e)
+    {
+        extents.push_back(e);
+        plans.push_back(plan);
+        sites.push_back(site);
+    }
+};
+
+Claims &claims()
+{
+    static auto *all = new Claims();
+    return *all;
+}
+
+// The plan whose finish runs: its accessors' and ready hook's bytes, and the hooks its finish claimed so far, which
+// join the claims once the plan applied.
+struct Finishing {
+    const cap::Plan *plan = nullptr;
+    std::vector<cap::hooked::Extent> extents;
+    Claims hooks;
+};
+
+Finishing &finishing()
+{
+    static auto *now = new Finishing();
+    return *now;
+}
+
 // The other threads of the process while a plan writes.
 struct Frozen {
     HANDLE threads[MAX_THREADS] = {};
@@ -75,10 +185,17 @@ struct Pending {
     cap::Accessor accessor;
     cap::Patch patch;
     cap::hooked::Encoded encoded = {};
+    cap::extstub::Stub stub = {};
     cap::hooked::Span span = {};
+    uint64_t begin = 0, end = 0;
     uint64_t old = 0;
     uint8_t length = 0;
 };
+
+bool extension_stub(cap::Field f)
+{
+    return f == cap::Field::ext_index || f == cap::Field::ext_scaled || f == cap::Field::ext_step;
+}
 
 // True when the heap owner's instance global (an image global, checked readable before the freeze) holds an object. A
 // plain read, so it runs with the other threads held.
@@ -89,7 +206,7 @@ bool owner_made(uint64_t instance)
     return existing != 0;
 }
 
-constexpr size_t STUB = 32;
+constexpr size_t STUB = cap::extstub::MAX_STUB;
 constexpr uint8_t JUMP_ABS[6] = {0xff, 0x25, 0, 0, 0, 0};
 
 std::vector<safetyhook::InlineHook> &held_hooks()
@@ -237,8 +354,9 @@ bool freeze()
     return frozen.complete = false;
 }
 
-// Fills x.encoded and x.span for a hooked accessor, or says in x.patch.error why it cannot be hooked.
-bool check_hooked(Pending &x)
+// Fills x.encoded (or x.stub for an extension site) and x.span for a hooked accessor, or says in x.patch.error why it
+// cannot be hooked. key is the plan's step tag key.
+bool check_hooked(const cap::Plan &p, const cap::Layout &l, uint64_t key, uint64_t *stray, Pending &x)
 {
     uint8_t buf[cap::hooked::MAX_INSN];
     if (!swofty::mem::readable(uintptr_t(x.at), sizeof buf)) {
@@ -246,11 +364,33 @@ bool check_hooked(Pending &x)
         return false;
     }
     std::memcpy(buf, reinterpret_cast<const void *>(x.at), sizeof buf);
-    x.encoded = x.accessor.field == cap::Field::disp8 ? cap::hooked::with_disp(buf, sizeof buf, x.patch.to)
-                                                      : cap::hooked::with_imm(buf, sizeof buf, x.patch.to);
-    if (!x.encoded.ok) {
-        std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.encoded.error);
-        return false;
+    if (extension_stub(x.accessor.field)) {
+        int e = cap::extension_of(p, x.accessor.field, x.accessor.old_value);
+        const cap::Extension &ext = p.extensions[size_t(e)];
+        switch (x.accessor.field) {
+        case cap::Field::ext_index:
+            x.stub = cap::extstub::index(buf, sizeof buf, ext, x.patch.to, stray);
+            break;
+        case cap::Field::ext_scaled:
+            x.stub = cap::extstub::scaled(buf, sizeof buf, ext, x.patch.to, stray);
+            break;
+        default:
+            x.stub = cap::extstub::step(buf, sizeof buf, ext, l.ext[size_t(e)], key);
+            break;
+        }
+        if (!x.stub.ok) {
+            std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.stub.error);
+            return false;
+        }
+        x.encoded.original = x.stub.original;
+    } else {
+        bool disp = x.accessor.field == cap::Field::disp8 || x.accessor.field == cap::Field::ext_count;
+        x.encoded =
+            disp ? cap::hooked::with_disp(buf, sizeof buf, x.patch.to) : cap::hooked::with_imm(buf, sizeof buf, x.patch.to);
+        if (!x.encoded.ok) {
+            std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.encoded.error);
+            return false;
+        }
     }
     DWORD64 base = 0;
     PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(DWORD64(x.at), &base, nullptr);
@@ -263,6 +403,8 @@ bool check_hooked(Pending &x)
         std::snprintf(x.patch.error, sizeof x.patch.error, "its function is not readable");
         return false;
     }
+    x.begin = begin;
+    x.end = end;
     x.span = cap::hooked::span(reinterpret_cast<const uint8_t *>(begin), begin, end, x.at);
     if (!x.span.ok) {
         std::snprintf(x.patch.error, sizeof x.patch.error, "%s", x.span.error);
@@ -276,8 +418,49 @@ bool check_hooked(Pending &x)
     return true;
 }
 
-// Creates x's inline hook disabled and fills its stub: the re-encoded instruction, then a jump into the trampoline
-// past its copy of the site's instruction. Null on success, else why.
+// True when the instruction ending at `at` is a call.
+bool call_before(uint64_t at)
+{
+    for (uint64_t k = 2; k <= 7; k++) {
+        uint8_t buf[cap::hooked::MAX_INSN] = {};
+        if (!swofty::mem::readable(uintptr_t(at - k), size_t(k)))
+            continue;
+        std::memcpy(buf, reinterpret_cast<const void *>(at - k), size_t(k));
+        ZydisDecodedInstruction i;
+        ZydisDecodedOperand ops[ZYDIS_MAX_OPERAND_COUNT];
+        if (cap::hooked::decode(buf, size_t(k), i, ops) && i.length == k && i.mnemonic == ZYDIS_MNEMONIC_CALL)
+            return true;
+    }
+    return false;
+}
+
+uint64_t function_of(uint64_t at)
+{
+    DWORD64 base = 0;
+    PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(DWORD64(at), &base, nullptr);
+    return f ? base + f->BeginAddress : 0;
+}
+
+// Why a plan's ready site at `at` is refused (item 11 amendment 5): it must follow a call, in the function of the
+// owner's size site (the imm row that takes the grown size). Null when it is fine.
+const char *ready_site(const cap::Plan &p, const std::vector<Pending> &pending, uint64_t at)
+{
+    uint64_t size_at = 0;
+    for (const Pending &x : pending)
+        if ((x.accessor.field == cap::Field::imm || x.accessor.field == cap::Field::imm_wide) &&
+            x.accessor.old_value == int64_t(p.owner.size) && x.accessor.value == cap::DERIVE)
+            size_at = x.at;
+    if (!size_at)
+        return "an extension plan needs its owner's size site among its accessors";
+    if (!function_of(at) || function_of(at) != function_of(size_at))
+        return "is not in the function of the owner's size site";
+    if (!call_before(at))
+        return "does not follow a call";
+    return nullptr;
+}
+
+// Creates x's inline hook disabled and fills its stub: the re-encoded instruction (or the extension stub), then a jump
+// into the trampoline past its copy of the site's instruction. Null on success, else why.
 const char *create_hooked(const Pending &x, uint8_t *stub, std::vector<safetyhook::InlineHook> &out)
 {
     auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(x.at), stub, safetyhook::InlineHook::StartDisabled);
@@ -288,10 +471,82 @@ const char *create_hooked(const Pending &x, uint8_t *stub, std::vector<safetyhoo
     if (!tramp || orig.size() < x.encoded.original || std::memcmp(tramp, orig.data(), x.encoded.original) != 0)
         return "the trampoline does not start with the site's instruction";
     uint64_t back = reinterpret_cast<uint64_t>(tramp) + x.encoded.original;
-    std::memcpy(stub, x.encoded.bytes, x.encoded.length);
-    std::memcpy(stub + x.encoded.length, JUMP_ABS, sizeof JUMP_ABS);
-    std::memcpy(stub + x.encoded.length + sizeof JUMP_ABS, &back, sizeof back);
+    if (extension_stub(x.accessor.field)) {
+        std::memcpy(stub, x.stub.bytes, x.stub.length);
+        std::memcpy(stub + x.stub.back, &back, sizeof back);
+    } else {
+        std::memcpy(stub, x.encoded.bytes, x.encoded.length);
+        std::memcpy(stub + x.encoded.length, JUMP_ABS, sizeof JUMP_ABS);
+        std::memcpy(stub + x.encoded.length + sizeof JUMP_ABS, &back, sizeof back);
+    }
     out.push_back(std::move(*made));
+    return nullptr;
+}
+
+// A function-scoped accessor's instruction on the running build (lanes/COMMON.md "Shared mechanisms" item 7).
+cap::FnResolved fn_site(const cap::FnSite &f, runtime::build_proof::Build running)
+{
+    uint64_t function = swofty::api->resolve(f.function);
+    const cap::FnAt *row = cap::fn_at(f, running);
+    const uint8_t *code = nullptr;
+    size_t available = 0;
+    if (function && row && swofty::mem::readable(uintptr_t(function + row->offset), cap::MAX_INSTRUCTION)) {
+        code = reinterpret_cast<const uint8_t *>(function + row->offset);
+        available = cap::MAX_INSTRUCTION;
+    }
+    return cap::fn_resolve(f, running, function, code, available);
+}
+
+// Takes each hooked accessor's extent from the bytes its hook overwrites, which pass the span when no trampoline was in
+// reach and the hook writes an absolute jump. A span that grew is checked again at its new length, and then the plan
+// against itself, its ready hook and the claims. Null when the plan still holds, else why (in `buffer`) and the site.
+const char *measure(std::vector<Pending> &pending, const std::vector<safetyhook::InlineHook> &made,
+                    std::vector<cap::hooked::Extent> &extents, cap::hooked::Extent ready_bytes, char *buffer, const char *&site)
+{
+    bool grew = false;
+    for (size_t i = 0, k = 0; i < pending.size(); i++) {
+        Pending &x = pending[i];
+        if (!x.patch.hooked)
+            continue;
+        size_t wrote = made[k++].original_bytes().size();
+        if (wrote <= x.span.length)
+            continue;
+        site = x.accessor.site;
+        cap::hooked::Span longer = cap::hooked::span(reinterpret_cast<const uint8_t *>(x.begin), x.begin, x.end, x.at, wrote);
+        if (!longer.ok) {
+            std::snprintf(buffer, cap::ERROR_SIZE, "its hook writes %zu bytes (no trampoline in reach), and %s", wrote,
+                          longer.error);
+            return buffer;
+        }
+        std::string inside = runtime::loader::bindings().resolved_inside(uintptr_t(x.at + 1), uintptr_t(x.at + longer.length));
+        if (!inside.empty()) {
+            std::snprintf(buffer, cap::ERROR_SIZE,
+                          "its hook writes %zu bytes (no trampoline in reach), and they hold the binding %s", wrote,
+                          inside.c_str());
+            return buffer;
+        }
+        x.span = longer;
+        extents[i].span = longer.length;
+        grew = true;
+    }
+    if (!grew)
+        return nullptr;
+    size_t a = 0, b = 0;
+    if (cap::hooked::clash(extents, a, b)) {
+        site = pending[a].accessor.site;
+        std::snprintf(buffer, cap::ERROR_SIZE, "its hooked span holds the accessor %s", pending[b].accessor.site);
+        return buffer;
+    }
+    if (ready_bytes.length && cap::hooked::overlap(std::span(&ready_bytes, 1), extents, a, b)) {
+        site = pending[b].accessor.site;
+        return "its bytes hold the plan's ready hook";
+    }
+    if (cap::hooked::overlap(extents, claims().extents, a, b)) {
+        site = pending[a].accessor.site;
+        std::snprintf(buffer, cap::ERROR_SIZE, "its bytes are patched by %s's accessor %s already", claims().plans[b],
+                      claims().sites[b]);
+        return buffer;
+    }
     return nullptr;
 }
 
@@ -310,6 +565,8 @@ bool apply(const cap::Plan &p)
     }
     if (state_count == MAX_PLANS)
         return refuse(p, nullptr, "more plans than the core keeps");
+    if (p.prepare && !p.prepare())
+        return refuse(p, nullptr, "its prepare step refused it");
     cap::Layout l = cap::layout(p);
     if (!l.ok)
         return refuse(p, nullptr, l.error);
@@ -331,13 +588,25 @@ bool apply(const cap::Plan &p)
     std::vector<Pending> pending;
     pending.reserve(p.accessors.size());
     cap::Where w{0, image_base(), owner, 0};
+    runtime::build_proof::Build running = runtime::running_build();
     for (const cap::Accessor &a : p.accessors) {
-        w.site = swofty::api->resolve(a.site);
-        if (!w.site)
-            return refuse(p, a.site, "does not resolve");
+        uint8_t expected = 0;
+        if (a.fn.function) {
+            cap::FnResolved r = fn_site(a.fn, running);
+            if (r.error)
+                return refuse(p, a.site, r.error);
+            w.site = r.at;
+            expected = r.length;
+        } else {
+            w.site = swofty::api->resolve(a.site);
+            if (!w.site)
+                return refuse(p, a.site, "does not resolve");
+        }
         cap::Decoded d;
         if (!decode_insn(w.site, d))
             return refuse(p, a.site, "does not decode");
+        if (expected && d.length != expected)
+            return refuse(p, a.site, "its bytes are not one whole instruction");
         pending.push_back({w.site, a, {}});
         pending.back().length = d.length;
     }
@@ -363,12 +632,15 @@ bool apply(const cap::Plan &p)
         block = base + (owner & 15);
     }
     w.block = block;
+    uint64_t key = p.extensions.empty() ? 0 : step_key(state_count);
+    strays[state_count] = 0;
+    strays_logged[state_count].store(false);
     for (Pending &x : pending) {
         cap::Decoded d;
         decode_insn(x.at, d);
         w.site = x.at;
         x.patch = cap::patch(p, l, x.accessor, d, w);
-        if (x.patch.ok && x.patch.hooked && !check_hooked(x))
+        if (x.patch.ok && x.patch.hooked && !check_hooked(p, l, key, &strays[state_count], x))
             x.patch.ok = false;
         if (!x.patch.ok) {
             if (base)
@@ -390,6 +662,63 @@ bool apply(const cap::Plan &p)
         std::snprintf(why, sizeof why, "its hooked span holds the accessor %s", pending[clash_other].accessor.site);
         return refuse(p, pending[clash_hooked].accessor.site, why);
     }
+    size_t mine = 0, theirs = 0;
+    if (cap::hooked::overlap(extents, claims().extents, mine, theirs)) {
+        if (base)
+            VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
+        char why[cap::ERROR_SIZE];
+        std::snprintf(why, sizeof why, "its bytes are patched by %s's accessor %s already", claims().plans[theirs],
+                      claims().sites[theirs]);
+        return refuse(p, pending[mine].accessor.site, why);
+    }
+    cap::hooked::Extent ready_bytes = {};
+    size_t slot = state_count;
+    std::optional<safetyhook::MidHook> ready;
+    if (!p.extensions.empty()) {
+        uint64_t at = p.ready ? swofty::api->resolve(p.ready) : 0;
+        const char *why = !p.ready ? "an extension plan needs a ready site" : !at ? "does not resolve" : nullptr;
+        if (!why)
+            why = ready_site(p, pending, at);
+        if (!why) {
+            Ready &r = readies[slot];
+            r.plan = nullptr;
+            r.layout = l;
+            r.key = key;
+            auto hook =
+                safetyhook::MidHook::create(reinterpret_cast<void *>(at), READY_HOOKS[slot], safetyhook::MidHook::StartDisabled);
+            if (hook)
+                ready.emplace(std::move(*hook));
+            else
+                why = "its mid hook could not be created";
+            uint64_t covered = ready ? ready->original_bytes().size() : 0;
+            for (size_t i = 0; ready && i < pending.size() && !why; i++) {
+                uint64_t from = pending[i].at, to = from + std::max<uint64_t>(pending[i].length, pending[i].span.length);
+                if (from < at + covered && at < to)
+                    why = "its mid hook's bytes hold an accessor of the plan";
+            }
+            ready_bytes = {at, uint32_t(covered), 0};
+            if (ready && !why && cap::hooked::overlap(std::span(&ready_bytes, 1), claims().extents, mine, theirs))
+                why = "its mid hook's bytes are patched by another plan already";
+            if (why && ready) {
+                held_ready().push_back(std::move(*ready));
+                ready.reset();
+            }
+        }
+        if (why) {
+            if (base)
+                VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
+            return refuse(p, p.ready, why);
+        }
+        readies[slot].plan = &p;
+    }
+    auto drop_ready = [&] {
+        readies[slot].plan = nullptr;
+        if (ready) {
+            (void)ready->disable();
+            held_ready().push_back(std::move(*ready));
+            ready.reset();
+        }
+    };
     uint8_t *stubs = nullptr;
     std::vector<safetyhook::InlineHook> made;
     if (hooked) {
@@ -408,11 +737,15 @@ bool apply(const cap::Plan &p)
                 }
             }
         }
+        char measured[cap::ERROR_SIZE] = {};
+        if (!why)
+            why = measure(pending, made, extents, ready_bytes, measured, site);
         DWORD old = 0;
         if (!why && !VirtualProtect(stubs, hooked * STUB, PAGE_EXECUTE_READ, &old))
             why = "the stubs could not be made executable";
         if (why) {
             made.clear();
+            drop_ready();
             if (stubs)
                 VirtualFree(stubs, 0, MEM_RELEASE);
             if (base)
@@ -437,6 +770,7 @@ bool apply(const cap::Plan &p)
         uint64_t owner, block, instance;
         bool image;
         size_t &threads;
+        std::optional<safetyhook::MidHook> &ready;
         bool first = true;
         const char *why = nullptr;
         bool freeze()
@@ -471,9 +805,38 @@ bool apply(const cap::Plan &p)
         }
         bool enable(size_t i) { return bool(made[hook_of[i]].enable()); }
         void disable(size_t i) { (void)made[hook_of[i]].disable(); }
-        bool finish() { return !p.finish || p.finish(owner, block); }
-    } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads};
+        bool finish()
+        {
+            if (ready && !ready->enable()) {
+                why = "its ready hook could not be enabled";
+                return false;
+            }
+            if (!p.finish || p.finish(owner, block))
+                return true;
+            if (ready)
+                (void)ready->disable();
+            return false;
+        }
+    } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads, ready};
+    finishing().plan = &p;
+    finishing().extents = extents;
+    if (ready_bytes.length)
+        finishing().extents.push_back(ready_bytes);
     cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
+    Finishing finished = std::move(finishing());
+    finishing() = {};
+    // Every byte the plan patched or hooked, kept from later plans. A plan left half patched claims them too, since
+    // some of them still hold its writes.
+    auto claim = [&] {
+        for (size_t i = 0; i < pending.size(); i++)
+            claims().add(p.name, pending[i].accessor.site, extents[i]);
+        if (ready_bytes.length)
+            claims().add(p.name, p.ready, ready_bytes);
+        for (size_t i = 0; i < finished.hooks.extents.size(); i++)
+            claims().add(p.name, finished.hooks.sites[i], finished.hooks.extents[i]);
+    };
+    if (!done)
+        drop_ready();
     if (!done) {
         using Stage = cap::Committed::Stage;
         bool at_site = done.stage == Stage::write || done.stage == Stage::enable;
@@ -487,9 +850,10 @@ bool apply(const cap::Plan &p)
                 swofty::log("[cap] %s: what keeps the old owner current did not install, and an undo failed; the game is "
                             "half patched",
                             p.name);
+                claim();
                 return false;
             }
-            return refuse(p, nullptr, "what keeps the old owner current did not install; every write undone");
+            return refuse(p, nullptr, ops.why ? ops.why : "what keeps the old owner current did not install; every write undone");
         }
         if (done.stage == Stage::enable) {
             // Hooks ran live before the failure: a thread can still be in a trampoline, a stub or the block, so the
@@ -502,6 +866,7 @@ bool apply(const cap::Plan &p)
                 swofty::log("[cap] %s: %s at 0x%llx: its inline hook could not be enabled, and an undo failed; the game is "
                             "half patched",
                             p.name, site, at);
+                claim();
                 return false;
             }
             return refuse(p, site, "its inline hook could not be enabled; every write undone");
@@ -510,6 +875,7 @@ bool apply(const cap::Plan &p)
             unsigned long long at = pending[done.at].at;
             swofty::log("[cap] %s: %s at 0x%llx: could not be written, and an undo failed; the game is half patched", p.name,
                         site, at);
+            claim();
             return false;
         }
         made.clear();
@@ -524,10 +890,15 @@ bool apply(const cap::Plan &p)
     size_t written = pending.size();
     for (auto &h : made)
         held_hooks().push_back(std::move(h));
-    size_t counts[5] = {};
+    if (ready) {
+        held_ready().push_back(std::move(*ready));
+        ready.reset();
+    }
+    size_t counts[size_t(cap::Field::ext_end) + 1] = {}, extension = 0;
     for (size_t i = 0, logged = 0; i < pending.size(); i++) {
         const cap::Patch &x = pending[i].patch;
         counts[size_t(pending[i].accessor.field)]++;
+        extension += pending[i].accessor.field >= cap::Field::ext_count ? 1 : 0;
         if (logged < LOGGED_PATCHES || x.hooked) {
             logged++;
             unsigned long long at = pending[i].at, from = x.from, to = x.to;
@@ -539,12 +910,20 @@ bool apply(const cap::Plan &p)
         }
     }
     states[state_count++] = {&p, l, block};
+    claim();
     unsigned long long where = block;
     const char *what = image ? "block" : "owner";
     uint32_t was = image ? 0 : p.owner.size;
-    swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm, %zu hooked), "
-                "%zu threads held",
-                p.name, what, was, l.size, where, written, counts[0], counts[2], counts[3], hooked, threads);
+    swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm, %zu extension, "
+                "%zu hooked), %zu threads held",
+                p.name, what, was, l.size, where, written, counts[0], counts[2], counts[3], extension, hooked, threads);
+    for (size_t i = 0; i < p.extensions.size(); i++) {
+        const cap::Extension &x = p.extensions[i];
+        swofty::log("[cap] %s: extension %s: ids %u to %u at +0x%x (gap 0x%llx)%s%s%s%s%s", p.name, x.name, x.cap,
+                    cap::VEHICLES - 1, l.ext[i].start, (unsigned long long)l.ext[i].gap,
+                    cap::has_count(x) ? ", total in its header" : "", l.ext[i].tag ? ", step tag" : "", x.note ? " (" : "",
+                    x.note ? x.note : "", x.note ? ")" : "");
+    }
     return true;
 }
 
@@ -589,6 +968,29 @@ namespace swofty_core::capacity {
 
 bool applied(const Plan &p) { return state_of(p) != nullptr; }
 
+bool claim_hook(const Plan &p, const char *site, uint64_t at, uint64_t length)
+{
+    Finishing &f = finishing();
+    hooked::Extent e{at, uint32_t(length), 0};
+    std::span<const hooked::Extent> mine(&e, 1);
+    size_t a = 0, b = 0;
+    char why[ERROR_SIZE] = {};
+    if (f.plan != &p)
+        std::snprintf(why, sizeof why, "is claimed outside the plan's finish");
+    else if (hooked::overlap(mine, claims().extents, a, b))
+        std::snprintf(why, sizeof why, "its bytes are patched by %s's accessor %s already", claims().plans[b], claims().sites[b]);
+    else if (hooked::overlap(mine, f.extents, a, b))
+        std::snprintf(why, sizeof why, "its bytes hold an accessor of the plan");
+    else if (hooked::overlap(mine, f.hooks.extents, a, b))
+        std::snprintf(why, sizeof why, "its bytes hold the plan's hook %s", f.hooks.sites[b]);
+    if (why[0]) {
+        swofty::log("[cap] %s: the hook at %s (0x%llx): %s", p.name, site, (unsigned long long)at, why);
+        return false;
+    }
+    f.hooks.add(p.name, site, e);
+    return true;
+}
+
 bool decode(uint64_t at, Decoded &d) { return decode_insn(at, d); }
 
 uint32_t offset_of(const Plan &p, uint32_t old_offset)
@@ -603,18 +1005,75 @@ uint64_t block_of(const Plan &p)
     return s ? s->block : 0;
 }
 
+namespace ext {
+
+namespace {
+
+void check(const Plan &p, const State *s)
+{
+    if (!s)
+        return;
+    size_t slot = size_t(s - states);
+    uint64_t n = std::atomic_ref<uint64_t>(strays[slot]).load(std::memory_order_relaxed);
+    if (n && !strays_logged[slot].exchange(true))
+        swofty::log("[cap] %s: %llu extension stub hits with an id at or past %u: a bound the census missed", p.name,
+                    (unsigned long long)n, VEHICLES);
+}
+
+}
+
+void *slot(const Plan &p, size_t x, uint64_t owner, uint32_t id)
+{
+    if (x >= p.extensions.size() || !owner)
+        return nullptr;
+    const State *s = state_of(p);
+    check(p, s);
+    const Extension &e = p.extensions[x];
+    int64_t at = s ? slot_offset(e, s->layout.ext[x], id) : id < e.cap ? int64_t(e.base) + int64_t(id) * e.stride : -1;
+    return at < 0 ? nullptr : reinterpret_cast<void *>(owner + uint64_t(at));
+}
+
+uint64_t latest(const Plan &p)
+{
+    const State *s = state_of(p);
+    return s ? ::latest[size_t(s - states)].load(std::memory_order_acquire) : 0;
+}
+
+uint64_t total(const Plan &p, size_t x, uint64_t owner)
+{
+    if (x >= p.extensions.size() || !owner || !has_count(p.extensions[x]))
+        return 0;
+    const State *s = state_of(p);
+    uint64_t at = owner + (s ? s->layout.ext[x].header : p.extensions[x].count);
+    return *reinterpret_cast<const volatile uint64_t *>(at);
+}
+
+bool set_total(const Plan &p, size_t x, uint64_t owner, uint64_t n)
+{
+    const State *s = state_of(p);
+    if (!s || x >= p.extensions.size() || !owner || !has_count(p.extensions[x]))
+        return false;
+    check(p, s);
+    *reinterpret_cast<volatile uint64_t *>(owner + s->layout.ext[x].header) = n;
+    return true;
+}
+
+bool clear(const Plan &p, size_t x, uint64_t owner)
+{
+    const State *s = state_of(p);
+    if (!s || x >= p.extensions.size() || !owner)
+        return false;
+    const ExtLayout &l = s->layout.ext[x];
+    std::memset(reinterpret_cast<void *>(owner + l.start), 0, l.end - l.start);
+    return true;
+}
+
+}
+
 }
 
 namespace runtime {
 
-// The plans apply at Start::code_first, before the core's own SwoftyAddonInit sets swofty::api: without the loader's
-// table here, swofty::log drops every [cap] line and swofty::api->resolve reads through null. It is the table that init
-// sets later, and no core hook on game code is live yet to see it early.
-void capacity_setup()
-{
-    const SwoftyApi *before = std::exchange(swofty::api, swofty::api ? swofty::api : loader::api);
-    apply_all();
-    swofty::api = before;
-}
+void capacity_setup() { apply_all(); }
 
 }

@@ -24,6 +24,10 @@
 [log ai/ai_marker_cap_guard.cpp]
 [ai] marker cap: an AI lane has %u markers on one channel, more than the game's 256 (side %u, brake %u, corner end %u, corner start %u, ch4 %u, retire %u, width class %u); core compiled its tables (%llu bytes, %u channels dropped)%s
 
+[log ai/ai_vehicle_slots_guard.cpp]
+[ai] vehicle slot %u (register id 0x%02x) %s; left to the game
+[ai] vehicle slot %u is past the game's 30 names: %s, recordable id 0x%02x, teardown id %s%s
+
 [log career/activity_resume_guard.cpp]
 [career] activity resume: the championship has no race length fields (its track is not in the game mode's track list); the report keeps the default
 [career] activity resume guard: %s: the hook failed: %s
@@ -181,6 +185,13 @@
 
 [log cars/ers_newlap.cpp]
 [ers] vehicle_newlap for vehicle %u: participant %lld of %lld has no vehicle (entry 0x%llx, vehicle 0x%llx); skipped%s
+
+[log cars/terminal_damage.cpp]
+[damage] terminal damage: the game holds %llu records, so vehicle %u's goes to the system's extension, which the game reads (#%d)%s
+[damage] terminal damage: the game holds %llu records, so the core keeps vehicle %u's (#%d)%s
+[damage] terminal damage: the game holds %llu records and vehicle %u is %s, so it gets none (#%d)%s
+[damage] terminal damage: vehicle %u is terminally damaged and its message is not posted, as the game's subscribers hold 27 vehicles (logged once per car)
+[damage] terminal damage: the vehicle table or CarLive's is_ai is not proven or does not resolve on this build, so no vehicle past the game's 27 records gets one
 
 [log cars/tow_pass.cpp]
 [tow] slipstream pass: %u cars, more than the game's pass holds (%u): the core runs it
@@ -376,6 +387,8 @@
 
 [log session/session_enter.cpp]
 [session] name hash decision took %llu us (memo %d hits, %d misses)
+[session] AI record: vehicle slot %u (hash %llx) borrows %llx
+[session] AI record: vehicle slot %u (hash %llx) %s
 [session] vehicle slot %u (hash %llx) is in no AI asset group; using %llx for its AI record%s
 
 [log session/team_slots.cpp]
