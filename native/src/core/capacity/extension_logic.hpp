@@ -110,10 +110,19 @@ inline uint64_t index_result(const Extension &x, const ExtLayout &l, uint64_t id
     return v & mask;
 }
 
-// ext_scaled: the base register the stub runs `[r + id*stride + disp]` with.
-inline uint64_t scaled_base(const Extension &x, const ExtLayout &l, uint64_t r, uint64_t id)
+// ext_scaled: the index value that addresses slot `cap` in `[r + index*scale + disp]`. An index scaled by the stride is
+// the id; one scaled by 1 is a byte offset, id * stride (`mov r9, [rcx + r8 + 0xb0]`). 0 for any other scale, which a
+// site may not have.
+inline constexpr uint64_t scaled_limit(const Extension &x, uint32_t scale)
 {
-    return id >= x.cap ? r + uint64_t(l.gap) : r;
+    return scale == x.stride ? x.cap : scale == 1 ? uint64_t(x.cap) * x.stride : 0;
+}
+
+// ext_scaled: the base register the stub runs `[r + index*scale + disp]` with.
+inline uint64_t scaled_base(const Extension &x, const ExtLayout &l, uint64_t r, uint64_t index, uint32_t scale)
+{
+    uint64_t limit = scaled_limit(x, scale);
+    return limit && index >= limit ? r + uint64_t(l.gap) : r;
 }
 
 // ext_step. A step stub cannot tell which owner a walk is in, so each owner carries a tag per stepped table, written by

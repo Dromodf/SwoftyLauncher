@@ -33,7 +33,8 @@ static void expect(bool ok, const char *what)
 
 constexpr cap::Extension RECORDS{.name = "records", .base = 0x50, .stride = 0x70, .cap = 27, .count = 0xc20};
 constexpr cap::Extension CACHE{.name = "cache", .base = 0xa0, .stride = 8, .cap = 27};
-constexpr int64_t RECORDS_GAP = 0x390, CACHE_GAP = 0x650;
+constexpr cap::Extension PAIRS{.name = "pairs", .base = 0xb0, .stride = 0x10, .cap = 27};
+constexpr int64_t RECORDS_GAP = 0x390, CACHE_GAP = 0x650, PAIRS_GAP = 0x400;
 
 // The stub's instructions as text, up to its absolute jump back (whose 8-byte address is not code).
 static std::vector<std::string> listing(const stub::Stub &s)
@@ -123,6 +124,22 @@ static void scaled_stubs()
     const uint8_t store_base[] = {0x48, 0x89, 0x8c, 0xd1, 0xa0, 0x00, 0x00, 0x00};
     expect(!stub::scaled(store_base, sizeof store_base, CACHE, CACHE_GAP).ok,
            "a store of the base register itself is refused: it would store the raised value");
+    const uint8_t into_low8[] = {0x8a, 0x8c, 0xd1, 0xa0, 0x00, 0x00, 0x00};
+    expect(!stub::scaled(into_low8, sizeof into_low8, CACHE, CACHE_GAP).ok,
+           "a read into the base's low 8 bits is refused: the bits above would stay raised");
+    const uint8_t into_low16[] = {0x66, 0x8b, 0x8c, 0xd1, 0xa0, 0x00, 0x00, 0x00};
+    expect(!stub::scaled(into_low16, sizeof into_low16, CACHE, CACHE_GAP).ok,
+           "a read into the base's low 16 bits is refused alike");
+    const uint8_t into_low32[] = {0x8b, 0x8c, 0xd1, 0xa0, 0x00, 0x00, 0x00};
+    s = stub::scaled(into_low32, sizeof into_low32, CACHE, CACHE_GAP);
+    expect(s.ok && listing(s).size() == 9, "a read into the base's low 32 bits writes all 64, so it is left as the read set it");
+    const uint8_t byte_offset[] = {0x4e, 0x8b, 0x8c, 0x01, 0xb0, 0x00, 0x00, 0x00};
+    s = stub::scaled(byte_offset, sizeof byte_offset, PAIRS, PAIRS_GAP);
+    l = listing(s);
+    expect(s.ok && l.size() == 10 && l[1] == "cmp r8, 0x1B0" && l[4] == "lea rcx, [rcx+0x400]" && l[6] == "lea rcx, [rcx-0x400]",
+           "a byte offset index (mov r9, [rcx+r8+0xb0]) is compared with id 27's offset, 27 * stride");
+    if (l.size() != 10)
+        same(l, {});
 }
 
 constexpr cap::Accessor STEP[] = {{"site_step", cap::Field::ext_step, 0x70}};
@@ -224,6 +241,17 @@ static void index_scaled_runs()
     expect(reads && stray == 1, "the cache read stub reads every id's slot, the gap from id 27 on, and puts the base back");
     run(s, {.rcx = base, .rdx = 70});
     expect(stray == 2, "a cache index past VEHICLES bumps the stray count");
+    const uint8_t byte_offset[] = {0x48, 0x8b, 0x84, 0x11, 0xb0, 0x00, 0x00, 0x00};
+    s = stub::scaled(byte_offset, sizeof byte_offset, PAIRS, PAIRS_GAP, &stray);
+    reads = true;
+    for (uint64_t id = 0; id < cap::VEHICLES; id++) {
+        Regs r = run(s, {.rcx = base, .rdx = id * 0x10});
+        uint64_t at = 0xb0 + id * 0x10 + (id >= 27 ? uint64_t(PAIRS_GAP) : 0);
+        reads = reads && r.rax == table[at / 8] && r.rcx == base && r.rdx == id * 0x10;
+    }
+    expect(reads && stray == 2, "a byte offset read stub reads every id's slot, the gap from id 27's offset on");
+    run(s, {.rcx = base, .rdx = 64 * 0x10});
+    expect(stray == 3, "a byte offset at VEHICLES' bumps the stray count");
 }
 
 // What the ready hook does to a new owner: the grown bytes zeroed and the tag written. The stock bytes are left as the

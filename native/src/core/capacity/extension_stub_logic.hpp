@@ -160,6 +160,17 @@ inline bool writes(const ZydisDecodedInstruction &i, const ZydisDecodedOperand *
     return false;
 }
 
+// True when the instruction writes only the low 8 or 16 bits of r64: the bits above keep the raised base, which the
+// stub could neither leave (the instruction wrote it) nor lower.
+inline bool writes_part(const ZydisDecodedInstruction &i, const ZydisDecodedOperand *ops, ZydisRegister r64)
+{
+    for (int k = 0; k < i.operand_count; k++)
+        if (ops[k].type == ZYDIS_OPERAND_TYPE_REGISTER && (ops[k].actions & ZYDIS_OPERAND_ACTION_MASK_WRITE) &&
+            wide(ops[k].reg.value) == r64 && ZydisRegisterGetWidth(ZYDIS_MACHINE_MODE_LONG_64, ops[k].reg.value) < 32)
+            return true;
+    return false;
+}
+
 inline bool reads_other(const ZydisDecodedInstruction &i, const ZydisDecodedOperand *ops, int mem, ZydisRegister r64)
 {
     for (int k = 0; k < i.operand_count; k++)
@@ -235,9 +246,11 @@ inline Stub index(const uint8_t *code, size_t avail, const Extension &x, int64_t
     return finish(s, e, "its stub does not encode");
 }
 
-// ext_scaled: an instruction whose one memory operand is [base + index*stride + disp]. For index >= cap the stub runs
-// it with base raised by the gap (lea, flags restored first) and lowers base after, unless the instruction wrote it.
-// Refused when another operand reads base: it would see the raised value. An index at or past VEHICLES bumps `stray`.
+// ext_scaled: an instruction whose one memory operand is [base + index*scale + disp], the index an id (scale = stride)
+// or a byte offset id * stride (scale 1; extension_logic.hpp, scaled_limit). For an index at or past slot cap's the
+// stub runs it with base raised by the gap (lea, flags restored first) and lowers base after, unless the instruction
+// wrote it. Refused when another operand reads base (it would see the raised value) and when the instruction writes 8 or
+// 16 bits of base (the rest would stay raised). An index at or past VEHICLES' bumps `stray`.
 inline Stub scaled(const uint8_t *code, size_t avail, const Extension &x, int64_t gap, uint64_t *stray = nullptr)
 {
     ZydisDecodedInstruction i;
@@ -260,19 +273,22 @@ inline Stub scaled(const uint8_t *code, size_t avail, const Extension &x, int64_
     if (m.base == ZYDIS_REGISTER_NONE || m.index == ZYDIS_REGISTER_NONE || base == ZYDIS_REGISTER_RSP ||
         base == ZYDIS_REGISTER_RIP || base == idx)
         return refused("does not address [base + index*scale] with two other registers");
-    if (m.scale != x.stride)
-        return refused("scales its index by another stride");
+    uint64_t limit = scaled_limit(x, m.scale);
+    if (!limit || !fits_signed(int64_t(limit / x.cap) * VEHICLES, 32))
+        return refused("scales its index by neither the stride nor 1");
     if (reads_other(i, ops, k, base))
         return refused("another operand reads its base register");
+    if (writes_part(i, ops, base))
+        return refused("writes 8 or 16 bits of its base register");
     if (!fits_signed(gap, 32))
         return refused("its gap does not fit 32 bits");
     Stub s;
     s.original = i.length;
     Emit e(s);
     e.byte(PUSHFQ);
-    reg_imm(e, ZYDIS_MNEMONIC_CMP, m.index, int64_t(x.cap));
+    reg_imm(e, ZYDIS_MNEMONIC_CMP, m.index, int64_t(limit));
     size_t stock = e.jump(JB);
-    count_stray(e, m.index, int64_t(VEHICLES), base, idx, stray);
+    count_stray(e, m.index, int64_t(limit / x.cap) * VEHICLES, base, idx, stray);
     e.byte(POPFQ);
     reg_mem(e, ZYDIS_MNEMONIC_LEA, base, base, gap);
     e.raw(code, i.length);
