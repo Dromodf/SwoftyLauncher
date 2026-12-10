@@ -11355,6 +11355,9 @@
   "site_Car_SetupTuningApplied": {
    "match": "0xc129b1"
   },
+  "site_Car_TerminalDamage_RecordAppend": {
+   "match": "0x2f0c383"
+  },
   "site_Car_UpgradeSectionApplyCall": {
    "match": "0x473bf65"
   },
