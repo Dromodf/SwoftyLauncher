@@ -9,6 +9,7 @@
 
 #include <smmintrin.h>
 
+// tools/build_graph.py EXACT_FLOAT_SOURCES builds tow_pass.cpp with -ffp-contract=off -mno-fma.
 #if defined(__FMA__)
 #error "tow_pass_logic.hpp rounds every product on its own, as the game's mulps does: build it without FMA"
 #endif
