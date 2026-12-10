@@ -971,8 +971,7 @@ static void player_facts_vehicle()
     f.player = read->player;
     f.participants = read->participants;
     asked = 0;
-    expect(!hk::player_facts::sync<Ops>(cache, f, nullptr, identify) && asked == 0,
-           "a read car is not asked again");
+    expect(!hk::player_facts::sync<Ops>(cache, f, nullptr, identify) && asked == 0, "a read car is not asked again");
 }
 
 static void player_facts_sync()
