@@ -75,3 +75,9 @@ off [trackinfo] height tiles off (SWOFTY_TRACKINFO_TILES=%s)
 unresolved [trackinfo] height tiles off: needs site_Game_TrackInfoHeightBlockAlloc, site_Game_TrackInfoHeightBlockClear, site_Game_TrackInfoHeightTileGrowLimit and site_Game_TrackInfoBin_HeightTileCopy, which this build does not resolve
 armed [trackinfo] height tiles armed: the TrackInformationSystem's height-tile block holds SWOFTY_TRACKINFO_TILES tiles instead of the game's 100, so a trackinfobin with more than 100 tiles loads without writing past the block and the game adds tiles up to that count
 not_installed [trackinfo] height tiles did not install (see the [core] lines)
+
+[trackinfo_count]
+off [trackinfo] car count guard off (SWOFTY_TRACKINFO_COUNT_GUARD=%s)
+unresolved [trackinfo] car count guard off: needs site_Game_TrackInformationSystem_CarCountStore, which this build does not resolve
+armed [trackinfo] car count guard armed: past 32 cars the track info wheel samples take the first 32 instead of writing past the module's arrays
+not_installed [trackinfo] car count guard did not install (see the [core] lines)
