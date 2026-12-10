@@ -6481,6 +6481,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Car_TyreDamageMonitor_Update: Binding = Binding {
+        id: "Car_TyreDamageMonitor_Update",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Car_TyreDeformation_CreateTyreBody: Binding = Binding {
         id: "Car_TyreDeformation_CreateTyreBody",
         kind: "func",
@@ -23175,6 +23180,21 @@ pub mod bindings {
         id: "site_Car_SetupTuningApplied",
         kind: "site",
         status: Status::Stable,
+    };
+    pub const site_Car_TerminalDamage_MessageCheck: Binding = Binding {
+        id: "site_Car_TerminalDamage_MessageCheck",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_TerminalDamage_SystemReady: Binding = Binding {
+        id: "site_Car_TerminalDamage_SystemReady",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_TerminalDamage_SystemSize: Binding = Binding {
+        id: "site_Car_TerminalDamage_SystemSize",
+        kind: "site",
+        status: Status::Experimental,
     };
     pub const site_Car_UpgradeSectionApplyCall: Binding = Binding {
         id: "site_Car_UpgradeSectionApplyCall",
