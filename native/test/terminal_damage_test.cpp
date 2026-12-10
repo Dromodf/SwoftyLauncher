@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 static int failures;
 
@@ -129,6 +130,67 @@ static void rebuilds()
     CHECK(!t.find(sys, 33) && t.find(other, 33), "a rebuild for another system serves only that one");
 }
 
+static bool ids_are(const td::ports::Repairs &r, std::initializer_list<uint32_t> want)
+{
+    if (r.n != want.size())
+        return false;
+    uint32_t i = 0;
+    for (uint32_t v : want)
+        if (r.id[i++] != v)
+            return false;
+    return true;
+}
+
+static void ports()
+{
+    namespace tdx = td::ports;
+    static_assert(tdx::RECORD_DAMAGE + 4 * tdx::DAMAGE_VALUES <= td::RECORD_STATE);
+    static_assert(td::RECORDS + tdx::RECORD_WING == 0x78, "the bodies read the wing level at +0x78 + id * 0x70");
+    static_assert(td::RECORDS + tdx::RECORD_DAMAGE == 0xa8, "and the damage values from +0xa8");
+    CHECK(!tdx::wing_wanted(0, 2) && tdx::wing_wanted(0, 3) && tdx::wing_wanted(0, 5) && !tdx::wing_wanted(0, 6),
+          "type 0 changes the wing at levels 3 to 5");
+    CHECK(!tdx::wing_wanted(1, 0) && tdx::wing_wanted(1, 1) && tdx::wing_wanted(1, 5) && !tdx::wing_wanted(1, 6),
+          "type 1 changes it at levels 1 to 5");
+    CHECK(!tdx::wing_wanted(2, 4) && !tdx::wing_wanted(0, -1), "another type, or a negative level, never");
+    CHECK(tdx::pit_state_kind(0xf) && tdx::pit_state_kind(2) && !tdx::pit_state_kind(3), "pit state kinds 0xf and 2");
+
+    tdx::Repair r;
+    r.tuning_wing = 0.5f, r.first = 0.25f, r.second = 0.5f, r.third = 0.75f;
+    CHECK(tdx::repairs(r).n == 0, "an undamaged car with no block queues nothing");
+    r.parts_broken = true;
+    r.block = true;
+    r.flags = 2;
+    r.block_wing = 0.1f;
+    r.status = true;
+    r.type = 0;
+    r.level = 4;
+    r.damage[0] = 0.25f, r.damage[1] = 0.4f, r.damage[2] = 0.8f, r.damage[3] = 0.75f;
+    CHECK(ids_are(tdx::repairs(r), {0x10, 1, 2, 0x13, 0x11, 0x12}),
+          "the body's order: parts 0x10, the flag's item, the wing 2, then 0x13, 0x14, 0x11, 0x12 at or past their thresholds");
+    CHECK(ids_are(tdx::record_repairs(r), {2, 0x13, 0x11, 0x12}), "the record decides the wing level's 2 and the four values");
+    r.flags = 3;
+    r.block_wing = 0.5f;
+    r.level = 0;
+    CHECK(ids_are(tdx::repairs(r), {0x10, 0, 2, 0x13, 0x11, 0x12}), "flag bit 0 queues item 0; the block's wing alone queues 2");
+    CHECK(ids_are(tdx::record_repairs(r), {0x13, 0x11, 0x12}), "a 2 the block decides is the game's, not the record's");
+    r.block_wing = 0.0f;
+    r.level = 4;
+    r.status = false;
+    CHECK(ids_are(tdx::record_repairs(r), {0x13, 0x11, 0x12}),
+          "a car with no pit status (past 26) gets no wing 2 from its level");
+    r.status = true;
+    r.block = false;
+    CHECK(ids_are(tdx::repairs(r), {0x10, 0x13, 0x11, 0x12}), "with no block only the parts and the values count");
+    r.damage[0] = __builtin_nanf("");
+    CHECK(ids_are(tdx::repairs(r), {0x10, 0x11, 0x12}), "a NaN value queues nothing, as ucomiss with jb/jae does");
+
+    const uint32_t before[] = {0x13, 7};
+    tdx::Repairs want;
+    for (uint32_t v : {0x10u, 0x13u, 0x10u, 2u})
+        want.add(v);
+    CHECK(ids_are(tdx::gained(want, before, 2), {0x10, 2}), "an id already queued or repeated is not gained again");
+}
+
 int main()
 {
     who_keeps();
@@ -137,6 +199,7 @@ int main()
     messages();
     fresh_record();
     rebuilds();
+    ports();
     if (failures) {
         printf("terminal_damage_test: %d failure(s)\n", failures);
         return 1;

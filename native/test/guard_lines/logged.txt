@@ -191,6 +191,14 @@
 [damage] terminal damage: the game holds %llu records, so the core keeps vehicle %u's (#%d)%s
 [damage] terminal damage: the game holds %llu records and vehicle %u is %s, so it gets none (#%d)%s
 [damage] terminal damage: vehicle %u is terminally damaged and its message is not posted, as the game's subscribers hold 27 vehicles (logged once per car)
+[damage] check on (%s): the terminal damage ports also work out every car below the records' capacity and compare it with the game's code
+[damage] check: %llu AI pit states and %llu repair queues compared, %llu differ
+[damage] terminal damage: vehicle %u's AI pit state has no pit status past the game's 27, so its record does not reach the AI's front wing change (#%d)%s
+[damage] terminal damage: vehicle %u's record is in the extension, so its AI pit state takes front wing level %d: change %u (#%d)%s
+[damage] check: vehicle %u's AI pit state: the game's front wing change is %u, the core's %u (type %u, level %d) (#%d)%s
+[damage] terminal damage: vehicle %u is past the VehicleSystem's cars, so the game queues no damage repairs for it (#%d)%s
+[damage] terminal damage: vehicle %u's record is in the extension, so the core queues its repairs %s (#%d)%s
+[damage] check: vehicle %u's repairs: the game queued %s, the core %s (#%d)%s
 [damage] terminal damage: the vehicle table or CarLive's is_ai is not proven or does not resolve on this build, so no vehicle past the game's 27 records gets one
 
 [log cars/tyre_curve_guard.cpp]
