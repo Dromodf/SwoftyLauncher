@@ -20,6 +20,7 @@ enum class Field : uint8_t {
     disp8,
     rip,
     imm,
+    imm_wide,
 };
 
 enum class OwnerKind : uint8_t {
@@ -153,6 +154,7 @@ struct Where {
 
 struct Patch {
     bool ok = false;
+    bool hooked = false;
     char error[ERROR_SIZE] = {};
     uint8_t offset = 0;
     uint8_t size = 0;
@@ -191,11 +193,11 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
     bool image = p.owner.kind == OwnerKind::image;
     switch (a.field) {
     case Field::disp8:
-        return fail(out, "a disp8 accessor cannot be widened in place (it needs a hook)");
     case Field::disp: {
+        bool hooked = a.field == Field::disp8;
         if (d.rip_relative || !d.disp_size)
             return fail(out, d.rip_relative ? "is rip-relative: list it as rip" : "has no displacement");
-        if (d.disp_size != 4)
+        if (d.disp_size != 4 && !hooked)
             return fail(out, "has a disp8: list it as disp8");
         if (d.disp != a.old_value) {
             std::snprintf(text, sizeof text, "displacement 0x%llx, the plan says 0x%llx", (unsigned long long)d.disp,
@@ -215,9 +217,10 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
         }
         if (!fits_signed(next, 32))
             return fail(out, "the new displacement does not fit 32 bits");
-        out.offset = d.disp_offset;
-        out.size = 4;
-        out.bytes = uint64_t(next) & 0xffffffffull;
+        out.hooked = hooked;
+        out.offset = hooked ? 0 : d.disp_offset;
+        out.size = hooked ? 0 : 4;
+        out.bytes = hooked ? 0 : uint64_t(next) & 0xffffffffull;
         out.from = d.disp;
         out.to = next;
         out.ok = true;
@@ -254,7 +257,9 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
         out.ok = true;
         return out;
     }
+    case Field::imm_wide:
     case Field::imm: {
+        bool hooked = a.field == Field::imm_wide;
         if (!d.imm_size || d.imm_relative)
             return fail(out, d.imm_relative ? "has a relative immediate" : "has no immediate");
         if (d.imm_size > 4)
@@ -273,6 +278,15 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
             if (image || a.old_value != int64_t(p.owner.size))
                 return fail(out, "an immediate other than the owner's size needs its new value");
             next = l.size;
+        }
+        if (hooked) {
+            if (!fits_signed(next, 32))
+                return fail(out, "the new immediate does not fit 32 bits");
+            out.hooked = true;
+            out.from = a.old_value;
+            out.to = next;
+            out.ok = true;
+            return out;
         }
         bool fits = full ? next >= -(int64_t(1) << (bits - 1)) && next < (int64_t(1) << bits) : fits_signed(next, bits);
         if (!fits) {
