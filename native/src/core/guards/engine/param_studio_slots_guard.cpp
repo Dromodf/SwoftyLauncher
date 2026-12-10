@@ -15,13 +15,15 @@
 // The ParameterStudioSystem (0x52b0 bytes, made in Game_GameConfig_AddAllSystems) keeps one slot of 0x290 bytes per
 // car for its lights and flames nodes, 32 of them at +0xa0..+0x52a0. Every frame
 // Game_ParameterStudioSystem_UpdateVehicles_QueueRenderRecords walks every car of the vehicle table and indexes the
-// slots by the car's id (car+0xe8): it reads the slot's lights node, flags and floats and writes a float back. A car
-// whose id is 32 or more reads and writes past the slots and past the system.
+// slots by the car's id (car+0xe8): it reads the slot's lights node, flags and floats and writes a float back. It also
+// reads a 4x4 matrix from the slot of the car's position in the table (r14, +0x210 or +0x250 of that slot). A car whose
+// id is 32 or more reads and writes past the slots and past the system, and a car at position 32 or more reads its
+// matrix from past them.
 //
-// At site_Game_ParameterStudioSystem_VehicleSlotIndex (the multiply of the id by the slot size) the guard sends a car
-// whose id has no slot to site_Game_ParameterStudioSystem_VehicleLoopNext, the loop's next car, which is where the
-// game sends a car whose slot has no lights node. Such a car queues no light or flame records. Ids under 32 run the
-// game's code unchanged.
+// At site_Game_ParameterStudioSystem_VehicleSlotIndex (the multiply of the id by the slot size, r12 the position) the
+// guard sends such a car to site_Game_ParameterStudioSystem_VehicleLoopNext, the loop's next car, which is where the
+// game sends a car whose slot has no lights node. Such a car queues no light or flame records. A car whose id and
+// position are both under 32 runs the game's code unchanged.
 //
 // SWOFTY_PARAM_STUDIO_SLOT_GUARD=0 turns it off.
 
@@ -41,13 +43,14 @@ guards::LogFirst<LOG_FIRST> skipped{"skips"};
 void slot_index(SwoftyContext *c)
 {
     uint32_t id = uint8_t(c->rax);
-    if (ps::has_slot(id))
+    uint64_t position = c->r12;
+    if (ps::runs(id, position))
         return;
     c->rip = next_car;
     if (auto line = skipped.note())
-        swofty::log("[vfx] parameter studio: car id %u has no vehicle slot (the game keeps %u); its lights and flames "
-                    "are not queued%s",
-                    id, ps::SLOTS, line.tail);
+        swofty::log("[vfx] parameter studio: car id %u at table position %llu has no vehicle slot (the game keeps %u); "
+                    "its lights and flames are not queued%s",
+                    id, (unsigned long long)position, ps::SLOTS, line.tail);
 }
 
 guards::SiteGuard guard{guards::CoreSetId::param_studio_slots,
@@ -58,8 +61,8 @@ guards::SiteGuard guard{guards::CoreSetId::param_studio_slots,
                             .keeps = {{NEXT, &next_car}},
                             .needs = {SITE, NEXT},
                             .mixins = {{SITE, SWOFTY_MIXIN_SITE, 100, (void *)&slot_index, nullptr}},
-                            .armed = "a car whose id is 32 or more skips the parameter studio's vehicle slots instead of "
-                                     "reading and writing past them",
+                            .armed = "a car whose id or table position is 32 or more skips the parameter studio's "
+                                     "vehicle slots instead of reading and writing past them",
                         }};
 
 }
