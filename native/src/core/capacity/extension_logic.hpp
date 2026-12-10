@@ -29,6 +29,8 @@ struct Extension {
     uint32_t count = NO_COUNT;
     // Extension slot `cap`'s offset in the grown owner; 0 derives it (extension_place).
     uint32_t start = 0;
+    // Set only by a plan's prepare for a test knob (Plan::prepare): the plan's applied line carries it.
+    const char *note = nullptr;
 };
 
 struct ExtLayout {

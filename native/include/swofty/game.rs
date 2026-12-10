@@ -4320,6 +4320,7 @@ pub type Car_Register_DetachablePart_Thunk_t = unsafe extern "C" fn(
 pub type Car_Reset_LastFittedUpgrade_t = unsafe extern "C" fn(inst: *mut c_void);
 pub type Car_SuspensionDamage_OnCollision_t =
     unsafe extern "C" fn(susp_damage: *mut c_void, contact: *mut c_void);
+pub type Car_TerminalDamage_UpdateVehicle_t = unsafe extern "C" fn(system: *mut c_void, veh: u8);
 pub type Car_TyreDeformation_CreateTyreBody_t = unsafe extern "C" fn(tyreDef: *mut c_void, tyre: u32);
 pub type Car_Tyre_ChangeToNextCompound_t =
     unsafe extern "C" fn(tyre_component: *mut c_void, pit_stop: u8) -> u64;
@@ -6466,6 +6467,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Stable,
     };
+    pub const Car_TerminalDamage_UpdateVehicle: Binding = Binding {
+        id: "Car_TerminalDamage_UpdateVehicle",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Car_Tuning_SetChassisZCom: Binding = Binding {
         id: "Car_Tuning_SetChassisZCom",
         kind: "func",
@@ -6478,6 +6484,11 @@ pub mod bindings {
     };
     pub const Car_Tuning_SetFinalDrive: Binding = Binding {
         id: "Car_Tuning_SetFinalDrive",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_TyreDamageMonitor_Update: Binding = Binding {
+        id: "Car_TyreDamageMonitor_Update",
         kind: "func",
         status: Status::Experimental,
     };
@@ -23175,6 +23186,26 @@ pub mod bindings {
         id: "site_Car_SetupTuningApplied",
         kind: "site",
         status: Status::Stable,
+    };
+    pub const site_Car_TerminalDamage_MessageCheck: Binding = Binding {
+        id: "site_Car_TerminalDamage_MessageCheck",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_TerminalDamage_RecordAppend: Binding = Binding {
+        id: "site_Car_TerminalDamage_RecordAppend",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_TerminalDamage_SystemReady: Binding = Binding {
+        id: "site_Car_TerminalDamage_SystemReady",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Car_TerminalDamage_SystemSize: Binding = Binding {
+        id: "site_Car_TerminalDamage_SystemSize",
+        kind: "site",
+        status: Status::Experimental,
     };
     pub const site_Car_UpgradeSectionApplyCall: Binding = Binding {
         id: "site_Car_UpgradeSectionApplyCall",
