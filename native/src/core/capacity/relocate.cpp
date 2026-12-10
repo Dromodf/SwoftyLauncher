@@ -79,6 +79,13 @@ constinit Ready readies[MAX_PLANS];
 constinit uint64_t strays[MAX_PLANS] = {};
 constinit std::atomic<bool> strays_logged[MAX_PLANS] = {};
 
+// Per plan: the last owner its ready hook zeroed and how many it zeroed. The first few are logged: they are the census
+// line that shows an owner without a singleton global is first allocated after the plan applied (lanes/COMMON.md item 11,
+// amendment 5).
+constexpr uint64_t OWNERS_LOGGED = 4;
+constinit std::atomic<uint64_t> latest[MAX_PLANS] = {};
+constinit std::atomic<uint64_t> made_owners[MAX_PLANS] = {};
+
 void on_ready(size_t slot, uint64_t owner)
 {
     const Ready &r = readies[slot];
@@ -91,6 +98,12 @@ void on_ready(size_t slot, uint64_t owner)
             uint64_t tag = cap::step_tag(r.plan->extensions[x], owner, r.key);
             std::memcpy(reinterpret_cast<void *>(owner + r.layout.ext[x].tag), &tag, sizeof tag);
         }
+    latest[slot].store(owner, std::memory_order_release);
+    uint64_t n = made_owners[slot].fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n <= OWNERS_LOGGED)
+        swofty::log("[cap] %s: owner #%llu at 0x%llx allocated after the plan applied (0x%x bytes, 0x%x stock), its "
+                    "extensions zeroed",
+                    r.plan->name, (unsigned long long)n, (unsigned long long)owner, r.layout.size, stock);
 }
 
 // A per-plan key for the step tags with its top bit set (extension_logic.hpp): not secret, only unlike game data.
@@ -864,6 +877,12 @@ void *slot(const Plan &p, size_t x, uint64_t owner, uint32_t id)
     const Extension &e = p.extensions[x];
     int64_t at = s ? slot_offset(e, s->layout.ext[x], id) : id < e.cap ? int64_t(e.base) + int64_t(id) * e.stride : -1;
     return at < 0 ? nullptr : reinterpret_cast<void *>(owner + uint64_t(at));
+}
+
+uint64_t latest(const Plan &p)
+{
+    const State *s = state_of(p);
+    return s ? ::latest[size_t(s - states)].load(std::memory_order_acquire) : 0;
 }
 
 uint64_t total(const Plan &p, size_t x, uint64_t owner)
