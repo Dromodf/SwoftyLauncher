@@ -169,6 +169,7 @@ UNITS = [
     Unit('field_census', 'Field census unit test'),
     Unit('relocate', 'Capacity relocation plan unit test'),
     Unit('extension', 'Capacity extension table unit test'),
+    Unit('vehicle_system', 'Capacity vehicle system plan unit test'),
     Unit('fn_site', 'Function-scoped capacity accessor unit test'),
     Unit('rip_scan', 'Capacity scanned accessor and vehicle table unit test',
          args=['../../re/db/relocations/vehicle_table.tsv'], inputs=['../re/db/relocations/vehicle_table.tsv']),
