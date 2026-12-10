@@ -74,12 +74,15 @@ enum class CoreSetId : uint8_t {
     phys_nonfinite,
     ai_marker_cap,
     collision_pool,
+    trackinfo_tiles,
     box_videos,
     f1_world_tiles,
     my_team_adopt,
     my_team_badge,
     showroom_tiles,
     garage_exit,
+    rolling_start,
+    physics_ops,
     count,
 };
 
@@ -147,12 +150,15 @@ constexpr std::array<std::string_view, CORE_SET_COUNT> CORE_SET_NAMES = {
     "phys_nonfinite",
     "ai_marker_cap",
     "collision_pool",
+    "trackinfo_tiles",
     "box_videos",
     "f1_world_tiles",
     "my_team_adopt",
     "my_team_badge",
     "showroom_tiles",
     "garage_exit",
+    "rolling_start",
+    "physics_ops",
 };
 
 constexpr std::string_view core_set_name(CoreSetId id) { return CORE_SET_NAMES[size_t(id)]; }
@@ -220,11 +226,14 @@ constexpr std::array<CoreSetId, CORE_SET_COUNT - 1> COMMIT_ORDER = {
     CoreSetId::phys_nonfinite,
     CoreSetId::ai_marker_cap,
     CoreSetId::collision_pool,
+    CoreSetId::trackinfo_tiles,
     CoreSetId::f1_world_tiles,
     CoreSetId::my_team_adopt,
     CoreSetId::my_team_badge,
     CoreSetId::showroom_tiles,
     CoreSetId::garage_exit,
+    CoreSetId::rolling_start,
+    CoreSetId::physics_ops,
 };
 
 constexpr bool settles(CoreSetId id) { return id != CoreSetId::garage_placement; }
