@@ -38,7 +38,18 @@
    "native/src/core/capacity/plans_vehicle_system.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vv",
+   "kind": "global",
+   "item": "site_Ui_F1CsMinimapCarMarker_VehicleSlot",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1437f6db0.c;xref:0x1437f6e1a,0x1437f4e22",
+   "notes": "V283008 blind L2 check from my own capstone disasm and the decomp 1437f6db0.c (lines 90-94); I read only the record. 0x1437f6e23 mov rcx,[rdx+rcx*8+0xb0] (8 bytes) runs after the count check at 0x1437f6e1a. Then test/je, mov rcx,[rcx+0x58], cmp against the marker car [this+0x10], and on a mismatch the stale flag +0xd=1 at 0x1437f6e3e. rdx is the VehicleSystem (see the VehicleCount row). MidHook window 8 bytes, no branch into it. Raw hits: 0x141c74975 is the disp32 of mov [rsp+0x1b8],r13, and 0x14c359bf2 decodes as junk (cpuid/iretd) in .data1. Identical on all four builds (0x1437f93b3, 0x1437e4063, 0x1437e65f3), sig unique on each."
+  }
+ ],
  "proofs": [
   {
    "by": "cap",
@@ -61,6 +72,44 @@
   },
   {
    "by": "cap",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1437f93b1",
+    "target": "0x1437f93b3"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ccaa461c965c1fbea18d60d8231763ef16bb3e7dba5550c210106bd1c647edbd"
+  },
+  {
+   "by": "gt3-vv",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1437f6e21",
+    "target": "0x1437f6e23"
+   },
+   "sigcheck": "passed",
+   "digest": "5192a00289543a0c41d1ac958b0396dab719a98933aa9e21b6cf22e33e2aeff6"
+  },
+  {
+   "by": "gt3-vv",
    "date": "2026-12-10",
    "tool": "binding.py verify",
    "exe": {
