@@ -1,3 +1,4 @@
+#include "core/diagnostics/field_census.hpp"
 #include "core/diagnostics/field_census_logic.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -16,7 +17,9 @@
 //
 // SWOFTY_FIELD_CENSUS=name:[*]address:lo:hi[,...] (up to 8 watches; numbers in C notation). The watched range is
 // [base + lo, base + hi), where base is the address itself, or with '*' the pointer stored at it (a singleton global),
-// read again every period so the watch follows the object when the game makes a new one.
+// read again every period so the watch follows the object when the game makes a new one. A watch name:@key:lo:hi
+// takes as base the object core code last published under key (field_census.hpp), read again every period the same
+// way.
 //
 // Every SWOFTY_FIELD_CENSUS_PERIOD_MS (default 200) a thread puts PAGE_GUARD on the pages of each range. An access to
 // such a page raises STATUS_GUARD_PAGE_VIOLATION, which clears the guard; the first vectored handler notes the
@@ -37,6 +40,7 @@ constexpr DWORD TRAP_FLAG = 0x100;
 
 constinit fc::Spec spec;
 constinit fc::Table table;
+constinit fc::Board board;
 constinit std::atomic<uint64_t> bases[fc::MAX_WATCHES] = {};
 constinit std::atomic<uint64_t> pages[MAX_PAGES] = {};
 constinit std::atomic<uint64_t> retired[MAX_PAGES] = {};
@@ -154,7 +158,9 @@ void retarget()
     for (size_t i = 0; i < spec.count; i++) {
         const fc::Watch &w = spec.watches[i];
         uint64_t b = w.at;
-        if (w.deref && !read_pointer(w.at, b))
+        if (w.key[0])
+            b = board.find(w.key);
+        else if (w.deref && !read_pointer(w.at, b))
             b = 0;
         next[i] = b;
         if (b != bases[i].load())
@@ -215,8 +221,9 @@ void log_new() { table.each_new(log_one); }
 
 void log_summary()
 {
-    unsigned long long trapped = traps.load(), dropped = table.dropped();
-    swofty::log("[census] %zu sites, %llu traps, %llu not kept", table.size(), trapped, dropped);
+    unsigned long long trapped = traps.load(), dropped = table.dropped(), unpublished = board.dropped();
+    swofty::log("[census] %zu sites, %llu traps, %llu not kept, %llu publishes past the key limit", table.size(), trapped,
+                dropped, unpublished);
 }
 
 DWORD WINAPI watcher(LPVOID)
@@ -281,9 +288,30 @@ void field_census_setup()
         const fc::Watch &w = spec.watches[i];
         const char *star = w.deref ? "*" : "";
         unsigned long long at = w.at;
-        swofty::log("[census] watching %s: %s0x%llx + [0x%x, 0x%x)", w.name, star, at, w.lo, w.hi);
+        if (w.key[0])
+            swofty::log("[census] watching %s: @%s + [0x%x, 0x%x)", w.name, w.key, w.lo, w.hi);
+        else
+            swofty::log("[census] watching %s: %s0x%llx + [0x%x, 0x%x)", w.name, star, at, w.lo, w.hi);
     }
     swofty::log("[census] armed every %lu ms for %lu ms", period_ms, window_ms);
+}
+
+}
+
+namespace runtime::field_census {
+
+void publish(const char *key, const void *object) { board.publish(key, reinterpret_cast<uint64_t>(object)); }
+
+bool requested()
+{
+    static std::atomic<int> state{-1};
+    int s = state.load(std::memory_order_relaxed);
+    if (s < 0) {
+        char v[2] = {};
+        s = GetEnvironmentVariableA("SWOFTY_FIELD_CENSUS", v, sizeof v) ? 1 : 0;
+        state.store(s, std::memory_order_relaxed);
+    }
+    return s == 1;
 }
 
 }
