@@ -253,6 +253,10 @@ impl Broker<'_> {
                 let items: Vec<_> = matches.by_ref().take(limit(page.limit)?).collect();
                 Ok(json!({"items": items, "next_offset": matches.next().map(|_| page.offset + items.len())}))
             }
+            "game.export_asset" => {
+                let p: StockAsset = params(input)?;
+                assets::export(&store.root, &self.game()?, &self.workspace, &p.path).map_err(Into::into)
+            }
             "game.resources" => {
                 let page: ResourcePage = params(input)?;
                 assets::resources(
@@ -397,6 +401,12 @@ struct ArchivePage {
     #[serde(default)]
     offset: usize,
     limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StockAsset {
+    path: String,
 }
 
 #[derive(Deserialize)]

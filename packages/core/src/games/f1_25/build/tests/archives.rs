@@ -1183,6 +1183,10 @@ fn a_desktop_tool_export_applies_to_one_game_build_and_rolls_back() {
     let modified = std::fs::read(game.dir.join(&stock)).unwrap();
     let archive = swofty_formats::erp::Erp::parse(&modified).unwrap();
     assert_eq!(archive.find(resource).unwrap().fragments[0].data().unwrap(), [42]);
+    std::fs::create_dir_all(workspace.join("imports")).unwrap();
+    let exported = crate::tools::assets::export(&store.root, &game, &workspace, &stock).unwrap();
+    let exported = workspace.join(exported["file"].as_str().unwrap());
+    assert_eq!(std::fs::read(exported).unwrap(), before);
     placed.restore().unwrap();
     assert_eq!(std::fs::read(game.dir.join(&stock)).unwrap(), before);
     std::fs::remove_dir_all(&root).unwrap();

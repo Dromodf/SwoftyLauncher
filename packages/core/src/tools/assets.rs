@@ -1,7 +1,7 @@
 //! Read-only stock F1 25 asset inspection for editors.
 
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -12,6 +12,7 @@ use crate::install::Game;
 use crate::{Result, io_err};
 
 const GROUPS: &str = "2025_asset_groups";
+const MAX_ASSET: u64 = 512 * 1024 * 1024;
 const MAX_FRAGMENT: u64 = 128 * 1024 * 1024;
 
 pub fn archives(game: &Game, prefix: Option<&str>) -> Result<Vec<String>> {
@@ -48,13 +49,51 @@ fn erp(data: &Path, game: &Game, rel: &str) -> Result<ErpFile> {
     {
         return Err(invalid("expected an .erp path under 2025_asset_groups"));
     }
+    Ok(ErpFile::open(&original(data, game, rel)?)?)
+}
+
+fn original(data: &Path, game: &Game, rel: &str) -> Result<PathBuf> {
     let source = crate::build::original(data, game, rel);
     let path = fs::canonicalize(&source).map_err(io_err(&source))?;
     let in_root = |root: &Path| fs::canonicalize(root).is_ok_and(|root| path.starts_with(root));
     if !in_root(&game.dir) && !in_root(&data.join("baseline/objects")) {
-        return Err(invalid("the ERP path resolves outside the game and baseline"));
+        return Err(invalid("the asset path resolves outside the game and baseline"));
     }
-    Ok(ErpFile::open(&path)?)
+    Ok(path)
+}
+
+pub fn export(data: &Path, game: &Game, workspace: &Path, rel: &str) -> Result<Value> {
+    let path = archive::relative(rel)?;
+    let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
+    if rel != crate::build::GVDB
+        && !(rel.starts_with("2025_asset_groups/") && matches!(ext, "erp" | "mipmaps" | "stream"))
+    {
+        return Err(invalid(
+            "expected the stock game database or an ERP, mipmaps or stream file under 2025_asset_groups",
+        ));
+    }
+    let source = original(data, game, rel)?;
+    let file = File::open(&source).map_err(io_err(&source))?;
+    let meta = file.metadata().map_err(io_err(&source))?;
+    if !meta.is_file() || meta.len() > MAX_ASSET {
+        return Err(invalid(
+            "stock asset export needs a regular file of at most 512 MiB",
+        ));
+    }
+    let (dest, rel) = out(workspace, ext)?;
+    let mut output = File::create(&dest).map_err(io_err(&dest))?;
+    let copied = io::copy(&mut file.take(MAX_ASSET + 1), &mut output);
+    drop(output);
+    match copied {
+        Ok(size) if size <= MAX_ASSET => Ok(json!({"file": rel, "size": size})),
+        result => {
+            fs::remove_file(&dest).ok();
+            Err(result
+                .err()
+                .map(io_err(&dest))
+                .unwrap_or_else(|| invalid("stock asset export exceeds 512 MiB")))
+        }
+    }
 }
 
 pub fn resources(

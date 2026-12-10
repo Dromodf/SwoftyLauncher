@@ -75,8 +75,9 @@ Malformed framing, invalid JSON envelopes and failed authentication close the so
 |---|---|---|
 | `game.archives` | Optional `prefix` (case-sensitive game-relative prefix), `offset`, `limit` | `{items, next_offset}` where each item is a path under `2025_asset_groups/`. |
 | `game.resources` | `archive`, optional `filter` (case-sensitive substring), `offset`, `limit` | `{items, next_offset}`. Each item has `name`, `kind` and `fragments`. Each fragment has its four-character `name`, decompressed `size` in bytes and numeric `compression` code. |
+| `game.export_asset` | `path`, a game-relative path | `{file, size}`. Copies the stock game database (`game_package/gamedatabases/gamedatabases.2025.bin`) or an ERP, mipmaps or stream file under `2025_asset_groups/` into the workspace. Limit 512 MiB. |
 | `game.fragment` | `archive`, full `resource` name, zero-based fragment `index` | `{file, size}`. The file contains decompressed fragment bytes, up to 128 MiB. |
-| `game.texture` | `archive`, full `resource` name | `{file, width, height, format, levels, layers}`. The file is an RGBA PNG preview of the ERP's inline mip data. The preview is limited to 16 megapixels. For loose mip chains and lossless round trips work with the [ERP and texture formats](/reference/data/textures). |
+| `game.texture` | `archive`, full `resource` name | `{file, width, height, format, levels, layers}`. The file is an RGBA PNG preview of the ERP's inline mip data. The preview is limited to 16 megapixels. Use `game.export_asset` for loose mip chains and lossless round trips. See [ERP and texture formats](/reference/data/textures). |
 | `content.import` | `file`, a ZIP path relative to the workspace's `exports/` directory | `{revision, tool, project, addon_id}`. Requires `game_content`. |
 | `content.list` | — | `{items}` of previously staged revisions owned by this Tool ID. |
 | `content.remove` | `revision` | `{removed:true}`. Deletes a staged revision owned by this Tool while its jobs are idle. Requires `game_content`. |
