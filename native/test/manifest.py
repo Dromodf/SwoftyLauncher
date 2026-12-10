@@ -71,6 +71,7 @@ UNITS = [
     Unit('ai_curves', 'AI team curves guard unit test'),
     Unit('ai_line_set', 'AI line set guard unit test'),
     Unit('ai_marker_cap', 'AI marker cap guard unit test'),
+    Unit('ai_vehicle_slots', 'AI vehicle slot guard unit test'),
     Unit('collision_pool', 'Collision tile pool unit test'),
     Unit('trackinfo_tiles', 'TrackInfo height tiles unit test'),
     Unit('audio_queue', 'Audio job queue fix unit test'),
