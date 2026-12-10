@@ -5160,6 +5160,8 @@ pub type Game_Rnd_CalcUpgradeTypeProgress_t =
     unsafe extern "C" fn(instances: *mut *mut c_void, r#type: u8, state: u8, meta: *const c_void) -> f32;
 pub type Game_Rnd_FillVehicleUpgrades_t =
     unsafe extern "C" fn(component: *mut c_void, car: u8, a3: u8, a4: u8);
+pub type Game_RollingStartSystem_PlaceVehicle_t =
+    unsafe extern "C" fn(sys: *mut c_void, car: u8, skip_gap: bool, charge: bool, place: bool);
 pub type Game_SaveData_DeserialiseContainer_t = unsafe extern "C" fn(
     self_: *mut SaveDataContainer,
     result: *mut c_int,
@@ -13751,6 +13753,11 @@ pub mod bindings {
     };
     pub const Game_Rnd_FillVehicleUpgrades: Binding = Binding {
         id: "Game_Rnd_FillVehicleUpgrades",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_RollingStartSystem_PlaceVehicle: Binding = Binding {
+        id: "Game_RollingStartSystem_PlaceVehicle",
         kind: "func",
         status: Status::Experimental,
     };

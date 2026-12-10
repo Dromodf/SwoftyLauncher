@@ -33,5 +33,20 @@ int main()
     CHECK(!skip(rows, NO_TEAM << 16), "a move to no team goes ahead as the game has it");
     CHECK(!skip({}, closed << 16), "an unreadable entrant list goes ahead");
 
+    std::vector<Row> unseated;
+    for (uint32_t t = 0; t < 12; ++t)
+        for (int pos = 2; pos < 4; ++pos)
+            unseated.push_back({t, pos});
+    unseated.push_back({free_agent, 0});
+    CHECK(!any_race_seat(unseated), "rows where every team sits past the race seats are not a seat table");
+    CHECK(!skip(unseated, 3u << 16), "a move onto any team goes ahead when no team holds a seat");
+    CHECK(!skip(unseated, 0x00000001u), "a move onto the 00000001 team goes ahead when no team holds a seat");
+
+    std::vector<Row> teamless(48, Row{});
+    CHECK(!skip(teamless, 5u << 16), "rows that all lack a team do not skip a move");
+
+    CHECK(any_race_seat(rows), "rows with some seated team are a seat table");
+    CHECK(skip(rows, closed << 16), "the closed team of the original case is still skipped");
+
     return failures ? 1 : 0;
 }

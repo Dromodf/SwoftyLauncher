@@ -202,6 +202,9 @@ void hub_tick();
 const SwoftyEra *era_table();
 // The era boxes the addons registered, in picker order.
 std::vector<era::Box> era_boxes();
+// Whether the registry holds an era.box record. Its applier registers the box after the window stage's mixin commit,
+// so the picker's hooks are offered on the record, not on the registered box.
+bool era_registry_boxes();
 const SwoftyRegistry *registry_table();
 int registry_write_reports();
 swofty_core::registry::Store &older_store();
@@ -224,6 +227,9 @@ void era_session_unloaded(const char *state, int to);
 void era_career_unloaded();
 // Career saves (career_saves.cpp): the career index and per-career addon data.
 void career_saves_start();
+// The loaded career becomes saves::current() before the first career.loaded handler runs (career.cpp's run_load); the
+// core's own career.loaded handler writes its index record.
+void career_saves_loaded(const std::string &id);
 void career_saves_saving();
 void career_saves_saved();
 void career_saves_listed(const std::vector<career::saves::SlotRead> &slots, bool complete, bool at_load);
