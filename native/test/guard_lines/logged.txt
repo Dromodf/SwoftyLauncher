@@ -228,6 +228,9 @@
 %s
 %s
 
+[log engine/param_studio_slots_guard.cpp]
+[vfx] parameter studio: car id %u at table position %llu has no vehicle slot (the game keeps %u); its lights and flames are not queued%s
+
 [log engine/phys_nonfinite_guard.cpp]
 %s
 %s
@@ -443,6 +446,9 @@
 [tracks] track tabs %s
 [tracks] grand prix track tabs %s
 [tracks] track select guard %s
+
+[log tracks/trackinfo_count_guard.cpp]
+[trackinfo] the track info wheel samples take the first %u of the vehicle table's %u cars; the other %u get none%s
 
 [log tracks/trackinfo_tiles_guard.cpp]
 [trackinfo] height tiles: the game asked for a block of 0x%llx bytes, not 0x%llx; left as it is%s
