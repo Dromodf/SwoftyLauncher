@@ -165,6 +165,7 @@ UNITS = [
     Unit('session_enter', 'Session enter guard unit test'),
     Unit('session_job_probe', 'Session job list scan probe unit test'),
     Unit('part_pool', 'Model part pool log unit test'),
+    Unit('field_census', 'Field census unit test'),
     Unit('session_loader', 'Load-stall report session loader section unit test'),
     Unit('unload_unstick', 'Unload unstick decision unit test'),
     Unit('boot_route', 'Load-stall report front end boot route section unit test'),
