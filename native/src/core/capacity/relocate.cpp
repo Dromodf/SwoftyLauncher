@@ -2,7 +2,6 @@
 #include "core/capacity/relocate.hpp"
 #include "core/runtime/loader/bindings.hpp"
 #include "core/runtime/runtime.hpp"
-#include "core/runtime/stage.hpp"
 
 #include <windows.h>
 
@@ -567,6 +566,6 @@ uint64_t block_of(const Plan &p)
 
 namespace runtime {
 
-void capacity_setup() { when_code_ready("capacity relocations", apply_all); }
+void capacity_setup() { apply_all(); }
 
 }
