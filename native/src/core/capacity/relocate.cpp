@@ -16,6 +16,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,7 @@ struct Pending {
     cap::Patch patch;
     cap::hooked::Encoded encoded = {};
     cap::hooked::Span span = {};
+    uint64_t old = 0;
 };
 
 constexpr size_t STUB = 32;
@@ -372,45 +374,71 @@ bool apply(const cap::Plan &p)
         }
         FlushInstructionCache(GetCurrentProcess(), stubs, hooked * STUB);
     }
-    if (!freeze()) {
-        thaw();
+    std::unique_ptr<bool[]> kinds(new bool[pending.size()]);
+    std::vector<size_t> hook_of(pending.size(), 0);
+    for (size_t i = 0, k = 0; i < pending.size(); i++) {
+        kinds[i] = pending[i].patch.hooked;
+        hook_of[i] = kinds[i] ? k++ : 0;
+    }
+    size_t threads = 0;
+    struct Ops {
+        std::vector<Pending> &pending;
+        std::vector<safetyhook::InlineHook> &made;
+        const std::vector<size_t> &hook_of;
+        const cap::Plan &p;
+        const cap::Layout &l;
+        uint64_t owner, block;
+        bool image, copied = false;
+        size_t &threads;
+        bool freeze()
+        {
+            if (!::freeze())
+                return false;
+            threads = frozen.count;
+            if (image && !copied)
+                for (size_t i = 0; i < p.moves.size(); i++)
+                    std::memcpy(reinterpret_cast<void *>(block + l.offset[i]),
+                                reinterpret_cast<const void *>(owner + p.moves[i].from), p.moves[i].to - p.moves[i].from);
+            copied = true;
+            return true;
+        }
+        void thaw() { ::thaw(); }
+        bool write(size_t i)
+        {
+            Pending &x = pending[i];
+            std::memcpy(&x.old, reinterpret_cast<const void *>(x.at + x.patch.offset), x.patch.size);
+            return write_code(x.at + x.patch.offset, x.patch.bytes, x.patch.size);
+        }
+        bool restore(size_t i)
+        {
+            const Pending &x = pending[i];
+            return write_code(x.at + x.patch.offset, x.old, x.patch.size);
+        }
+        bool enable(size_t i) { return bool(made[hook_of[i]].enable()); }
+        void disable(size_t i) { (void)made[hook_of[i]].disable(); }
+    } ops{pending, made, hook_of, p, l, owner, block, image, false, threads};
+    cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
+    if (!done) {
+        const char *site = done.stage == cap::Committed::Stage::freeze ? nullptr : pending[done.at].accessor.site;
+        const char *why = done.stage == cap::Committed::Stage::freeze ? "a game thread could not be suspended"
+                          : done.stage == cap::Committed::Stage::write
+                              ? "could not be written; every write before it undone"
+                              : "its inline hook could not be enabled; every write undone";
+        if (!done.restored) {
+            unsigned long long at = pending[done.at].at;
+            swofty::log("[cap] %s: %s at 0x%llx: %s, and an undo failed; the game is half patched", p.name, site ? site : "", at,
+                        done.stage == cap::Committed::Stage::write ? "could not be written"
+                                                                   : "its inline hook could not be enabled");
+            return false;
+        }
         made.clear();
         if (stubs)
             VirtualFree(stubs, 0, MEM_RELEASE);
         if (block)
             VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
-        return refuse(p, nullptr, "a game thread could not be suspended");
+        return refuse(p, site, why);
     }
-    if (image)
-        for (size_t i = 0; i < p.moves.size(); i++)
-            std::memcpy(reinterpret_cast<void *>(block + l.offset[i]), reinterpret_cast<const void *>(owner + p.moves[i].from),
-                        p.moves[i].to - p.moves[i].from);
-    size_t written = 0;
-    while (written < pending.size()) {
-        const cap::Patch &x = pending[written].patch;
-        if (!x.hooked && !write_code(pending[written].at + x.offset, x.bytes, x.size))
-            break;
-        written++;
-    }
-    size_t threads = frozen.count;
-    thaw();
-    if (written < pending.size()) {
-        unsigned long long at = pending[written].at;
-        swofty::log("[cap] %s: %s at 0x%llx could not be written after %zu others; the game is half patched", p.name,
-                    pending[written].accessor.site, at, written);
-        return false;
-    }
-    for (size_t i = 0, k = 0; i < pending.size(); i++) {
-        if (!pending[i].patch.hooked)
-            continue;
-        if (!made[k++].enable()) {
-            unsigned long long at = pending[i].at;
-            swofty::log("[cap] %s: %s at 0x%llx: the inline hook could not be enabled after %zu others; the game is half "
-                        "patched",
-                        p.name, pending[i].accessor.site, at, k - 1);
-            return false;
-        }
-    }
+    size_t written = pending.size();
     for (auto &h : made)
         held_hooks().push_back(std::move(h));
     size_t counts[5] = {};

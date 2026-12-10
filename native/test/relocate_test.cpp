@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <span>
+#include <string>
 
 namespace cap = swofty_core::capacity;
 
@@ -36,6 +37,12 @@ constexpr cap::Plan plan(const char *name, cap::Owner owner, std::span<const cap
 
 constexpr cap::Plan HEAP = plan("vehicle system", cap::Owner::heap("site_size", 0x290, 0xb0 + cap::VEHICLES * 8), GROW_IN_PLACE);
 
+constexpr cap::Move TRACK_ARRAYS[] = {
+    {.from = 0x50, .to = 0x50 + 27 * 4, .size = cap::VEHICLES * 4},
+    {.from = 0xbc, .to = 0xbc + 27 * 4, .size = cap::VEHICLES * 4},
+};
+constexpr cap::Plan TRACK = plan("track space", cap::Owner::heap("site_ts_size", 0x200), TRACK_ARRAYS);
+
 constexpr cap::Move TABLE[] = {{.from = 0, .to = 0x100, .size = cap::VEHICLES * 8}};
 constexpr cap::Plan IMAGE = plan("vehicle table", cap::Owner::image("g_table", 0x100), TABLE);
 
@@ -59,6 +66,82 @@ static cap::Decoded imm(uint64_t value, uint8_t size, uint16_t width)
     d.imm = value;
     d.operand_width = width;
     return d;
+}
+
+// A fake game for cap::commit: what each step did, in order, and which step fails.
+struct FakeOps {
+    std::string log;
+    int fail_freeze = -1, fail_write = -1, fail_enable = -1, fail_restore = -1;
+    int freezes = 0;
+    bool frozen = false;
+    bool freeze()
+    {
+        log += "F";
+        if (freezes++ == fail_freeze)
+            return false;
+        frozen = true;
+        return true;
+    }
+    void thaw()
+    {
+        log += "T";
+        frozen = false;
+    }
+    bool write(size_t i)
+    {
+        log += frozen ? "w" + std::to_string(i) : "!w";
+        return int(i) != fail_write;
+    }
+    bool restore(size_t i)
+    {
+        log += frozen ? "r" + std::to_string(i) : "!r";
+        return int(i) != fail_restore;
+    }
+    bool enable(size_t i)
+    {
+        log += frozen ? "!e" : "e" + std::to_string(i);
+        return int(i) != fail_enable;
+    }
+    void disable(size_t i) { log += "d" + std::to_string(i); }
+};
+
+static void commit_tests()
+{
+    const bool kinds[] = {false, true, false, true, false};
+    std::span<const bool> k(kinds);
+    FakeOps ok;
+    cap::Committed c = cap::commit(ok, k);
+    expect(c && ok.log == "Fw0w2w4Te1e3", "the in-place writes go in frozen, then the hooks are enabled thawed");
+
+    FakeOps bad_write;
+    bad_write.fail_write = 2;
+    c = cap::commit(bad_write, k);
+    expect(!c && c.stage == cap::Committed::Stage::write && c.at == 2 && c.restored && bad_write.log == "Fw0w2r0T",
+           "a failed write puts the writes before it back, still frozen, and enables nothing");
+
+    FakeOps bad_enable;
+    bad_enable.fail_enable = 3;
+    c = cap::commit(bad_enable, k);
+    expect(!c && c.stage == cap::Committed::Stage::enable && c.at == 3 && c.restored &&
+               bad_enable.log == "Fw0w2w4Te1e3d1Fr4r2r0T",
+           "a failed enable disables the hooks before it and puts every in-place write back, frozen");
+
+    FakeOps bad_freeze;
+    bad_freeze.fail_freeze = 0;
+    c = cap::commit(bad_freeze, k);
+    expect(!c && c.stage == cap::Committed::Stage::freeze && c.restored && bad_freeze.log == "FT", "no thread hold, no write");
+
+    FakeOps no_refreeze;
+    no_refreeze.fail_enable = 1;
+    no_refreeze.fail_freeze = 1;
+    c = cap::commit(no_refreeze, k);
+    expect(!c && !c.restored && no_refreeze.log == "Fw0w2w4Te1FT", "an undo that cannot hold the threads reports half patched");
+
+    FakeOps bad_restore;
+    bad_restore.fail_enable = 3;
+    bad_restore.fail_restore = 2;
+    c = cap::commit(bad_restore, k);
+    expect(!c && !c.restored && bad_restore.log == "Fw0w2w4Te1e3d1Fr4r2r0T", "a failed undo write still tries the others");
 }
 
 int main()
@@ -90,7 +173,19 @@ int main()
     p = cap::patch(HEAP, l, {"site_pit", cap::Field::disp, 0x68}, small, w);
     expect(!p.ok && std::strstr(p.error, "disp8"), "a disp8 instruction listed as disp is refused");
     p = cap::patch(HEAP, l, {"site_pit", cap::Field::disp8, 0x68}, small, w);
-    expect(!p.ok && std::strstr(p.error, "hook"), "a disp8 accessor is refused until it has a hook");
+    expect(!p.ok && std::strstr(p.error, "in no move"), "a disp8 outside every move needs a value");
+    p = cap::patch(HEAP, l, {"site_pit", cap::Field::disp8, 0x68, 0x2b0}, small, w);
+    expect(p.ok && p.hooked && p.size == 0 && p.from == 0x68 && p.to == 0x2b0, "a disp8 with a given value is hooked");
+    cap::Layout tl = cap::layout(TRACK);
+    cap::Decoded store50 = disp32(0x50);
+    store50.disp_size = 1;
+    p = cap::patch(TRACK, tl, {"site_store50", cap::Field::disp8, 0x50}, store50, w);
+    expect(tl.ok && p.ok && p.hooked && p.to == cap::moved(TRACK, tl, 0x50) && p.to == 0x200,
+           "a disp8 inside a move is hooked with the moved offset");
+    p = cap::patch(TRACK, tl, {"site_storebc", cap::Field::disp8, 0xbc}, disp32(0xbc), w);
+    expect(!p.ok && std::strstr(p.error, "has a disp32"), "a disp32 instruction listed as disp8 is refused");
+    p = cap::patch(TRACK, tl, {"site_storebc", cap::Field::disp, 0xbc}, disp32(0xbc), w);
+    expect(p.ok && !p.hooked && p.bytes == 0x30c, "the disp32 sibling is written in place, offset kept mod 16");
 
     p = cap::patch(HEAP, l, {"site_bound", cap::Field::imm, 0x1a, cap::VEHICLES - 1}, imm(0x1a, 1, 8), w);
     expect(p.ok && p.size == 1 && p.bytes == 0x3f, "cmp dl, 0x1a becomes cmp dl, 0x3f");
@@ -104,6 +199,10 @@ int main()
     expect(p.ok && p.bytes == 0x40, "a sign-extended imm8 of -1 matches -1");
     p = cap::patch(HEAP, l, {"site_bound", cap::Field::imm, 0x1a, 0x3f}, imm(0x1b, 1, 8), w);
     expect(!p.ok, "an immediate other than the plan's is refused");
+    p = cap::patch(HEAP, l, {"site_bound", cap::Field::imm_wide, 0x1a, 0x1234}, imm(0x1a, 1, 32), w);
+    expect(p.ok && p.hooked && p.to == 0x1234, "an immediate that needs a wider encoding is hooked");
+    p = cap::patch(HEAP, l, {"site_bound", cap::Field::imm_wide, 0x1a, 0x3f}, imm(0x1a, 1, 32), w);
+    expect(!p.ok && std::strstr(p.error, "fits in place"), "an immediate that fits in place listed as imm_wide is refused");
 
     cap::Layout il = cap::layout(IMAGE);
     expect(il.ok && il.offset[0] == 0 && il.size == cap::VEHICLES * 8, "an image owner's block holds the grown table");
@@ -136,6 +235,8 @@ int main()
     constexpr cap::Move OUTSIDE[] = {{.from = 0x30, .to = 0x50, .size = 0x20}};
     const cap::Plan PAST = plan("past", SMALL_OWNER, OUTSIDE);
     expect(!cap::layout(PAST).ok, "a move past the owner is refused");
+
+    commit_tests();
 
     if (failed) {
         std::printf("%d failed\n", failed);

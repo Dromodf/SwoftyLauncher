@@ -199,6 +199,8 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
             return fail(out, d.rip_relative ? "is rip-relative: list it as rip" : "has no displacement");
         if (d.disp_size != 4 && !hooked)
             return fail(out, "has a disp8: list it as disp8");
+        if (d.disp_size == 4 && hooked)
+            return fail(out, "has a disp32: list it as disp");
         if (d.disp != a.old_value) {
             std::snprintf(text, sizeof text, "displacement 0x%llx, the plan says 0x%llx", (unsigned long long)d.disp,
                           (unsigned long long)a.old_value);
@@ -279,7 +281,10 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
                 return fail(out, "an immediate other than the owner's size needs its new value");
             next = l.size;
         }
+        bool fits = full ? next >= -(int64_t(1) << (bits - 1)) && next < (int64_t(1) << bits) : fits_signed(next, bits);
         if (hooked) {
+            if (fits)
+                return fail(out, "the new immediate fits in place: list it as imm");
             if (!fits_signed(next, 32))
                 return fail(out, "the new immediate does not fit 32 bits");
             out.hooked = true;
@@ -288,7 +293,6 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
             out.ok = true;
             return out;
         }
-        bool fits = full ? next >= -(int64_t(1) << (bits - 1)) && next < (int64_t(1) << bits) : fits_signed(next, bits);
         if (!fits) {
             std::snprintf(text, sizeof text, "the new immediate 0x%llx does not fit %u bits", (unsigned long long)next, bits);
             return fail(out, text);
@@ -303,6 +307,60 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
     }
     }
     return fail(out, "has an unknown field");
+}
+
+// How a plan's writes went: done, or the stage and the accessor that failed, after everything before it was undone
+// (restored false when an undo failed too, which leaves the game half patched).
+struct Committed {
+    enum class Stage : uint8_t { done, freeze, write, enable } stage = Stage::done;
+    size_t at = 0;
+    bool restored = true;
+    explicit operator bool() const { return stage == Stage::done; }
+};
+
+// Writes a plan, all or nothing. Frozen: every in-place accessor in order (Ops::write keeps the bytes it replaces);
+// thawed: every hooked accessor's hook enabled, each enable trapping the threads itself. A failed write puts the
+// writes before it back while still frozen; a failed enable disables the hooks enabled before it, then freezes again
+// and puts every in-place write back. Ops: freeze() -> bool (true once every other thread is held), thaw(),
+// write(i) -> bool, restore(i) -> bool, enable(i) -> bool, disable(i); hooked[i] is accessor i's kind.
+template <class Ops> inline Committed commit(Ops &ops, std::span<const bool> hooked)
+{
+    Committed c;
+    size_t n = hooked.size();
+    auto undo_writes = [&](size_t upto) {
+        bool ok = true;
+        for (size_t i = upto; i-- > 0;)
+            if (!hooked[i])
+                ok = ops.restore(i) && ok;
+        return ok;
+    };
+    if (!ops.freeze()) {
+        ops.thaw();
+        c.stage = Committed::Stage::freeze;
+        return c;
+    }
+    for (size_t i = 0; i < n; i++)
+        if (!hooked[i] && !ops.write(i)) {
+            c.stage = Committed::Stage::write;
+            c.at = i;
+            c.restored = undo_writes(i);
+            ops.thaw();
+            return c;
+        }
+    ops.thaw();
+    for (size_t i = 0; i < n; i++) {
+        if (!hooked[i] || ops.enable(i))
+            continue;
+        c.stage = Committed::Stage::enable;
+        c.at = i;
+        for (size_t j = i; j-- > 0;)
+            if (hooked[j])
+                ops.disable(j);
+        c.restored = ops.freeze() && undo_writes(n);
+        ops.thaw();
+        return c;
+    }
+    return c;
 }
 
 }

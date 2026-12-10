@@ -14,6 +14,10 @@
 // its new displacement or immediate and run from a core stub that an inline hook at the site jumps to (relocate.cpp).
 // This header holds the decoder and encoder work, with no Windows calls, so the host unit test runs it: with_disp and
 // with_imm build the re-encoded instruction, span checks what the hook's 5-byte jump covers inside the site's function.
+// The stubs are VirtualAlloc'd anywhere in the address space, not near the image: that is safe only because a stub
+// holds nothing position-dependent. with_disp refuses a rip-relative operand, with_imm a relative immediate, and the
+// stub returns through an absolute jump; the covered instructions that may be rip-relative run in the hook's own
+// trampoline, which safetyhook allocates within reach and re-encodes.
 namespace swofty_core::capacity::hooked {
 
 inline constexpr size_t JUMP = 5;
