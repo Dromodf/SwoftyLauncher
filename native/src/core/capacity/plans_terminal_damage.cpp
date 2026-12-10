@@ -29,10 +29,12 @@
 // 27th into the extension. Car_TerminalDamage_UpdateVehicle (the record index in dl) compares the index with the total
 // (ext_count) and takes the record's offset from an imul the stub raises by the gap from record 27 on (ext_index); the
 // record pointer and every record field it reads come from that product. The retire flow in Sess_InGameRace_Update
-// reads a vehicle's record state the same way (count compare, then an imul by the stride) to put a car whose record says
-// 4 on its watch list and to retire one whose record says 5, so cars past the 27th retire on terminal damage as the
-// game's do. Nothing touches a system the ready hook did not zero (cap::ext::latest), and the plan is refused when the
-// guard is turned off or its site does not resolve, since nothing would keep the total then.
+// reads a vehicle's record state the same way (count compare, then an imul by the stride) to put a car whose record
+// says 4 on its watch list and to retire one whose record says 5, so cars past the 27th retire on terminal damage as
+// the game's do, and the AI pit calls (Sess_RaceStrategy_UpdateVehicle, and Game_AiPitDecision_UpdateDroppedPlayerCar
+// for a dropped online player's car) read its part states to pit a car with a part in state 3. Nothing touches a system
+// the ready hook did not zero (cap::ext::latest), and the plan is refused when the guard is turned off or its site does
+// not resolve, since nothing would keep the total then.
 //
 // SWOFTY_CAP_TERMINAL_DAMAGE=0 turns it off; the guard then keeps the records past the 27th in the core, where the game
 // does not read them.
@@ -91,6 +93,26 @@ constexpr cap::FnAt AT_142D62CB1[] = {{cap::Build::kb, 0xf41, "486bcb70"},
                                       {cap::Build::ea, 0xf41, "486bcb70"},
                                       {cap::Build::ea_1_0_145, 0xf41, "486bcb70"}};
 static_assert(cap::fn_table_ok(AT_142D62CB1));
+constexpr cap::FnAt AT_14369E552[] = {{cap::Build::kb, 0x1842, "493990200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x1842, "493990200c0000"},
+                                      {cap::Build::ea, 0x1842, "493990200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x1842, "493990200c0000"}};
+static_assert(cap::fn_table_ok(AT_14369E552));
+constexpr cap::FnAt AT_14369E55F[] = {{cap::Build::kb, 0x184f, "4c6bca70"},
+                                      {cap::Build::steam_1_0_145, 0x184f, "4c6bca70"},
+                                      {cap::Build::ea, 0x184f, "4c6bca70"},
+                                      {cap::Build::ea_1_0_145, 0x184f, "4c6bca70"}};
+static_assert(cap::fn_table_ok(AT_14369E55F));
+constexpr cap::FnAt AT_143690BB1[] = {{cap::Build::kb, 0x6c1, "493990200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x6c1, "493990200c0000"},
+                                      {cap::Build::ea, 0x6c1, "493990200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x6c1, "493990200c0000"}};
+static_assert(cap::fn_table_ok(AT_143690BB1));
+constexpr cap::FnAt AT_143690BBA[] = {{cap::Build::kb, 0x6ca, "486bd270"},
+                                      {cap::Build::steam_1_0_145, 0x6ca, "486bd270"},
+                                      {cap::Build::ea, 0x6ca, "486bd270"},
+                                      {cap::Build::ea_1_0_145, 0x6ca, "486bd270"}};
+static_assert(cap::fn_table_ok(AT_143690BBA));
 
 constexpr Accessor ACCESSORS[] = {
     {"site_Car_TerminalDamage_SystemSize", cap::Field::imm, 0xfa0},
@@ -118,6 +140,22 @@ constexpr Accessor ACCESSORS[] = {
      .field = cap::Field::ext_index,
      .old_value = 0x70,
      .fn = {"Sess_InGameRace_Update", AT_142D62CB1}},
+    {.site = "Sess_RaceStrategy_UpdateVehicle+0x1842",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_RaceStrategy_UpdateVehicle", AT_14369E552}},
+    {.site = "Sess_RaceStrategy_UpdateVehicle+0x184f",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_RaceStrategy_UpdateVehicle", AT_14369E55F}},
+    {.site = "Game_AiPitDecision_UpdateDroppedPlayerCar+0x6c1",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Game_AiPitDecision_UpdateDroppedPlayerCar", AT_143690BB1}},
+    {.site = "Game_AiPitDecision_UpdateDroppedPlayerCar+0x6ca",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Game_AiPitDecision_UpdateDroppedPlayerCar", AT_143690BBA}},
 };
 static_assert(td::SYSTEM_SIZE == 0xfa0 && td::COUNT == 0xc20 && td::RECORD == 0x70);
 

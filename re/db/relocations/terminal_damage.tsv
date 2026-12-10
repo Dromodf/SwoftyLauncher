@@ -24,3 +24,19 @@ va	field	old	new	site	section	evidence	notes
 0x142d62cb1	fsite	0xf41	486bcb70	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142d64300	
 0x142d62cb1	fsite	0xf41	486bcb70	ea	.xtls	scan:relocations.py fsites, start 0x142d55ab0	
 0x142d62cb1	fsite	0xf41	486bcb70	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142d58040	
+0x14369e552	ext_count	0xc20		Sess_RaceStrategy_UpdateVehicle+0x1842	.xtls	decomp:re/decomp/14369cd10.c;xref:0x14369e559	AI damage pits: cmp [r8+0xc20], rdx, the vehicle id (strategy +0xc4) against the record count (r8 = [[strategy+0x10]+0xb8], the terminal damage system), jbe 0x14369e6f3 when it has no record
+0x14369e552	fsite	0x1842	493990200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14369f2a0	
+0x14369e552	fsite	0x1842	493990200c0000	ea	.xtls	scan:relocations.py fsites, start 0x14368cf50	
+0x14369e552	fsite	0x1842	493990200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14368f4e0	
+0x14369e55f	ext_index	0x70		Sess_RaceStrategy_UpdateVehicle+0x184f	.xtls	decomp:re/decomp/14369cd10.c;xref:0x14369e563,0x14369e566	AI damage pits: imul r9, rdx, 0x70; add r8, r9; add r8, 0x60, then the part states at [r8], [r8+4], ... compared with 3 (pit for damage) read through the product
+0x14369e55f	fsite	0x184f	4c6bca70	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14369f2a0	
+0x14369e55f	fsite	0x184f	4c6bca70	ea	.xtls	scan:relocations.py fsites, start 0x14368cf50	
+0x14369e55f	fsite	0x184f	4c6bca70	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14368f4e0	
+0x143690bb1	ext_count	0xc20		Game_AiPitDecision_UpdateDroppedPlayerCar+0x6c1	.xtls	decomp:re/decomp/1436904f0.c;xref:0x143690bb8	dropped player car pits: cmp [r8+0xc20], rdx, the vehicle id (+0xc4) against the record count (r8 = [rcx+0xb8]), jbe 0x143690c0f when it has no record
+0x143690bb1	fsite	0x6c1	493990200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x143692a80	
+0x143690bb1	fsite	0x6c1	493990200c0000	ea	.xtls	scan:relocations.py fsites, start 0x143680730	
+0x143690bb1	fsite	0x6c1	493990200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x143682cc0	
+0x143690bba	ext_index	0x70		Game_AiPitDecision_UpdateDroppedPlayerCar+0x6ca	.xtls	decomp:re/decomp/1436904f0.c;xref:0x143690bbe,0x143690bc1	dropped player car pits: imul rdx, rdx, 0x70; add rdx, r8; add rdx, 0x60, then the part states compared with 3 read through the product
+0x143690bba	fsite	0x6ca	486bd270	steam-26566308	.xtls	scan:relocations.py fsites, start 0x143692a80	
+0x143690bba	fsite	0x6ca	486bd270	ea	.xtls	scan:relocations.py fsites, start 0x143680730	
+0x143690bba	fsite	0x6ca	486bd270	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x143682cc0	
