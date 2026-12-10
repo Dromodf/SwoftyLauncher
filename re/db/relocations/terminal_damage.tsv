@@ -40,3 +40,59 @@ va	field	old	new	site	section	evidence	notes
 0x143690bba	fsite	0x6ca	486bd270	steam-26566308	.xtls	scan:relocations.py fsites, start 0x143692a80	
 0x143690bba	fsite	0x6ca	486bd270	ea	.xtls	scan:relocations.py fsites, start 0x143680730	
 0x143690bba	fsite	0x6ca	486bd270	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x143682cc0	
+0x1403ba38d	ext_count	0xc20		Game_PitStopLogic_StateInGarage+0x6d	.xtls	decomp:re/decomp/1403ba320.c;xref:0x1403ba394	front wing stop: cmp [rcx+0xc20], rbx, the vehicle id against the record count (rcx = [[[x+0x3c0]+0x98]+0x2d8], the terminal damage system), jbe 0x1403ba39f when it has no record
+0x1403ba38d	fsite	0x6d	483999200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1403ba360	
+0x1403ba38d	fsite	0x6d	483999200c0000	ea	.xtls	scan:relocations.py fsites, start 0x1403baa60	
+0x1403ba38d	fsite	0x6d	483999200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1403baaa0	
+0x1403ba396	ext_index	0x70		Game_PitStopLogic_StateInGarage+0x76	.xtls	decomp:re/decomp/1403ba320.c;xref:0x1403ba39a	front wing stop: imul rdx, rbx, 0x70; mov r14d, [rcx+rdx+0x78] reads the front wing level (record +0x28) through the product
+0x1403ba396	fsite	0x76	486bd370	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1403ba360	
+0x1403ba396	fsite	0x76	486bd370	ea	.xtls	scan:relocations.py fsites, start 0x1403baa60	
+0x1403ba396	fsite	0x76	486bd370	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1403baaa0	
+0x1434bdec9	ext_count	0xc20		Car_Tyre_ChangeToNextCompound+0x169	.xtls	decomp:re/decomp/1434bdd60.c;xref:0x1434bded0	pit stop tyre and wing change: cmp [r8+0xc20], rsi, the vehicle id against the record count (r8 = [[rdi+0xae8]+0x2d8]), jbe 0x1434bdedb when it has no record
+0x1434bdec9	fsite	0x169	4939b0200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434c02e0	
+0x1434bdec9	fsite	0x169	4939b0200c0000	ea	.xtls	scan:relocations.py fsites, start 0x1434ae090	
+0x1434bdec9	fsite	0x169	4939b0200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434b0610	
+0x1434bded2	ext_index	0x70		Car_Tyre_ChangeToNextCompound+0x172	.xtls	decomp:re/decomp/1434bdd60.c;xref:0x1434bded6	pit stop tyre and wing change: imul rax, rsi, 0x70; mov eax, [r8+rax+0x78] reads the front wing level through the product
+0x1434bded2	fsite	0x172	486bc670	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434c02e0	
+0x1434bded2	fsite	0x172	486bc670	ea	.xtls	scan:relocations.py fsites, start 0x1434ae090	
+0x1434bded2	fsite	0x172	486bc670	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434b0610	
+0x1434b9fe2	ext_count	0xc20		Game_PitLane_HoldInGarage+0x1c02	.xtls	decomp:re/decomp/1434b83e0.c;xref:0x1434b9fe9	garage hold: cmp [r8+0xc20], r9, the vehicle id ([rsp+0x50]) against the record count (r8 = [[rsi+0xae8]+0x2d8]), jbe 0x1434b9ff6 when it has no record
+0x1434b9fe2	fsite	0x1c02	4d3988200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434ba960	
+0x1434b9fe2	fsite	0x1c02	4d3988200c0000	ea	.xtls	scan:relocations.py fsites, start 0x1434a8710	
+0x1434b9fe2	fsite	0x1c02	4d3988200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434aac90	
+0x1434b9feb	ext_index	0x70		Game_PitLane_HoldInGarage+0x1c0b	.xtls	decomp:re/decomp/1434b83e0.c;xref:0x1434b9ff1	garage hold: imul rcx, [rsp+0x50], 0x70 (memory source; the stub runs it before it moves rsp); mov ecx, [r8+rcx+0x78] reads the front wing level through the product
+0x1434b9feb	fsite	0x1c0b	486b4c245070	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1434ba960	
+0x1434b9feb	fsite	0x1c0b	486b4c245070	ea	.xtls	scan:relocations.py fsites, start 0x1434a8710	
+0x1434b9feb	fsite	0x1c0b	486b4c245070	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1434aac90	
+0x142f2293d	ext_count	0xc20		Sess_SafetyCar_OnLapChanged+0x57d	.xtls	decomp:re/decomp/142f223c0.c;xref:0x142f22944	safety car lap: cmp [r10+0xc20], rdx, the vehicle id against the record count (r10 = [[rax+0x30]+0x2d8]), jbe 0x142f2294f when it has no record
+0x142f2293d	fsite	0x57d	493992200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142f24950	
+0x142f2293d	fsite	0x57d	493992200c0000	ea	.xtls	scan:relocations.py fsites, start 0x142f163a0	
+0x142f2293d	fsite	0x57d	493992200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142f18930	
+0x142f22946	ext_index	0x70		Sess_SafetyCar_OnLapChanged+0x586	.xtls	decomp:re/decomp/142f223c0.c;xref:0x142f2294a	safety car lap: imul r8, rdx, 0x70; mov r8d, [r10+r8+0x78] reads the front wing level through the product
+0x142f22946	fsite	0x586	4c6bc270	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142f24950	
+0x142f22946	fsite	0x586	4c6bc270	ea	.xtls	scan:relocations.py fsites, start 0x142f163a0	
+0x142f22946	fsite	0x586	4c6bc270	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142f18930	
+0x14063eb0c	ext_count	0xc20		Ai_Job_UpdateCarsParallel+0x79c	.xtls	decomp:re/decomp/14063e370.c;xref:0x14063eb13	AI car job: cmp [rcx+0xc20], rax, the vehicle id against the record count (rcx = [r12+0xa0]), jbe 0x14063eb21 when it has no record
+0x14063eb0c	fsite	0x79c	483981200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14063e3b0	
+0x14063eb0c	fsite	0x79c	483981200c0000	ea	.xtls	scan:relocations.py fsites, start 0x14063ed80	
+0x14063eb0c	fsite	0x79c	483981200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14063edc0	
+0x14063eb15	ext_index	0x70		Ai_Job_UpdateCarsParallel+0x7a5	.xtls	decomp:re/decomp/14063e370.c;xref:0x14063eb19	AI car job: imul r8, rax, 0x70; mov r8d, [rcx+r8+0xb8] reads the record state (+0x68) through the product
+0x14063eb15	fsite	0x7a5	4c6bc070	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14063e3b0	
+0x14063eb15	fsite	0x7a5	4c6bc070	ea	.xtls	scan:relocations.py fsites, start 0x14063ed80	
+0x14063eb15	fsite	0x7a5	4c6bc070	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14063edc0	
+0x14063eb25	ext_count	0xc20		Ai_Job_UpdateCarsParallel+0x7b5	.xtls	decomp:re/decomp/14063e370.c;xref:0x14063eb2c	AI car job: the same compare again before the front wing level, jbe 0x14063eb36
+0x14063eb25	fsite	0x7b5	483981200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14063e3b0	
+0x14063eb25	fsite	0x7b5	483981200c0000	ea	.xtls	scan:relocations.py fsites, start 0x14063ed80	
+0x14063eb25	fsite	0x7b5	483981200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14063edc0	
+0x14063eb2e	ext_index	0x70		Ai_Job_UpdateCarsParallel+0x7be	.xtls	decomp:re/decomp/14063e370.c;xref:0x14063eb32	AI car job: imul rdx, rax, 0x70; mov edx, [rcx+rdx+0x78] reads the front wing level (+0x28) through the product
+0x14063eb2e	fsite	0x7be	486bd070	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14063e3b0	
+0x14063eb2e	fsite	0x7be	486bd070	ea	.xtls	scan:relocations.py fsites, start 0x14063ed80	
+0x14063eb2e	fsite	0x7be	486bd070	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14063edc0	
+0x14063eb3c	ext_count	0xc20		Ai_Job_UpdateCarsParallel+0x7cc	.xtls	decomp:re/decomp/14063e370.c;xref:0x14063eb43	AI car job: the same compare again before record +0x20, jbe 0x14063eb4d
+0x14063eb3c	fsite	0x7cc	483981200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14063e3b0	
+0x14063eb3c	fsite	0x7cc	483981200c0000	ea	.xtls	scan:relocations.py fsites, start 0x14063ed80	
+0x14063eb3c	fsite	0x7cc	483981200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14063edc0	
+0x14063eb45	ext_index	0x70		Ai_Job_UpdateCarsParallel+0x7d5	.xtls	decomp:re/decomp/14063e370.c;xref:0x14063eb49	AI car job: imul rax, rax, 0x70; mov edx, [rcx+rax+0x70] reads record +0x20 through the product
+0x14063eb45	fsite	0x7d5	486bc070	steam-26566308	.xtls	scan:relocations.py fsites, start 0x14063e3b0	
+0x14063eb45	fsite	0x7d5	486bc070	ea	.xtls	scan:relocations.py fsites, start 0x14063ed80	
+0x14063eb45	fsite	0x7d5	486bc070	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x14063edc0	
