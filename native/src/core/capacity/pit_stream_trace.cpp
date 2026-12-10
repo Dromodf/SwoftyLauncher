@@ -1,5 +1,6 @@
 #include "core/capacity/plans_pit.hpp"
 #include "core/capacity/relocate.hpp"
+#include "core/diagnostics/field_census.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -22,7 +23,9 @@
 // system plan applied) before and after, and the crew ready flags (record +0x104) of the 27 stock records before and
 // after. Each write logs the field when it changes: the vehicle list's count, the safety car's vehicle id (its record
 // has garage index 99) and every record's garage index. The hooks change nothing; they go on at commit, after the
-// relocation plans wrote their bytes.
+// relocation plans wrote their bytes. With SWOFTY_FIELD_CENSUS set as well, each write publishes the system's
+// VehicleHelperSystem (+0x298) under the census key `vhs`, so `vhs:@vhs:0x178:0x410` watches the range lane pit's
+// helper plan moves.
 
 namespace {
 
@@ -42,6 +45,7 @@ constexpr uint32_t READ_LINES = 16;
 constexpr uint32_t VEHICLE_LIST = 0x2a8;
 constexpr uint32_t GARAGE_INDEX = 0xe0;
 constexpr int32_t SAFETY_CAR_GARAGE = 99;
+constexpr uint32_t HELPER = 0x298;
 
 safetyhook::InlineHook h_write;
 safetyhook::InlineHook h_read;
@@ -56,6 +60,7 @@ SRWLOCK lock = SRWLOCK_INIT;
 uintptr_t exe = 0;
 uint32_t reads = 0;
 uint64_t field_seen = ~0ull;
+bool census = false;
 
 uint8_t *bytes(void *p) { return static_cast<uint8_t *>(p); }
 
@@ -176,6 +181,8 @@ uint64_t write_entry(void *self, void *stream)
     uint64_t r = h_write.call<uint64_t>(self, stream);
     note(0, stream, before);
     field(bytes(self) - BASE_OFFSET);
+    if (census)
+        runtime::field_census::publish("vhs", at<void *>(bytes(self) - BASE_OFFSET, HELPER));
     return r;
 }
 
@@ -232,11 +239,13 @@ void pit_stream_trace_setup()
     if (!n || n >= sizeof v || std::strcmp(v, "1"))
         return;
     exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    census = runtime::field_census::requested();
     bool w = place(h_write, WRITE, reinterpret_cast<void *>(&write_entry));
     bool r = place(h_read, READ, reinterpret_cast<void *>(&read_entry));
-    swofty::log("[pit] stream trace (SWOFTY_PIT_STREAM_TRACE=1): write %s, read %s; system plan %s, manager plan %s",
+    swofty::log("[pit] stream trace (SWOFTY_PIT_STREAM_TRACE=1): write %s, read %s; system plan %s, manager plan %s; "
+                "census key vhs %s",
                 w ? "on" : "off", r ? "on" : "off", cap::applied(pit::system_plan) ? "applied" : "not applied",
-                cap::applied(pit::manager_plan) ? "applied" : "not applied");
+                cap::applied(pit::manager_plan) ? "applied" : "not applied", census ? "published" : "off");
 }
 
 }
