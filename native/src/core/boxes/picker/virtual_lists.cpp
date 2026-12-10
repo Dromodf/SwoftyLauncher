@@ -220,6 +220,30 @@ void restore()
     put_back_drs();
 }
 
+// SWOFTY_RECOMPOSE_AT_PRESS=<entrant list>:<piece list>, for the test box: a press of that composed box composes it
+// again at once with the piece in place of its last list (logic::swap_in_piece with no group), the call a team select
+// pick of a model outside the field makes, so the pick's grid can be driven without the pick's screen.
+static void recompose_at_press(const char *list)
+{
+    char v[256] = {};
+    DWORD n = GetEnvironmentVariableA("SWOFTY_RECOMPOSE_AT_PRESS", v, sizeof v);
+    if (!n || n >= sizeof v)
+        return;
+    std::string want(v, n);
+    size_t colon = want.find(':');
+    if (colon == std::string::npos || want.compare(0, colon, list) != 0)
+        return;
+    std::string piece = want.substr(colon + 1), why = "no lists";
+    size_t at = std::string::npos;
+    auto lists = logic::swap_in_piece(
+        swofty_core::apply::content::composed_lists(list).lists, piece,
+        [](const std::string &, const std::string &) { return false; }, at);
+    if (at != std::string::npos && recompose(list, lists, why))
+        why = "composed again";
+    swofty::log("[era] %s pressed: SWOFTY_RECOMPOSE_AT_PRESS puts %s in place %lld: %s", list, piece.c_str(),
+                at == std::string::npos ? -1ll : (long long)at, why.c_str());
+}
+
 void narrow(void *mode, const char *list)
 {
     restore_lists();
@@ -282,8 +306,10 @@ void narrow(void *mode, const char *list)
             else if (!ok && virtual_lists.virtual_lines.note())
                 swofty::log("[era] %s pressed: its from_lists could not be read (%s); it keeps its own entrants", list,
                             why.c_str());
-            if (ok)
+            if (ok) {
                 filled.label = list;
+                recompose_at_press(list);
+            }
         }
         Narrowed &n = picker.narrowed[picker.narrowed_count++];
         n.setup = setup;
@@ -315,6 +341,47 @@ void narrow(void *mode, const char *list)
     apply_box_options(list);
     apply_grid(t, list);
     apply_quali_tyres(t, list);
+}
+
+// Composes the pressed box `list` again from `lists` in place of its record's from_lists, for a pick at its team
+// select of a piece outside the field (logic::swap_in_piece): the press's parse and seating, into the list the press
+// filled, so the box keeps its own stat id, season and world. The record is left as it is, so the next press reads its
+// own grid again. False keeps the pressed grid; why says why.
+bool recompose(const char *list, const std::vector<std::string> &lists, std::string &why)
+{
+    if (!list || !filled.host || filled.label != list) {
+        why = "it is not the pressed box";
+        return false;
+    }
+    if (!virtual_lists.parse_list_bound) {
+        why = "the entrant list parser is not bound";
+        return false;
+    }
+    auto composition = swofty_core::apply::content::composed_lists(list);
+    composition.lists = lists;
+    const std::string row = virtual_row(list);
+    std::vector<std::string> rows = press_rows(list, composition, row);
+    if (rows.empty() || (!row.empty() && rows.size() == 1 && rows[0] == row)) {
+        why = "none of its lists is a virtual list";
+        return false;
+    }
+    void *host = filled.host;
+    std::optional<OwnSeats> own_seats;
+    if (composition.drivers_by_seat) {
+        if (row.empty())
+            own_seats = seats_of(std::string("own ") + list, filled.own.data());
+        else if (!(own_seats = row_seats(row, why)) && virtual_lists.virtual_lines.note())
+            swofty::log("[era] %s picked: its own row could not be read for its drivers (%s); the composed lists keep theirs",
+                        list, why.c_str());
+    }
+    if (!fill_virtual(host, rows, why, own_seats ? &*own_seats : nullptr)) {
+        swofty::log("[era] %s picked: from_lists could not be read (%s); the pressed grid stays", list, why.c_str());
+        return false;
+    }
+    filled.label = list;
+    swofty::log("[era] %s picked: from_lists %s read into %s (%lld cars)", list, filled.row.c_str(),
+                row.empty() ? list : VIRTUAL_HOST, (long long)list_cars(host).cars);
+    return true;
 }
 
 // Ends the Time Trial hold, putting the Time Trial cuts back before the swap (logic::end_hold); `cuts` puts them back

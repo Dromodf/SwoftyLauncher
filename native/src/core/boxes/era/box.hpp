@@ -172,4 +172,25 @@ std::vector<std::string> press_rows(const std::vector<std::string> &named, RowOf
     return rows;
 }
 
+// The from_lists of a composed box after the player picks the one-team piece `picked` (content.package "piece": true)
+// at its team select: a piece the lists already name stays where it is; otherwise it takes the place of the first
+// named piece in its group (same_group(named, picked), e.g. the same make), else of the last. at is the picked piece's
+// place in the result, the composed team the player joins; npos with no lists or no pick, which come back as they are.
+template <class SameGroup>
+std::vector<std::string> swap_in_piece(std::vector<std::string> lists, const std::string &picked, SameGroup same_group,
+                                       size_t &at)
+{
+    at = std::string::npos;
+    if (lists.empty() || picked.empty())
+        return lists;
+    if (auto named = std::find(lists.begin(), lists.end(), picked); named != lists.end()) {
+        at = size_t(named - lists.begin());
+        return lists;
+    }
+    auto group = std::find_if(lists.begin(), lists.end(), [&](const std::string &named) { return same_group(named, picked); });
+    at = group != lists.end() ? size_t(group - lists.begin()) : lists.size() - 1;
+    lists[at] = picked;
+    return lists;
+}
+
 }
