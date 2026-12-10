@@ -601,6 +601,7 @@ inline constexpr fn<"Car_TerminalDamage_UpdateVehicle", Car_TerminalDamage_Updat
 inline constexpr address<"Car_Tuning_SetChassisZCom"> Car_Tuning_SetChassisZCom{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetEngineBrakingAndRadiator"> Car_Tuning_SetEngineBrakingAndRadiator{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetFinalDrive"> Car_Tuning_SetFinalDrive{}; // L2 experimental
+inline constexpr address<"Car_TyreDamageMonitor_Update"> Car_TyreDamageMonitor_Update{}; // L2 experimental
 using Car_TyreDeformation_CreateTyreBody_t = void(void *tyreDef, uint32_t tyre);
 inline constexpr fn<"Car_TyreDeformation_CreateTyreBody", Car_TyreDeformation_CreateTyreBody_t> Car_TyreDeformation_CreateTyreBody{}; // L2 experimental
 inline constexpr address<"Car_TyreSystem_PitstopComplete"> Car_TyreSystem_PitstopComplete{}; // L2 experimental
@@ -657,7 +658,10 @@ inline constexpr site<"site_Car_LiveCarBuilt"> site_Car_LiveCarBuilt{}; // L3 st
 inline constexpr site<"site_Car_RearWingRenderFraction"> site_Car_RearWingRenderFraction{}; // L2 experimental
 inline constexpr site<"site_Car_RegisterVehicleId"> site_Car_RegisterVehicleId{}; // L3 experimental
 inline constexpr site<"site_Car_SetupTuningApplied"> site_Car_SetupTuningApplied{}; // L3 stable
+inline constexpr site<"site_Car_TerminalDamage_MessageCheck"> site_Car_TerminalDamage_MessageCheck{}; // L2 experimental
 inline constexpr site<"site_Car_TerminalDamage_RecordAppend"> site_Car_TerminalDamage_RecordAppend{}; // L2 experimental
+inline constexpr site<"site_Car_TerminalDamage_SystemReady"> site_Car_TerminalDamage_SystemReady{}; // L2 experimental
+inline constexpr site<"site_Car_TerminalDamage_SystemSize"> site_Car_TerminalDamage_SystemSize{}; // L2 experimental
 inline constexpr site<"site_Car_UpgradeSectionApplyCall"> site_Car_UpgradeSectionApplyCall{}; // L2 experimental
 inline constexpr site<"site_Car_VehicleTableRemove"> site_Car_VehicleTableRemove{}; // L3 stable
 inline constexpr vtable<"vt_Car_SystemsContainer", 1> vt_Car_SystemsContainer{}; // L2 experimental
