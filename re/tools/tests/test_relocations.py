@@ -1,0 +1,125 @@
+import contextlib, io, os, struct, sys, tempfile, unittest
+from types import SimpleNamespace
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, TOOLS)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import capstone  # noqa: F401
+except ImportError:
+    raise unittest.SkipTest('capstone is required')
+import relocations  # noqa: E402
+from test_bindverify import CODE, DATA, RWX, page, pe  # noqa: E402
+
+BASE = 0x140000000
+SIZE = 0x1000          # mov edx, 0x290
+STORE = 0x1010         # mov [rsi+rcx*8+0xb0], rax
+COUNT = 0x1020         # mov eax, [rbx+0x180]
+BOUND = 0x1030         # cmp dl, 0x1a
+SMALL = 0x1040         # mov rax, [rbx+0x68]
+GLOBAL = 0x1050        # mov rax, [rip+...] -> 0x3010
+INDIRECT = 0x1060      # mov eax, [rcx]
+DATA1 = 0x2000         # mov eax, [rbx+0x180] in writable code
+
+
+def image():
+    rip = struct.pack('<i', 0x3010 - (GLOBAL + 7))
+    xtls = page((SIZE - 0x1000, bytes.fromhex('ba90020000')),
+                (STORE - 0x1000, bytes.fromhex('488984ceb0000000')),
+                (COUNT - 0x1000, bytes.fromhex('8b8380010000')),
+                (BOUND - 0x1000, bytes.fromhex('80fa1a')),
+                (SMALL - 0x1000, bytes.fromhex('488b4368')),
+                (GLOBAL - 0x1000, bytes.fromhex('488b05') + rip),
+                (INDIRECT - 0x1000, bytes.fromhex('8b01')))
+    data1 = page((0, bytes.fromhex('8b8380010000')))
+    return pe({'.xtls': (0x1000, CODE, xtls), '.data1': (0x2000, RWX, data1), '.rdata': (0x3000, DATA, page())})
+
+
+def tsv(rows):
+    head = '\t'.join(relocations.COLUMNS)
+    return head + '\n' + ''.join('\t'.join(r) + '\n' for r in rows)
+
+
+class Relocations(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.exe = os.path.join(self.dir.name, 'F1_25.exe')
+        with open(self.exe, 'wb') as f:
+            f.write(image())
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write(self, name, text):
+        path = os.path.join(self.dir.name, name)
+        with open(path, 'w') as f:
+            f.write(text)
+        return path
+
+    def run_cmd(self, fn, **kw):
+        out = io.StringIO()
+        code = 0
+        with contextlib.redirect_stdout(out):
+            try:
+                fn(SimpleNamespace(**kw))
+            except SystemExit as e:
+                code = e.code or 0
+        return code, out.getvalue()
+
+    def test_check_passes_rows_that_match_the_build(self):
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + SIZE), 'imm', '0x290', '', '', '.xtls', 'scan', 'allocation size'],
+            [hex(BASE + COUNT), 'disp', '0x180', '', '', '.xtls', 'scan', 'count'],
+            [hex(BASE + BOUND), 'imm', '0x1a', 'VEHICLES - 1', '', '.xtls', 'scan', 'bound'],
+            [hex(BASE + GLOBAL), 'rip', '0x10', '', '', '.xtls', 'scan', 'global'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.exe)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count('ok  '), 4)
+
+    def test_check_refuses_wrong_values_writable_code_and_indirect_rows(self):
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + COUNT), 'disp', '0x188', '', '', '.xtls', 'scan', 'wrong displacement'],
+            [hex(BASE + SMALL), 'disp', '0x68', '', '', '.xtls', 'scan', 'a disp8 listed as disp'],
+            [hex(BASE + BOUND), 'imm', '0x1b', '', '', '.xtls', 'scan', 'wrong bound'],
+            [hex(BASE + DATA1), 'disp', '0x180', '', '', '.data1', 'scan', 'writable code'],
+            [hex(BASE + INDIRECT), 'indirect', '0x0', '', '', '.xtls', 'census:x', 'through a pointer'],
+            [hex(BASE + STORE), 'rip', '0x0', '', '', '.xtls', 'scan', 'not rip-relative'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_check, tsv=path, kb=self.exe)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count('FAIL'), 6, out)
+        self.assertIn('never patched', out)
+        self.assertIn('not a disp32 of 0x68', out)
+
+    def test_emit_writes_the_accessor_table(self):
+        path = self.write('plan.tsv', tsv([
+            [hex(BASE + SIZE), 'imm', '0x290', '', 'site_Game_VehicleSystem_AllocSize', '.xtls', 'scan', ''],
+            [hex(BASE + BOUND), 'imm', '0x1a', 'VEHICLES - 1', '', '.xtls', 'scan', ''],
+            [hex(BASE + INDIRECT), 'indirect', '0x0', '', '', '.xtls', 'census:x', 'through a pointer'],
+        ]))
+        code, out = self.run_cmd(relocations.cmd_emit, tsv=path)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], '    {"site_Game_VehicleSystem_AllocSize", cap::Field::imm, 0x290},')
+        self.assertEqual(lines[1], f'    {{"<site for {hex(BASE + BOUND)}>", cap::Field::imm, 0x1a, cap::VEHICLES - 1}},')
+        self.assertTrue(lines[2].startswith('// '))
+
+    def test_census_rows_from_a_loader_log(self):
+        log = self.write('loader.log', ''.join([
+            f'[census] vehsys +0x180 read at 0x{BASE + COUNT:x} (F1_25.exe+0x{COUNT:x}), 3 hits so far\n',
+            f'[census] vehsys +0x180 read at 0x{BASE + COUNT:x} (F1_25.exe+0x{COUNT:x}), 9 hits so far\n',
+            f'[census] vehsys +0xb8 write at 0x{BASE + STORE:x} (F1_25.exe+0x{STORE:x}), 1 hits so far\n',
+            f'[census] vehsys +0x68 read at 0x{BASE + SMALL:x} (F1_25.exe+0x{SMALL:x}), 1 hits so far\n',
+            f'[census] vehsys +0x1c0 read at 0x{BASE + INDIRECT:x} (F1_25.exe+0x{INDIRECT:x}), 2 hits so far\n',
+            '[census] vehsys +0x10 read at 0x7ff812340000 (ntdll.dll+0x40000), 1 hits so far\n',
+        ]))
+        code, out = self.run_cmd(relocations.cmd_census, log=log, exe=None, kb=self.exe, watch='vehsys', run_id='t1')
+        rows = [line.split('\t') for line in out.splitlines()[1:]]
+        got = {int(r[0], 16): (r[1], r[2]) for r in rows}
+        self.assertEqual(got, {BASE + STORE: ('disp', '0xb0'), BASE + COUNT: ('disp', '0x180'),
+                               BASE + SMALL: ('disp8', '0x68'), BASE + INDIRECT: ('indirect', '0x0')})
+        self.assertTrue(all(r[6] == 'census:t1' and r[5] == '.xtls' for r in rows))
+
+
+if __name__ == '__main__':
+    unittest.main()
