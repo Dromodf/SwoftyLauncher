@@ -1406,8 +1406,8 @@ mod career {
     use super::super::career::{
         CAREERS_EVERY, CAREERS_RETRY, CareerCard, CareerNow, Careers, Listing, Offer, Part, Pick,
         career_by_hand, career_code_hint, career_doing, career_member_word, career_meta, career_steps,
-        career_title, career_wait_lines, coop_about, coop_room_name, delete_question, delete_warning,
-        outdated_lines, pickable,
+        career_title, career_wait_lines, coop_room_name, delete_question, delete_warning, outdated_lines,
+        pickable,
     };
     use super::super::model::{
         StepCard, after_access_change, back_word, followed, form_on, is_coop_room, kept_form, race_settings,
@@ -2483,16 +2483,6 @@ mod career {
             hint.contains("opens Two Player Career by itself") && hint.contains("Press the career's card"),
             "the Co-op page's join popup says what the game does and what is left to the player: {hint}"
         );
-        let about = coop_about().join(" ");
-        for said in [
-            "Two Player Career",
-            "private",
-            "invite code",
-            "both need F1 25",
-            "its own addons",
-        ] {
-            assert!(about.contains(said), "the page says {said:?}");
-        }
     }
 }
 

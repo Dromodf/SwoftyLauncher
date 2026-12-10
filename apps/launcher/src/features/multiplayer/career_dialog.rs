@@ -302,15 +302,7 @@ impl Shell {
             _ => None,
         };
         dialog_card(600., p)
-            .child(self.career_head(
-                IconName::Trophy,
-                tr("New career").to_owned(),
-                Some(
-                    tr("Pick the kind of career. Your partner joins with the room's invite code.").to_owned(),
-                ),
-                p,
-                cx,
-            ))
+            .child(self.career_head(IconName::Trophy, tr("New career").to_owned(), None, p, cx))
             .child(body)
             .children(seasons)
             .children(season_blocked)

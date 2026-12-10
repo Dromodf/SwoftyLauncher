@@ -332,16 +332,6 @@ pub(crate) fn coop_room_name(player: Option<&str>) -> String {
     )
 }
 
-/// What the Co-op page says it is, under its two ways in.
-pub(crate) fn coop_about() -> [&'static str; 2] {
-    [
-        tr(
-            "Play F1 25's Two Player Career with a friend. The room is private: your partner joins with its invite code, and you both need F1 25.",
-        ),
-        tr("The career brings its own addons, and you both get them from the Addon Browser."),
-    ]
-}
-
 /// The other member of `career`: its partner for the player who started it, and the player who started it for
 /// its partner.
 fn partner(career: &Career) -> Option<&str> {
