@@ -202,6 +202,9 @@ void hub_tick();
 const SwoftyEra *era_table();
 // The era boxes the addons registered, in picker order.
 std::vector<era::Box> era_boxes();
+// Whether the registry holds an era.box record. Its applier registers the box after the window stage's mixin commit,
+// so the picker's hooks are offered on the record, not on the registered box.
+bool era_registry_boxes();
 const SwoftyRegistry *registry_table();
 int registry_write_reports();
 swofty_core::registry::Store &older_store();

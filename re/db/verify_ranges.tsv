@@ -19,3 +19,4 @@ first	last	owner	granted	notes
 270000	279999	gt3-v1	2026-12-10	the gt3 blind verifier (60-car capacity work): reads item rows only
 280000	280999	gt3-vp	2026-12-10	the gt3 blind verifier (gt3-v1) on its pit branch (feat/pit-capacity)
 281000	281999	gt3-vd	2026-12-10	the gt3 blind verifier (gt3-v1) on its terminal damage branch (feat/terminal-damage)
+282000	282999	gt3-vs	2026-12-10	the gt3 blind verifier (gt3-v1) on the terminal damage plan sites branch (re/terminal-damage-plan-sites)
