@@ -77,8 +77,11 @@ int32_t red_flag_option()
 LivePlayer live_player()
 {
     LivePlayer p;
-    const SwoftyLive *live = SwoftyCoreLive();
-    if (!live || !runtime::live_on())
+    const SwoftyLive *base = SwoftyCoreLive();
+    if (!base || !runtime::live_on())
+        return p;
+    const SwoftyLive *live = base->wide();
+    if (!live)
         return p;
     SwoftyLiveSession ses{};
     if (live->session(&ses) != SWOFTY_ASSET_OK) {

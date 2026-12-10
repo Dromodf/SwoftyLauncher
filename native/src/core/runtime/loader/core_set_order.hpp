@@ -32,6 +32,7 @@ enum class CoreSetId : uint8_t {
     pit_box,
     garage_slots,
     chassis_registry,
+    terminal_damage,
     standings_guard,
     ai_corner_guard,
     replay_grid_guard,
@@ -84,6 +85,10 @@ enum class CoreSetId : uint8_t {
     rolling_start,
     physics_ops,
     ai_vehicle_slots,
+    humans_first,
+    trackinfo_count,
+    param_studio_slots,
+    tow_pass,
     count,
 };
 
@@ -109,6 +114,7 @@ constexpr std::array<std::string_view, CORE_SET_COUNT> CORE_SET_NAMES = {
     "pit_box",
     "garage_slots",
     "chassis_registry",
+    "terminal_damage",
     "standings_guard",
     "ai_corner_guard",
     "replay_grid_guard",
@@ -161,6 +167,10 @@ constexpr std::array<std::string_view, CORE_SET_COUNT> CORE_SET_NAMES = {
     "rolling_start",
     "physics_ops",
     "ai_vehicle_slots",
+    "humans_first",
+    "trackinfo_count",
+    "param_studio_slots",
+    "tow_pass",
 };
 
 constexpr std::string_view core_set_name(CoreSetId id) { return CORE_SET_NAMES[size_t(id)]; }
@@ -196,6 +206,7 @@ constexpr std::array<CoreSetId, CORE_SET_COUNT - 1> COMMIT_ORDER = {
     CoreSetId::pit_box,
     CoreSetId::garage_slots,
     CoreSetId::chassis_registry,
+    CoreSetId::terminal_damage,
     CoreSetId::track_acclim,
     CoreSetId::audio_queue,
     CoreSetId::loading,
@@ -237,6 +248,10 @@ constexpr std::array<CoreSetId, CORE_SET_COUNT - 1> COMMIT_ORDER = {
     CoreSetId::rolling_start,
     CoreSetId::physics_ops,
     CoreSetId::ai_vehicle_slots,
+    CoreSetId::humans_first,
+    CoreSetId::trackinfo_count,
+    CoreSetId::param_studio_slots,
+    CoreSetId::tow_pass,
 };
 
 constexpr bool settles(CoreSetId id) { return id != CoreSetId::garage_placement; }
