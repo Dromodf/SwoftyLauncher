@@ -55,6 +55,9 @@ struct BoxInfo {
     std::string own_world;
     bool world_checked = false;
     std::vector<std::string> world_tracks;
+    // Whether the live database holds a package folder's AI difficulties at a track (live_difficulties); empty when
+    // the box was not read from the game.
+    std::function<bool(const std::string &folder, const std::string &code)> difficulties;
 };
 
 enum class Rule { none, time_trial, world, grid, ai, difficulties, offered, garages, career_only };
@@ -201,7 +204,8 @@ inline Fit fits(const BoxInfo &box, const BaseTrack &track, Mode mode, const Fac
         std::string folder = car.data.empty() ? car.folder + "/" + car.asset : car.data;
         if (tf->has_ai && !facts_has(tf->ai, folder))
             return fail(f, Rule::ai, 0, 0, car.team, "no AI data for " + folder + " (" + car.team + ")");
-        if (tf->has_difficulties && !facts_has(tf->ai_difficulties, car.folder))
+        if (tf->has_difficulties && !facts_has(tf->ai_difficulties, car.folder) &&
+            !(box.difficulties && box.difficulties(car.folder, track.code)))
             return fail(f, Rule::difficulties, 0, 0, car.folder, "no ai_track_difficulties for " + car.folder);
     }
     if (!tf->has_ai && !box.ai.empty())
@@ -281,6 +285,8 @@ struct ListDb {
     TextRead text;
     IntRead integer;
     RowFind row;
+    // True when the database holds the record, whatever its type (the AI difficulty fields are number lists).
+    std::function<bool(const std::string &key)> has;
 };
 
 // A row by index, the path the game itself reads (<table>.<row>_<i>): rows the core or an addon adds have no
@@ -365,6 +371,20 @@ inline std::string ai_data_of(const ListDb &db, const std::string &folder, const
     return rest;
 }
 
+// Whether a track's row in the database holds AI difficulties for a package folder (time or difficulty_ratio, the
+// fields the launcher's track facts look for). The facts know only the stock folders and those of the package rows on
+// disk; a package the core adds at boot has its difficulties written by its addon's database records.
+inline bool live_difficulties(const ListDb &db, const std::string &folder, const std::string &code)
+{
+    if (!db.row || !db.has || folder.empty() || code.empty())
+        return false;
+    auto i = db.row("tracks", code);
+    if (!i)
+        return false;
+    std::string at = db_row_path("tracks", "Track", *i) + ".ai_track_difficulties." + folder + ".";
+    return db.has(at + "time") || db.has(at + "difficulty_ratio");
+}
+
 inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup, const TextRead &read, const ListDb &live = {})
 {
     Car car{team, {}, {}};
@@ -427,6 +447,10 @@ inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const L
                                 const content::box_world::WorldTracks &tracks = {}, const ListDb &live = {})
 {
     BoxInfo b;
+    if (live.row && live.has)
+        b.difficulties = [live](const std::string &folder, const std::string &code) {
+            return live_difficulties(live, folder, code);
+        };
     b.package = id;
     b.entrant_list = std::string(pkg["entrant_list"].as_string());
     b.title = text_of(pkg["title"]);

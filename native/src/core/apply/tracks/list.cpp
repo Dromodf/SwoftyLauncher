@@ -90,6 +90,11 @@ ListDb db_list()
             return std::nullopt;
         return c.index;
     };
+    if (db->get)
+        out.has = [db](const std::string &key) {
+            SwoftyDbValue v{};
+            return db->get(key.c_str(), &v) == SWOFTY_ASSET_OK;
+        };
     return out;
 }
 

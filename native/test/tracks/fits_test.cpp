@@ -97,6 +97,19 @@ int main()
     f = trk::fits(literal, *base.by_code("melbourne"), trk::Mode::grand_prix, &facts);
     expect(!f.ok && f.rule == trk::Rule::ai && f.reason == "no AI data for f1_2026_vehicle_package/mercedes (team_0)",
            "and is left out where it is not, though its own folder name is never looked for");
+    trk::BoxInfo added = literal;
+    for (auto &c : added.ai) {
+        c.folder = "swy_gt3";
+        c.data = "f1_1990/f1_1990_car";
+    }
+    f = trk::fits(added, *base.by_code("melbourne"), trk::Mode::grand_prix, &facts);
+    expect(!f.ok && f.rule == trk::Rule::difficulties && f.reason == "no ai_track_difficulties for swy_gt3",
+           "a package folder the track facts don't list has no difficulties there");
+    added.difficulties = [](const std::string &folder, const std::string &code) {
+        return folder == "swy_gt3" && code == "melbourne";
+    };
+    expect(trk::fits(added, *base.by_code("melbourne"), trk::Mode::grand_prix, &facts).ok,
+           "unless the live database holds them at that track (a package the core adds at boot)");
 
     f = trk::fits(box, *base.by_code("okayama"), trk::Mode::time_trial, &facts);
     expect(f.ok, "D5: a track made for 1.5 runs Time Trial");
@@ -257,16 +270,18 @@ int main()
     expect(made.ai.size() == 3 && made.ai[0].folder == "f1_2016" && made.ai[0].asset == "ferrari_car" &&
                made.ai[1].folder == "f1_2025" && made.ai[1].asset == "mclaren_car" && made.ai[2].folder.empty(),
            "each car's AI folder from its package record or the database rows, its asset from the record or its row");
-    expect(made.ai[0].data.empty() && made.ai[1].data.empty(),
-           "a box read without the live database follows no ai.asset_data row");
+    expect(made.ai[0].data.empty() && made.ai[1].data.empty() && !made.difficulties,
+           "a box read without the live database follows no ai.asset_data row and has no live difficulties");
     std::map<std::string, uint64_t> ai_labels = {{"ai.asset_data.f1_2016#asset_data|ferrari_car", 0},
-                                                 {"ai.asset_data.f1_2025#asset_data|mclaren_car", 3}};
+                                                 {"ai.asset_data.f1_2025#asset_data|mclaren_car", 3},
+                                                 {"tracks|melbourne", 7}};
     trk::ListDb live;
     live.text = read;
     live.row = [&](const std::string &t, const std::string &l) -> std::optional<uint64_t> {
         auto it = ai_labels.find(t + "|" + l);
         return it == ai_labels.end() ? std::nullopt : std::optional<uint64_t>(it->second);
     };
+    live.has = [&](const std::string &k) { return db.count(k) > 0; };
     db["ai.asset_data.f1_2016.asset_data_0.track_data_file_path"] =
         "environment_package/tracks/<track_name>/ai/<vehicle_package>/<team_name>/";
     db["ai.asset_data.f1_2025.asset_data_3.track_data_file_path"] =
@@ -280,6 +295,10 @@ int main()
     db["ai.asset_data.f1_2025.asset_data_3.track_data_file_path"] = "somewhere/else/";
     expect(trk::box_from_package("cs/f1_2016", pkg, lookup, read, {}, live).ai[1].data.empty(),
            "a path with no ai/ folders gives none, and the guard checks the package folder as before");
+    db["tracks.Track_7.ai_track_difficulties.f1_2016.difficulty_ratio"] = "";
+    expect(made.difficulties && made.difficulties("f1_2016", "melbourne") && !made.difficulties("f1_2025", "melbourne") &&
+               !made.difficulties("f1_2016", "bahrain"),
+           "a package folder's live difficulties at a track, read from the track's row by index");
 
     std::map<std::string, int64_t> rows = {{"game_setup.game_setup_modes|swofty_f1|stat_id", 20},
                                            {"game_setup.game_setup_modes|f1|stat_id", 1},
