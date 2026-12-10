@@ -267,4 +267,5 @@ src/core/audio/radio.cpp
 src/core/frontend/showroom_tiles.cpp
 src/core/diagnostics/field_census.cpp
 src/core/capacity/plans.cpp
+src/core/capacity/plans_pit.cpp
 src/core/capacity/relocate.cpp
