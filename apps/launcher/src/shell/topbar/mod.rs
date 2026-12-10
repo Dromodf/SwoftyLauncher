@@ -100,7 +100,7 @@ impl Shell {
                 let n = links.len();
                 (links, n)
             }
-            None if self.prefs.developer_mode => (
+            None => (
                 vec![Link::new(Page::Settings, None), Link::new(Page::Tools, None)],
                 2,
             ),

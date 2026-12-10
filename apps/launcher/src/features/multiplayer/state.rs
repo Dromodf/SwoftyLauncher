@@ -161,6 +161,7 @@ pub(crate) struct Multiplayer {
     pub(super) max: u8,
     pub(super) starting: Option<String>,
     pub(super) session: Option<Session>,
+    pub(super) session_account: Option<String>,
     pub(super) state: Option<SessionState>,
     pub(super) leaving: bool,
     pub(super) away: bool,
@@ -266,6 +267,7 @@ impl Multiplayer {
             max: RoomSettings::default().max_members,
             starting: None,
             session: None,
+            session_account: None,
             state,
             leaving: false,
             away: false,
@@ -296,6 +298,14 @@ impl Multiplayer {
             new_career: NewCareer::default(),
             set_change: SetChange::default(),
         }
+    }
+
+    pub(crate) fn tool_lobby(&self, account: &str) -> Option<swofty_core::tools::online::Lobby> {
+        if self.leaving || self.session_account.as_deref() != Some(account) {
+            return None;
+        }
+        let state = self.session.as_ref()?.state();
+        swofty_core::tools::online::Lobby::of(&state)
     }
 
     /// Whether the page shows a room: one this launcher is in, or a previewed one.

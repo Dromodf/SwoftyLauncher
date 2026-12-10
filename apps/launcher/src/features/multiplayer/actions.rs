@@ -36,6 +36,7 @@ impl Shell {
                 let ticked = this.update_in(cx, |shell, window, cx| {
                     Multiplayer::tick(shell, window, cx);
                     shell.follow_room(cx);
+                    shell.publish_tool_lobbies();
                 });
                 if ticked.is_err() {
                     break;
@@ -593,6 +594,7 @@ impl Multiplayer {
         });
         let played = Played::default();
         m.played = played.clone();
+        let account = swofty_core::tools::online::binding(&token);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -637,6 +639,7 @@ impl Multiplayer {
                         m.careers.saw(&state);
                         m.state = Some(state);
                         m.session = Some(session);
+                        m.session_account = Some(account);
                         m.dialog = None;
                         m.away = false;
                     }

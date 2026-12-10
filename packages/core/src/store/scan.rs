@@ -186,6 +186,19 @@ impl Store {
             }
             out.insert(m.id.clone(), m);
         }
+        if let Some(tool) = &self.tool_content {
+            if out.contains_key(&tool.addon_id) {
+                return Err(Error::Other(format!(
+                    "Tool content id {} collides with an installed addon",
+                    tool.addon_id
+                )));
+            }
+            let m = AddonManifest::load(&tool.source(&self.root))?;
+            if m.id != tool.addon_id {
+                return Err(Error::Other("Tool content manifest id changed".into()));
+            }
+            out.insert(m.id.clone(), m);
+        }
         Ok((out, bad))
     }
 
