@@ -48,8 +48,9 @@
 //
 // Census sources (lanes/COMMON.md "Shared mechanisms" item 8 in the GT3 repo): while SWOFTY_FIELD_CENSUS is set, the
 // same wrap on Game_PitLane_UpdateMovement publishes the pit lane manager (its first argument) as pit.mgr and the pit
-// lane system it points to (+0xae8) as pit.sys, so the census can watch these heap objects. Trace-only: it calls the
-// original and changes nothing; with the box 13 redirect off it is the wrap's only job.
+// lane system it points to (+0xae8) as pit.sys, and the system's VehicleHelperSystem (+0x298) as vhs, so the census
+// can watch these heap objects. Trace-only: it calls the original and changes nothing; with the box 13 redirect off it
+// is the wrap's only job.
 
 namespace swofty_core::hooks {
 bool race_tyres_keep(uintptr_t tyre_component, bool pit_stop_call);
@@ -81,6 +82,7 @@ std::atomic<bool> box13_logged{false};
 bool box13_on = false;
 bool census_on = false;
 constexpr uintptr_t MGR_SYSTEM = 0xae8;
+constexpr uintptr_t SYSTEM_HELPER = 0x298;
 constexpr const char *CENSUS_MIXIN = "swofty_core.dll (pit lane census sources)";
 
 void publish_owners(void *mgr)
@@ -92,8 +94,15 @@ void publish_owners(void *mgr)
     void *sys = nullptr;
     if (swofty::mem::readable(m + MGR_SYSTEM, sizeof sys))
         std::memcpy(&sys, m + MGR_SYSTEM, sizeof sys);
-    if (sys)
-        runtime::field_census::publish("pit.sys", sys);
+    if (!sys)
+        return;
+    runtime::field_census::publish("pit.sys", sys);
+    auto *y = static_cast<uint8_t *>(sys);
+    void *helper = nullptr;
+    if (swofty::mem::readable(y + SYSTEM_HELPER, sizeof helper))
+        std::memcpy(&helper, y + SYSTEM_HELPER, sizeof helper);
+    if (helper)
+        runtime::field_census::publish("vhs", helper);
 }
 
 bool box13_engage(void *mgr, pb::Redirect &r)
