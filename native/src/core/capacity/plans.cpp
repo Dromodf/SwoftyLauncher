@@ -1,4 +1,3 @@
-#include "core/capacity/plans_pit.hpp"
 #include "core/capacity/relocate.hpp"
 #include "core/capacity/vehicle_table.hpp"
 
@@ -6,8 +5,9 @@ namespace swofty_core::capacity {
 
 namespace {
 
-// The pit manager plan joins once the hooks it needs are in (pit_lane.cpp).
-constexpr const Plan *PLANS[] = {&vehicle_table_plan, &pit::system_plan};
+// The pit system and manager plans (plans_pit.cpp) are not listed: code outside the pit lane reads the car state and
+// vehicle record pairs they move, so they wait for an in-place growth of those pairs.
+constexpr const Plan *PLANS[] = {&vehicle_table_plan};
 
 }
 
