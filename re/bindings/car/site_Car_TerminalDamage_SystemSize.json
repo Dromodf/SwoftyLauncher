@@ -9,7 +9,7 @@
   "level": "L2",
   "subsystem": "car",
   "evidence": "decomp:re/decomp/1407e5420.c;xref:0x1407f239e,0x1407f23a1,0x1407f23b4,0x1407f2439",
-  "notes": "mov edx,0xfa0 in Game_GameConfig_AddAllSystems (0x1407e5420): the size of the heap allocation the call [rax+0x18] at 0x1407f239e makes (r8d = 0x10 the alignment, rcx the allocator [rsi+0x10]) for the VehicleTerminalDamageSystem. The result goes to rdi at 0x1407f23a1 (site_Car_TerminalDamage_SystemReady), gets vtable 0x1457f56d0 at 0x1407f23b4 and its record count +0xc20 zeroed at 0x1407f2439. The terminal damage capacity plan writes the imm32 at +1 (5-byte instruction) to the grown size."
+  "notes": "mov edx,0xfa0 in Game_GameConfig_AddAllSystems (0x1407e5420): the size of the heap allocation the call [rax+0x18] at 0x1407f239e makes (r8d = 0x10 the alignment, rcx the allocator [rsi+0x10]) for the VehicleTerminalDamageSystem. The result goes to rdi at 0x1407f23a1 (site_Car_TerminalDamage_SystemReady), gets the base vtable 0x145be6000 at 0x1407f23b4 (lea at 0x1407f23ad), then vtable 0x1457f56d0 at 0x1407f242b (lea at 0x1407f2424), and its record count +0xc20 zeroed at 0x1407f2439. The terminal damage capacity plan writes the imm32 at +1 (5-byte instruction) to the grown size."
  },
  "signature": {
   "id": "car.terminal_damage_system_size",
