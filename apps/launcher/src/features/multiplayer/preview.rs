@@ -8,12 +8,14 @@ use std::ffi::OsStr;
 use serde_json::{Value, json};
 use swofty_core::online::multiplayer::client::state_of;
 use swofty_core::online::multiplayer::types::{
-    Career, CareerKind, F1_2026_ADDON, MY_TEAM_EXISTING_ADDON, PROGRESSIVE_ADDON, RoomSummary, SessionState,
-    SetCandidate, SetEntry, SetUpdate, SetVerdict,
+    COOP_EDITOR_ADDON, Career, CareerKind, F1_2026_ADDON, MY_TEAM_EXISTING_ADDON, PROGRESSIVE_ADDON,
+    RoomSummary, SessionState, SetCandidate, SetEntry, SetUpdate, SetVerdict, companion_addon, season_addon,
 };
 
 use super::career_edits::CareerEditor;
-use super::career_set::{Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange};
+use super::career_set::{
+    Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange, companion_label, season_label,
+};
 use super::model::Mark;
 use super::state::RoomDialog;
 use super::tracker::Here;
@@ -44,6 +46,7 @@ pub(super) const DIALOGS: &[&str] = &[
     "kinds-not-owned",
     "progressive",
     "progressive-whole",
+    "progressive-missing",
     "verdict",
     "verdict-blocked",
     "update",
@@ -97,79 +100,99 @@ fn entry(id: &str, name: &str, version: &str, why: Option<&str>, needs: &[&str])
     }
 }
 
-/// The New career popup's reads: the active profile's addons and each kind's own addon.
+/// The New career popup's reads: each kind's own addons, the Co-op Career Editor, the season addons from 2009 on
+/// (SWOFTY 2008 isn't offered) and two extras.
 fn offered(owns: Owns) -> Offered {
+    let mut needed: std::collections::BTreeMap<String, SetCandidate> = [
+        (F1_2026_ADDON, "Co-op F1 2026", "0.1.0"),
+        (PROGRESSIVE_ADDON, "Progressive Career", "0.12.4"),
+        (MY_TEAM_EXISTING_ADDON, "F1 MyTeam Existing Team", "0.2.3"),
+        (COOP_EDITOR_ADDON, "Co-op Career Editor", "0.1.0"),
+    ]
+    .into_iter()
+    .map(|(id, name, v)| (id.to_owned(), candidate(id, name, v, true, false)))
+    .collect();
+    for year in 2009..2025 {
+        let (id, real) = (season_addon(year), companion_addon(year));
+        needed.insert(
+            id.clone(),
+            candidate(&id, &season_label(year), "1.0.3", true, false),
+        );
+        needed.insert(
+            real.clone(),
+            candidate(&real, &companion_label(year), "1.0.0", true, false),
+        );
+    }
+    let extras = vec![
+        candidate(
+            "swofty.coop-instant-drive",
+            "Coop Instant Drive In",
+            "0.1.0",
+            true,
+            false,
+        ),
+        candidate("x.pitwall", "Pit Wall", "1.0.0", true, false),
+    ];
+    for c in &extras {
+        needed.insert(c.id.clone(), c.clone());
+    }
     Offered {
         owns,
         seasons: Seasons::of(Some(&semver::Version::new(0, 12, 0)), Vec::new()),
-        base: vec![
-            candidate("x.season2012", "SWOFTY 2012", "1.2.0", true, false),
-            candidate("x.pitwall", "Pit Wall", "1.0.0", true, false),
-            candidate("x.seats", "Seats", "1.0.0", true, false),
-            candidate("x.liveries", "Private Liveries", "0.4.2", false, false),
-            candidate("x.hud", "Timing HUD", "1.2.0", true, true),
-        ],
-        needed: [
-            (F1_2026_ADDON, "Co-op F1 2026", "0.1.0"),
-            (PROGRESSIVE_ADDON, "Progressive Career", "0.12.0"),
-            (MY_TEAM_EXISTING_ADDON, "My Team: Existing Team", "0.2.1"),
-        ]
-        .into_iter()
-        .map(|(id, name, v)| (id.to_owned(), candidate(id, name, v, true, false)))
-        .collect(),
+        needed,
+        extras,
     }
 }
 
-/// The room server's verdict on the previewed set for `kind`, with the kind's own addon left out when
-/// `refused`.
+/// The room server's verdict on the previewed set for `kind` (Progressive's from 2012, a single season), with the
+/// kind's own addon left out when `refused`.
 fn verdict(kind: CareerKind, refused: bool) -> SetVerdict {
-    let own = match kind {
-        CareerKind::F12026 => Some(entry(F1_2026_ADDON, "Co-op F1 2026", "0.1.0", None, &[])),
-        CareerKind::Progressive => Some(entry(
-            PROGRESSIVE_ADDON,
-            "Progressive Career",
-            "0.12.0",
+    let mut uses = Vec::new();
+    if kind == CareerKind::Progressive {
+        uses.push(entry(&season_addon(2012), "SWOFTY 2012", "1.0.3", None, &[]));
+        uses.push(entry(
+            &companion_addon(2012),
+            "SWOFTY 2012 Real Liveries",
+            "1.0.0",
             None,
             &[],
-        )),
-        CareerKind::Standard => None,
-    };
-    let required = (kind == CareerKind::Progressive).then(|| {
-        entry(
-            MY_TEAM_EXISTING_ADDON,
-            "My Team: Existing Team",
-            "0.2.1",
-            None,
-            &[],
-        )
-    });
-    let mut uses = vec![
-        entry("x.season2012", "SWOFTY 2012", "1.2.0", None, &[]),
-        entry("x.pitwall", "Pit Wall", "1.0.0", None, &[]),
-    ];
-    let mut left_out = vec![
-        entry("x.seats", "Seats", "1.0.0", Some("not_marked"), &[]),
-        entry("x.liveries", "Private Liveries", "0.4.2", Some("not_listed"), &[]),
-        entry("x.sounds", "Engine Sounds", "2.0.0", Some("needs"), &["x.seats"]),
-        SetEntry {
-            needs_names: vec!["Pit Crew".into()],
-            ..entry("x.paddock", "Paddock Moves", "1.1.0", Some("needs"), &["x.crew"])
-        },
-    ];
-    match own {
-        Some(mut own) if refused => {
-            own.why = Some("not_marked".into());
-            left_out.insert(0, own);
-        }
-        Some(own) => uses.insert(0, own),
-        None => {}
+        ));
     }
-    uses.splice(1..1, required);
+    let own: Vec<SetEntry> = match kind {
+        CareerKind::F12026 => vec![entry(F1_2026_ADDON, "Co-op F1 2026", "0.1.0", None, &[])],
+        CareerKind::Progressive => vec![
+            entry(PROGRESSIVE_ADDON, "Progressive Career", "0.12.4", None, &[]),
+            entry(
+                MY_TEAM_EXISTING_ADDON,
+                "F1 MyTeam Existing Team",
+                "0.2.3",
+                None,
+                &[],
+            ),
+        ],
+        CareerKind::Standard => Vec::new(),
+    };
+    let mut left_out = Vec::new();
+    for mut e in own {
+        if refused {
+            e.why = Some("not_marked".into());
+            left_out.push(e);
+        } else {
+            uses.push(e);
+        }
+    }
+    uses.push(entry(
+        COOP_EDITOR_ADDON,
+        "Co-op Career Editor",
+        "0.1.0",
+        None,
+        &[],
+    ));
     SetVerdict {
         policy: "leave_out".into(),
         uses,
         left_out,
-        cosmetic: vec![entry("x.hud", "Timing HUD", "1.2.0", None, &[])],
+        cosmetic: Vec::new(),
     }
 }
 
@@ -182,7 +205,12 @@ pub(super) fn career_dialog(
     let mut new = NewCareer::default();
     let mut change = SetChange::default();
     let dialog = match name.trim() {
-        "kinds" | "kinds-unknown" | "kinds-not-owned" | "progressive" | "progressive-whole" => {
+        "kinds"
+        | "kinds-unknown"
+        | "kinds-not-owned"
+        | "progressive"
+        | "progressive-whole"
+        | "progressive-missing" => {
             let owns = match name.trim() {
                 "kinds-unknown" => Owns::Unknown,
                 "kinds-not-owned" => Owns::No,
@@ -192,8 +220,15 @@ pub(super) fn career_dialog(
             if name.trim().starts_with("progressive") {
                 new.kind = CareerKind::Progressive;
                 new.single = name.trim() == "progressive";
-                new.year = Some(if new.single { 2012 } else { 2014 });
+                new.year = Some(match name.trim() {
+                    "progressive" => 2012,
+                    "progressive-missing" => 2008,
+                    _ => 2014,
+                });
                 new.rnd = if new.single { Rnd::RealLife } else { Rnd::Hybrid };
+                if name.trim() == "progressive-whole" {
+                    new.extras.insert("swofty.coop-instant-drive".into());
+                }
             }
             RoomDialog::NewCareer
         }
@@ -220,15 +255,19 @@ pub(super) fn career_dialog(
             } else {
                 "4411".into()
             };
+            let mut kept = verdict(CareerKind::Progressive, false);
+            kept.left_out
+                .push(entry("x.seats", "Seats", "1.0.0", Some("not_listed"), &[]));
             let update = SetUpdate {
                 career_id: Some(change.career_id.clone()),
                 rev: 3,
                 dry_run: true,
-                verdict: verdict(CareerKind::Progressive, false),
+                verdict: kept,
                 dropped: vec!["x.seats".into()],
                 dropped_with_data: vec!["x.seats".into()],
             };
-            change.asked = Some(Ok((offered(Owns::Yes).base, update)));
+            let candidates = offered(Owns::Yes).needed.into_values().collect();
+            change.asked = Some(Ok((candidates, update)));
             if name.trim() == "update-refused" {
                 change.error =
                     Some("A room has this career open. Update its addons once the room has closed.".into());
@@ -276,7 +315,8 @@ pub(crate) struct RoomPreview {
     pub(super) coop: bool,
 }
 
-/// The room the answer in `file` holds, or the fixture it names, in a `debug` build.
+/// The room the answer in `file` holds, or the fixture it names, in a `debug` build, as the page shows a career
+/// room's state: without the module's comparison with the host's addons.
 pub(super) fn room(debug: bool, file: Option<&OsStr>) -> Option<(SessionState, RoomPreview)> {
     if !debug {
         return None;
@@ -305,7 +345,9 @@ pub(super) fn room(debug: bool, file: Option<&OsStr>) -> Option<(SessionState, R
         .and_then(|l| l.get("coop"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    Some((state_of(doc)?, RoomPreview { steward, here, coop }))
+    let mut state = state_of(doc)?;
+    super::fix::hide_career_host_mismatch(&mut state);
+    Some((state, RoomPreview { steward, here, coop }))
 }
 
 fn here_of(v: &Value) -> Here {

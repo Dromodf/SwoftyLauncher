@@ -275,6 +275,30 @@ pub fn update_set(
     )
 }
 
+/// The set of the saved career `career_id` as the candidates that make it again, each at its recorded version,
+/// or `None` for a career from before sets.
+pub fn career_set(token: &str, career_id: &str) -> Result<Option<Vec<SetCandidate>>, String> {
+    let career: Value = Api::new(token)
+        .get_json(&format!("/v1/mp/careers/{career_id}"))
+        .map_err(|e| e.message)?;
+    match career.pointer("/addons/set") {
+        None | Some(Value::Null) => Ok(None),
+        Some(set) => serde_json::from_value(set.clone())
+            .map(Some)
+            .map_err(|e| format!("the room server's set for career {career_id} doesn't read: {e}")),
+    }
+}
+
+/// The newest copy of the saved career `career_id`'s addon shared state as the room server answers it, its
+/// `data` the base64 of `{addon: {version, data}}`, or `None` while the career has none.
+pub fn career_shared(token: &str, career_id: &str) -> Result<Option<Value>, String> {
+    match Api::new(token).get_json(&format!("/v1/mp/careers/{career_id}/live")) {
+        Ok(answer) => Ok(Some(answer)),
+        Err(e) if e.status == 404 => Ok(None),
+        Err(e) => Err(e.message),
+    }
+}
+
 /// What the room server lists to an account that may play career rooms.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RoomListing {

@@ -1,21 +1,22 @@
-//! The Co-op page's popups for a career's kind and addons: New career (its kind, then the addons the room server
-//! takes into its set) and Update addons for a saved career. What they say is worked out in
+//! The Co-op page's popups for a career's kind and addons: New career (its kind and seasons, any extras, then
+//! the addons the career uses) and Update addons for a saved career. What they say is worked out in
 //! [`super::career_set`].
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::online::multiplayer::client as diag;
-use swofty_core::online::multiplayer::types::{CareerKind, SetEntry, SetVerdict};
-use swofty_i18n::{tr, trf, trn};
+use swofty_core::online::multiplayer::types::{CareerKind, SetCandidate, SetVerdict};
+use swofty_i18n::{tr, trf};
 
 use super::career::{career_title, coop_room_name};
 use super::career_set::{
-    Checked, NewCareer, Rnd, Seasons, SetChange, career_kind_line, cosmetic_line, dropped_names, entry_line,
-    kind_about, kind_blocked, kind_name, left_out_reason, read_offer, update_candidates,
+    Checked, NewCareer, Rnd, Seasons, SetChange, career_kind_line, dropped_names, entry_line, kind_about,
+    kind_blocked, kind_name, read_offer, update_from_career,
 };
 use super::model::Start;
 use super::room_dialog::{dialog_card, dialog_close};
@@ -57,11 +58,11 @@ impl Shell {
             cx.notify();
             return;
         };
-        let (store, profile) = (self.store.clone(), self.library.profile.name.clone());
+        let store = self.store.clone();
         cx.spawn(async move |this, cx| {
             let offered = cx
                 .background_executor()
-                .spawn(async move { read_offer(&store, &profile, &dir, &token) })
+                .spawn(async move { read_offer(&store, &dir, &token) })
                 .await;
             this.update(cx, |s, cx| {
                 if s.rooms.dialog == Some(RoomDialog::NewCareer) && s.rooms.new_career.offered.is_none() {
@@ -85,7 +86,21 @@ impl Shell {
         cx.notify();
     }
 
-    /// Asks the room server what the picked kind's set would use and leave out.
+    fn career_pick_extra(&mut self, id: String, on: bool, cx: &mut Context<Self>) {
+        let form = &mut self.rooms.new_career;
+        if form.checking {
+            return;
+        }
+        if on {
+            form.extras.insert(id);
+        } else {
+            form.extras.remove(&id);
+        }
+        form.checked = None;
+        cx.notify();
+    }
+
+    /// Asks the room server to check the set the picked career uses.
     fn career_check(&mut self, cx: &mut Context<Self>) {
         let Some(token) = self.room_token() else {
             return;
@@ -143,8 +158,8 @@ impl Shell {
         }
     }
 
-    /// Opens the Update addons popup for the saved career `id`, and asks the room server what its set would
-    /// become with the active profile's addons, off the UI thread.
+    /// Opens the Update addons popup for the saved career `id`, and asks the room server what its set becomes
+    /// at the Addon Browser's newest versions, off the UI thread.
     pub(super) fn career_addons_open(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(career) = self.rooms.careers.find(&id) else {
             return;
@@ -154,21 +169,19 @@ impl Shell {
         self.rooms.dialog = Some(RoomDialog::CareerAddons);
         self.rooms.error = None;
         self.rooms.set_change = SetChange::new(id.clone());
-        let (Some(token), Some(dir)) = (self.room_token(), self.game_dir()) else {
+        let Some(token) = self.room_token() else {
             self.rooms.set_change.asked = Some(Err(cant_ask(self.game_dir().as_deref())));
             cx.notify();
             return;
         };
-        let (store, profile) = (self.store.clone(), self.library.profile.name.clone());
+        let store = self.store.clone();
         cx.spawn(async move |this, cx| {
             let asked = id.clone();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     diag::load(&store.root, Some(&token)).map_err(|e| e.to_string())?;
-                    let candidates = update_candidates(&store, &profile, &dir, &token, kind, setup.as_ref())?;
-                    let update = diag::update_set(&token, &asked, &candidates, true)?;
-                    Ok((candidates, update))
+                    update_from_career(&store, &token, &asked, kind, setup.as_ref())
                 })
                 .await;
             this.update(cx, |s, cx| {
@@ -215,10 +228,9 @@ impl Shell {
                 match result {
                     Ok(update) => {
                         diag::line(format!(
-                            "launcher: the career's addons are updated to set {} ({} addons, {} left out)",
+                            "launcher: the career's addons are updated to set {} ({} addons)",
                             update.rev,
-                            update.verdict.uses.len(),
-                            update.verdict.left_out.len()
+                            update.verdict.uses.len()
                         ));
                         s.rooms.dialog = None;
                         s.rooms.notice = Some(trf!(
@@ -237,7 +249,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// The New career popup: the kinds, or the room server's verdict on the picked kind's set.
+    /// The New career popup: the kinds, or the addons the picked career uses.
     pub(super) fn new_career_dialog(&self, p: Palette, cx: &mut Context<Self>) -> Div {
         match &self.rooms.new_career.checked {
             Some(Ok(checked)) => self.career_verdict(checked, p, cx),
@@ -263,7 +275,7 @@ impl Shell {
                 .text_size(px(13.))
                 .text_color(p.text_muted)
                 .child(Spinner::new().with_size(px(14.)))
-                .child(tr("Reading your addons\u{2026}"))
+                .child(tr("Reading the Co-op addons\u{2026}"))
                 .into_any_element(),
             Some(Err(why)) => Callout::error(capitalised(why)).into_any_element(),
             Some(Ok(offered)) => v_flex()
@@ -278,6 +290,11 @@ impl Shell {
             .then(|| form.offer())
             .flatten()
             .map(|o| self.season_fields(&o.seasons, p, cx));
+        let season_blocked = form.season_blocked().map(Callout::error);
+        let extras = form
+            .offer()
+            .filter(|o| !o.extras.is_empty())
+            .map(|o| self.extra_fields(&o.extras, p, cx));
         let failed = match &form.checked {
             Some(Err(why)) => {
                 Some(Callout::error(why.clone()).title(tr("The room server didn't take this career")))
@@ -296,8 +313,35 @@ impl Shell {
             ))
             .child(body)
             .children(seasons)
+            .children(season_blocked)
+            .children(extras)
             .children(failed)
             .child(self.career_foot(None, next, cx))
+    }
+
+    /// The other Co-op addons the career can take on top of its own: off unless picked here.
+    fn extra_fields(&self, extras: &[SetCandidate], p: Palette, cx: &mut Context<Self>) -> Field {
+        let picked = &self.rooms.new_career.extras;
+        let rows = extras.iter().enumerate().map(|(i, c)| {
+            let id = c.id.clone();
+            Checkbox::new(("coop-extra", i))
+                .label(c.name.clone())
+                .checked(picked.contains(&c.id))
+                .on_change(cx.listener(move |this, on: &bool, _, cx| {
+                    this.career_pick_extra(id.clone(), *on, cx);
+                }))
+        });
+        let about = div()
+            .text_size(px(12.))
+            .line_height(px(17.))
+            .text_color(p.text_muted)
+            .child(tr(
+                "The career always has what it needs. Pick any of these to add them too.",
+            ));
+        Field::new(
+            tr("Extra addons"),
+            v_flex().gap(px(6.)).child(about).children(rows),
+        )
     }
 
     fn kind_choice(
@@ -500,26 +544,21 @@ impl Shell {
             (kind, ..) => trf!("{kind} career", kind = kind_name(kind)),
         };
         dialog_card(600., p)
-            .child(
-                self.career_head(
-                    IconName::Puzzle,
-                    title,
-                    Some(
-                        tr("The career keeps these addons for you and your partner until you update them.")
-                            .to_owned(),
-                    ),
-                    p,
-                    cx,
-                ),
-            )
+            .child(self.career_head(
+                IconName::Puzzle,
+                title,
+                Some(tr("You and your partner both play these addons, and no others.").to_owned()),
+                p,
+                cx,
+            ))
             .child(verdict_lists(&checked.verdict, p))
             .children(blocked.filter(|b| !b.is_empty()).map(Callout::error))
             .children(self.rooms.error.clone().map(Callout::error))
             .child(self.career_foot(Some(back), create, cx))
     }
 
-    /// The Update addons popup: what the career's set becomes with the active profile's addons, and what it
-    /// drops.
+    /// The Update addons popup: what the career's set becomes at the Addon Browser's newest versions, and what
+    /// it drops.
     pub(super) fn set_change_dialog(&self, p: Palette, cx: &mut Context<Self>) -> Div {
         let change = &self.rooms.set_change;
         let career = self.rooms.careers.find(&change.career_id);
@@ -588,13 +627,13 @@ impl Shell {
             .when(first, |d| {
                 d.child(
                     Callout::info(tr(
-                        "This career plays your own profile's addons today. Updating gives it addons of its own: from then on you and your partner both play the career's addons, in a profile kept for it.",
+                        "This career has no addons of its own yet. Updating gives it the ones it needs, the same for you and your partner.",
                     ))
                     .icon(IconName::Info),
                 )
             })
             .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
-                "The career takes the addons on in your active profile. Your partner gets the new ones the next time you play it together.",
+                "The career's addons move to the Addon Browser's newest versions. Your partner gets them the next time you play it together.",
             )))
             .child(body)
             .children(change.error.clone().map(|e| Callout::error(e).title(tr("The room server refused the update"))))
@@ -655,98 +694,18 @@ fn pills(names: &[String]) -> Div {
         .children(names.iter().map(|n| Pill::new(n.clone())))
 }
 
-/// The set's addons, the ones left out with why, and what the player's cosmetic addons do.
+/// The addons the career uses.
 fn verdict_lists(verdict: &SetVerdict, p: Palette) -> Div {
     let uses: Vec<String> = verdict.uses.iter().map(entry_line).collect();
-    let left_out = verdict
-        .left_out
-        .iter()
-        .enumerate()
-        .map(|(i, e)| left_out_row(i, e, verdict, p));
     v_flex()
-        .gap(px(16.))
-        .child(
-            v_flex()
-                .gap(px(8.))
-                .child(label(trf!("USES \u{00b7} {count}", count = uses.len()), p))
-                .child(if uses.is_empty() {
-                    div()
-                        .text_size(px(13.))
-                        .text_color(p.text_muted)
-                        .child(tr("No addons: F1 25 as it comes."))
-                } else {
-                    pills(&uses)
-                }),
-        )
-        .when(!verdict.left_out.is_empty(), |d| {
-            d.child(
-                v_flex()
-                    .gap(px(8.))
-                    .child(label(
-                        trf!("LEFT OUT \u{00b7} {count}", count = verdict.left_out.len()),
-                        p,
-                    ))
-                    .child(
-                        v_flex()
-                            .rounded(px(8.))
-                            .border_1()
-                            .border_color(p.warning.opacity(0.4))
-                            .bg(p.warning.opacity(0.06))
-                            .children(left_out),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
-                            .text_color(p.text_muted)
-                            .child(trn(
-                                verdict.left_out.len(),
-                                "It stays off in this career for you and your partner.",
-                                "They stay off in this career for you and your partner.",
-                            )),
-                    ),
-            )
-        })
-        .children(cosmetic_line(verdict).map(|line| {
-            h_flex()
-                .gap(px(8.))
-                .items_center()
-                .text_size(px(12.))
-                .text_color(p.text_muted)
-                .child(
-                    Icon::new(IconName::Palette)
-                        .size(px(14.))
-                        .text_color(p.text_placeholder),
-                )
-                .child(line)
-        }))
-}
-
-fn left_out_row(i: usize, entry: &SetEntry, verdict: &SetVerdict, p: Palette) -> Div {
-    h_flex()
-        .px(px(12.))
-        .py(px(8.))
-        .gap(px(10.))
-        .items_center()
-        .when(i > 0, |d| d.border_t_1().border_color(p.warning.opacity(0.2)))
-        .child(
-            Icon::new(IconName::CircleSlash)
-                .size(px(14.))
-                .text_color(p.warning),
-        )
-        .child(
+        .gap(px(8.))
+        .child(label(trf!("USES \u{00b7} {count}", count = uses.len()), p))
+        .child(if uses.is_empty() {
             div()
-                .flex_1()
-                .min_w_0()
                 .text_size(px(13.))
-                .truncate()
-                .child(entry_line(entry)),
-        )
-        .child(
-            div()
-                .flex_shrink_0()
-                .text_size(px(12.))
                 .text_color(p.text_muted)
-                .child(left_out_reason(entry, verdict)),
-        )
+                .child(tr("No addons: F1 25 as it comes."))
+        } else {
+            pills(&uses)
+        })
 }

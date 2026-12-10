@@ -13,6 +13,7 @@ use swofty_core::online::multiplayer::matching;
 use swofty_i18n::{tr, trf};
 
 use super::career::{Pick, coop_room_name, delete_question, delete_warning};
+use super::career_set::{grow_seasons, grows};
 use super::fix;
 use super::model::*;
 use super::room_game::Withdrawn;
@@ -173,16 +174,53 @@ impl Shell {
     }
 
     /// Opens the private room that plays `pick`: a saved career that no room has open, or for a new one the
-    /// popup that picks its kind first.
+    /// popup that picks its kind first. A Progressive career gets the season addons for the season it plays now
+    /// and the next one into its set first, so the room hands both players them.
     pub(super) fn coop_start(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         if pick == Pick::New {
             self.career_new_open(cx);
             return;
         }
-        let name = coop_room_name(self.account.display_name().as_deref());
-        if let Some(settings) = self.rooms.careers.settings(name, &pick) {
-            self.room_play(Start::Create(settings), window, cx);
+        if self.rooms.careers.preparing.is_some() {
+            return;
         }
+        let name = coop_room_name(self.account.display_name().as_deref());
+        let growing = match &pick {
+            Pick::Saved(id) => self.rooms.careers.find(id).filter(|c| grows(c)).cloned(),
+            Pick::New => None,
+        };
+        let (Some(career), Some(token)) = (growing, self.room_token()) else {
+            if let Some(settings) = self.rooms.careers.settings(name, &pick) {
+                self.room_play(Start::Create(settings), window, cx);
+            }
+            return;
+        };
+        self.rooms.careers.preparing = Some(career.career_id.clone());
+        cx.notify();
+        let store = self.store.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let grown = cx
+                .background_executor()
+                .spawn(async move {
+                    diag::load(&store.root, Some(&token)).map_err(|e| e.to_string())?;
+                    grow_seasons(&store, &token, &career)
+                })
+                .await;
+            this.update_in(cx, |s, window, cx| {
+                s.rooms.careers.preparing = None;
+                if let Err(why) = grown {
+                    diag::line(format!(
+                        "launcher: couldn't add the career's season addons: {why}"
+                    ));
+                }
+                if let Some(settings) = s.rooms.careers.settings(name, &pick) {
+                    s.room_play(Start::Create(settings), window, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(super) fn room_default_name(&self) -> String {
@@ -678,6 +716,7 @@ impl Multiplayer {
         }
         if let Some(session) = &m.session {
             let mut state = session.state();
+            fix::hide_career_host_mismatch(&mut state);
             if let Some(fix) = m.fix.view() {
                 fix::patch(&mut state, &fix);
             }

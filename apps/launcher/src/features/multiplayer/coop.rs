@@ -256,7 +256,8 @@ impl Shell {
             .as_deref()
             .is_some_and(|code| self.rooms.is_own_room(code));
         let busy = self.rooms.occupied() || careers.offer() != Offer::Ready;
-        let starting = self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned());
+        let starting = (self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned()))
+            || careers.preparing.as_deref() == Some(id);
         // Only the player who started a career records its addons, and not while a room plays it.
         let addons = career.owned.then(|| {
             let ask = id.to_owned();
@@ -307,7 +308,7 @@ impl Shell {
                 .px(px(18.))
                 .label(tr("Continue"))
                 .loading(starting)
-                .disabled(open || busy || elsewhere)
+                .disabled(open || busy || elsewhere || careers.preparing.is_some())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.coop_start(pick.clone(), window, cx);
                 }))
