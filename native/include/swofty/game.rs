@@ -13279,6 +13279,16 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_PitLane_RecordsPassA: Binding = Binding {
+        id: "Game_PitLane_RecordsPassA",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PitLane_RecordsPassB: Binding = Binding {
+        id: "Game_PitLane_RecordsPassB",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_PitLane_ResetCarToTrack: Binding = Binding {
         id: "Game_PitLane_ResetCarToTrack",
         kind: "func",
@@ -24394,8 +24404,18 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_PitLane_ManagerAllocSize: Binding = Binding {
+        id: "site_Game_PitLane_ManagerAllocSize",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_PitLane_SerializeStateToStream: Binding = Binding {
         id: "site_Game_PitLane_SerializeStateToStream",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitLane_SystemAllocSize: Binding = Binding {
+        id: "site_Game_PitLane_SystemAllocSize",
         kind: "site",
         status: Status::Experimental,
     };
