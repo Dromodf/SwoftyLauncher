@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "name": "Game_PitStopAction_FrontJackAndWingChange",
+ "table": "functions",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1403baa10",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_PitStopAction_FrontJackAndWingChange(void *action, void *logic, float dt)",
+  "evidence": "decomp:re/decomp/1403baa10.c;xref:0x145623478",
+  "notes": "Pit stop action table slot 3 (cell 0x145623478 of the table at 0x145623460, the only reference): the front jack and front wing change, run every frame with rcx = the action, rdx = the pit stop logic, xmm2 = dt. Returns at once unless byte logic+0x148 is set. With an empty car queue (bytes from logic+0x160, count logic+0x168) or car 0xff it ends through Game_PitStopAction_ReplaceFrontWing (0x1403b6cf0). Adds dt to the float action+8. A car below 27 whose pit status ([[[logic]+0x3c0]+0x98]+0x68+car*0x10, dword +4) is 0 or 9..12 sets the time to 151.0. While the stage runs (status in the mask 0x5e03, logic+0x170 in 2..7 or 14..15) it pops the next car off the queue, writes it to byte +0xe0 of the 27 per-car pointers at [logic]+0xe0, and for a car below 27 (cmp bpl, 0x1a at 0x1403bac64) reads the front wing level from the terminal damage records ([[[logic]+0x3c0]+0x98]+0x2d8: cmp [r8+0xc20], rbx at 0x1403bac8a, imul rax, rbx, 0x70 at 0x1403bac93, dword [r8+rax+0x78]) and the pit status type (+0xc): type 0 wants level 3..5, type 1 1..5. Then, once per stage (byte action+0x10), it fires the stage events through 0x1403b9060 (0x1a and 0x19), resets the pit scene's playhead (Game_AnimatedScene_UpdatePlayheadAndFireEvents) and swaps both Replacement_FW_Prop models (Game_TyreSystem_SwapTyreModel); byte action+0x11 = whether the wing is replaced. Past 150.0 or with byte logic+0x149 set: dword logic+0x138 = action+0x11 * 8 + 4, clears +0x149 and posts the message at 0x145623238 with Ne_Post_BusMessage on g_Game_MessageBus+8. The terminal damage capacity plan rewrites the record count compare (+0x27a) and the record index (+0x283)."
+ },
+ "signature": {
+  "id": "game.pit_stop_action_front_jack_and_wing_change",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 56 57 55 53 48 83 EC 48 48 89 CE 80 BA 48 01 00 00 00",
+  "match": "0x1403baa10",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1403baa10",
+  "kind": "func_start",
+  "names": [
+   "Game_PitStopAction_FrontJackAndWingChange"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/capacity/plans_terminal_damage.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1403baa10",
+    "target": "0x1403baa10"
+   },
+   "sigcheck": "passed",
+   "digest": "1e0c09792da30b1d4d8501f5bac9a5dc669b8478fa84d81c019297a6b998cf03"
+  }
+ ]
+}

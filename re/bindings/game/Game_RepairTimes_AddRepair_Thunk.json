@@ -1,0 +1,60 @@
+{
+ "schema": 1,
+ "name": "Game_RepairTimes_AddRepair_Thunk",
+ "table": "functions",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x142bf0200",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_RepairTimes_AddRepair_Thunk(void *entry, uint32_t id)",
+  "evidence": "decomp:own capstone disasm 0x142bf0200-0x142bf0205,0x14e4366a0-0x14e43688b;xref:0x14e42a574,0x14e42a59e,0x14e42a61e,0x14e42a66d,0x14e42a6b6,0x14e42a6ff,0x14e42a753,0x1411cfe43,0x1411cf878,0x1411d0028",
+  "notes": "5-byte jmp thunk into the .data1 body 0x14e4366a0-0x14e43688b (plaintext in the KB file). (entry, id): returns when id is already in the entry's {u32 id, float time} vector +0x20..+0x28 (capacity +0x30, allocator +0x18). Otherwise takes the tuning row id of [entry] (min float +0x18+id*12, max +0x1c+id*12), a random draw (0x143929b90), and appends {id, (min + (max - min) * draw * scale) * float [[entry]]} to +0x20, growing it by half through the allocator's slot 3 and freeing the old storage through slot 7; then appends the id to the u32 vector +0x40..+0x48 (capacity +0x50, allocator +0x38). Callers: 6 calls and a tail jump in Game_RepairTimes_QueueDamageRepairs_Thunk's body 0x14e42a440, a call at 0x1411cfe43 (in 0x1411cf930) and tail jumps at 0x1411cf878 (in 0x1411cf770) and 0x1411d0028 (in 0x1411cff10)."
+ },
+ "signature": {
+  "id": "game.repair_times_add_repair_thunk",
+  "section": ".xtls",
+  "pattern": "E9 ?? ?? ?? ?? 52 38 E9 72 4F 87 02",
+  "match": "0x142bf0200",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142bf0200",
+  "kind": "func_start",
+  "names": [
+   "Game_RepairTimes_AddRepair_Thunk"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142bf0200",
+    "target": "0x142bf0200"
+   },
+   "sigcheck": "passed",
+   "digest": "749d75250c6c0a67fde4601e87f2882fd1023fce807c5b888af2d57728aaa8a1"
+  }
+ ]
+}
