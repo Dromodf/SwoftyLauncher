@@ -168,6 +168,11 @@ pub struct GameMfdSystem {
 }
 
 #[repr(C)]
+pub struct GarageCockpitViewModel {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
 pub struct GdbTableCursor {
     _opaque: [u8; 0],
 }
