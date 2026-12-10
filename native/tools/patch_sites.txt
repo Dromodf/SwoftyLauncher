@@ -75,7 +75,7 @@ core/audio/speech.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<
 core/boxes/picker/time_trial.cpp: auto r = runtime::loader::install(entrant_cap.fill_participants, FILL_PARTICIPANTS, entrant_cap_mid); => mid sig SIG_FILL_PARTICIPANTS
 core/capacity/relocate.cpp: bool write_code(uint64_t at, uint64_t bytes, size_t n) => none
 core/capacity/relocate.cpp: if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old)) => via
-core/capacity/relocate.cpp: if (!write_code(pending[i].at + x.offset, x.bytes, x.size)) { => bytes=8 accessors-in core/capacity/plans*.cpp
+core/capacity/relocate.cpp: if (!write_code(pending[written].at + x.offset, x.bytes, x.size)) => bytes=8 accessors-in core/capacity/plans*.cpp
 core/career/content_hooks.cpp: if (!VirtualProtect(&twin[SLOT], sizeof(void *), PAGE_READWRITE, &old)) { => none
 core/career/career_start.cpp: auto r = loader::install(h_run, {S_RUN_ROUTE, "start gate", "career"}, reinterpret_cast<void *>(&run_route_hook)); => inline sig S_RUN_ROUTE
 core/career/hub_tab.cpp: if (laptop && !(install(h_end, end, S_TABS_END.what, tabs_end) && install(h_rnd, gate, S_RND_GATE.what, rnd_gate))) { => mid sig S_TABS_END S_RND_GATE
