@@ -59,6 +59,12 @@
 // The port runs only once the plan applied (it is installed by the plan's finish) and only on a system the ready hook
 // grew; ids below 26 run the game's call unchanged.
 //
+// The table has no holes: the list builder appends one slot per entity in entity order (empty only for an entity
+// without the vehicle component), and its own loop right after the append and vtable slot 25 read the slot and the
+// slot's car at +0x58 for every id below the count with no null check, as the stock game relies on every entity being
+// a car. The extension's slots come from that same append, so the grown table is as full as the stock one. The
+// ListBuilt hook still walks the slots below the total and logs the first empty slot or car it finds.
+//
 // SWOFTY_CAP_VEHICLE_SYSTEM_CHECK=1 also runs the port for ids below 26, on the stock slot, against the game's call:
 // it reads each input component's result object (vtable slot 3, as the body does), runs the port, keeps its three
 // fields, puts the old ones back, runs the game's call and logs every car whose fields differ.
@@ -67,6 +73,11 @@
 // car into [vector + id * 0x1a0 + 0x148] with no bound of its own, so cars from 26 get no value there until that vector
 // is known to hold them. 0x142bf03e0 and 0x142bf40c0 (the repair times handlers) also bound the id by 26 (cmp sil, 0x1a)
 // for the 27-slot repair table they index next, so rows there would add car 26 only; they go in with that table's plan.
+//
+// Not covered yet: the per-car callback that calls the thunk (0x14f8169e0, .data1, so neither hooked nor patched) sets
+// bit (id & 0x1f) of the dword at [0x146095788]+0x90, so ids from 32 share the bits of ids 0 to 31, and resets
+// [[[0x146095788]+0x38]+0xc8][id]+0x1c0 for ids below 27 (cmp 0x1b) only. It goes in with the port or as its own
+// extension entry, with a check, once the readers of that mask are known.
 //
 // SWOFTY_CAP_VEHICLE_SYSTEM=0 turns the plan off.
 
@@ -96,6 +107,7 @@ constinit std::atomic<bool> built_seen = false;
 constinit std::atomic<bool> port_seen = false;
 constinit std::atomic<uint32_t> checked = 0;
 constinit std::atomic<uint32_t> differed = 0;
+constinit std::atomic<uint32_t> holes = 0;
 
 uint64_t word(uint64_t at) { return *reinterpret_cast<const volatile uint64_t *>(at); }
 
@@ -104,6 +116,18 @@ void on_list_start(safetyhook::Context &c)
     if (!start_seen.exchange(true))
         swofty::log("[cap] vehicle system: the list builder starts on thread %lu", GetCurrentThreadId());
     *reinterpret_cast<volatile uint64_t *>(c.rsi + COUNT) = 0;
+}
+
+// The first id below the total whose slot or car is empty, or the total when every slot is filled.
+uint64_t first_hole(uint64_t vehicles, uint64_t total)
+{
+    for (uint32_t id = 0; id < total && id < VEHICLES; id++) {
+        void *at = ext::slot(plan, EXT_VEHICLES, vehicles, id);
+        uint64_t component = at ? word(uint64_t(at)) : 0;
+        if (!component || !word(component + SLOT_CAR))
+            return id;
+    }
+    return total;
 }
 
 void on_list_built(safetyhook::Context &c)
@@ -115,6 +139,10 @@ void on_list_built(safetyhook::Context &c)
     if (!built_seen.exchange(true))
         swofty::log("[cap] vehicle system: the list builder holds %llu vehicles on thread %lu; the game's count is %llu",
                     (unsigned long long)total, GetCurrentThreadId(), (unsigned long long)game_count(total));
+    uint64_t hole = first_hole(c.rsi, total);
+    if (hole < total && holes.fetch_add(1) < CHECK_LINES)
+        swofty::log("[cap] vehicle system: slot %llu of %llu is empty or has no car; vtable slot 25 reads every slot "
+                    "below the total with no null check", (unsigned long long)hole, (unsigned long long)total);
 }
 
 void run_view(void *controller, uint64_t rdx, uint64_t vehicles, uint32_t id)

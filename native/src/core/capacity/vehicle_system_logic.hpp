@@ -22,6 +22,10 @@ static_assert(TABLE + GAME_SLOTS * SLOT == COUNT);
 // The plan's one extension: the slots of ids 26 to VEHICLES - 1, with the full count in its header.
 inline constexpr Extension EXTENSION{.name = "vehicles", .base = TABLE, .stride = SLOT, .cap = GAME_SLOTS, .count = COUNT};
 
+// A slot's component points to its car at +0x58. The list builder's own loop after the append and vtable slot 25 read
+// the slot and that pointer for every id below the count with no null check, so no slot below the total may be empty.
+inline constexpr uint32_t SLOT_CAR = 0x58;
+
 // The count the game keeps for the readers no row patches: the slots it holds, never past its 26.
 constexpr uint64_t game_count(uint64_t total) { return total < GAME_SLOTS ? total : GAME_SLOTS; }
 
