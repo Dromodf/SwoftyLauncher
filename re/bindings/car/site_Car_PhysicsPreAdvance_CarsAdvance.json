@@ -38,7 +38,18 @@
    "native/src/core/guards/cars/tow_pass.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-v1",
+   "kind": "global",
+   "item": "site_Car_PhysicsPreAdvance_CarsAdvance",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144641610.c;xref:0x144641e3e,0x144642199,0x1446421ad,0x144642246",
+   "notes": "V270001 blind re-derivation from the Ghidra decomp of 0x144641610 (kb=061b9b31d439) and own capstone disasm of the KB exe. 0x1446423f4 is movzx eax, byte [0x146ce86dc] = g_Sess_VehicleCount, the decomp's re-read of the count after the pass (return when 0). Entered only by the jumps at 0x144641e3e, 0x144642199, 0x1446421ad and 0x144642246 (callers: census steam 0x46423f4); the instruction before it is an unconditional jmp. From here on the code reads only state set before 0x1446416cd: [rsp+0xa8] (= [arg1+0x140], the job object: +0x24 worker count, vtable +0x10 dispatch, wait at 0x1446425e7), dt in xmm6 (serial loop 0x1446424e3) or through &[rsp+0x3c] (job context rsp+0x530..0x540), the vehicle globals and the prologue's xmm save slots; every GPR and stack slot it uses is written before it is read. So a jump here from site_Car_PhysicsPreAdvance_TowStart skips the whole slipstream pass, including the per-car CoreAero reset (+0x30 = 1.0, +0x34 = +0x3c = 0 at 0x144641d8c..0x144641daa), which then stays at its previous values. It then runs Car_Physics_AdvanceCar per car serially (worker count 0 or the first car's chassis flag clear), inline under the atomic counter (one worker), or through Car_Physics_AdvanceCarJob with the calling thread also running cars inline. The 5-byte window lies inside the 7-byte movzx. The rip-displacement note is about core, not the exe: core's capacity plans patch rip accessors of the vehicle globals, and PROTOCOL 7 keeps rip displacements out of patterns anyway. sigcheck OK on d873a1c8 (1 hit, target 0x1446423f4); on steam-26566308 the match 0x144644c5b resolves to the same instruction at function +0xde4 (0x144644c64)."
+  }
+ ],
  "proofs": [
   {
    "by": "Swofty-Developments",
@@ -61,6 +72,44 @@
   },
   {
    "by": "Swofty-Developments",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144644c5b",
+    "target": "0x144644c64"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "9f8482dcba2e46d9b22ccc85c7716335019cd59378c680acc3750b5545c60fac"
+  },
+  {
+   "by": "gt3-v1",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446423eb",
+    "target": "0x1446423f4"
+   },
+   "sigcheck": "passed",
+   "digest": "ae05c1277fd8ec0e2167165fe0b24938c4687b8a3816302f20894d1d0c1bf6e5"
+  },
+  {
+   "by": "gt3-v1",
    "date": "2026-12-10",
    "tool": "binding.py verify",
    "exe": {
