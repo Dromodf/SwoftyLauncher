@@ -159,15 +159,25 @@ def code_hits(exe, xs, n):
 
 
 class KbFunction:
-    """A KB function as .pdata bounds it, decoded."""
+    """A KB function as .pdata bounds it, decoded. A leaf function has no .pdata entry: a start outside every .pdata
+    function runs to the next .pdata start, and is taken when that decode returns."""
 
     def __init__(self, kb, start):
+        import bisect
         rva = start - kb.base
         starts, ends = kb.img.pdata()
         k = starts.index(rva) if rva in starts else -1
-        self.ok = k >= 0
-        self.start, self.end = start, (kb.base + ends[k] if self.ok else start)
-        self.insns = disasm(kb, start, self.end - start) if self.ok else []
+        end = kb.base + ends[k] if k >= 0 else start
+        if k < 0:
+            n = bisect.bisect_right(starts, rva)
+            inside = n > 0 and starts[n - 1] <= rva < ends[n - 1]
+            if not inside and n < len(starts):
+                end = kb.base + starts[n]
+        self.start, self.end = start, end
+        self.insns = disasm(kb, start, end - start) if end > start else []
+        self.ok = k >= 0 or any(i.mnemonic == 'ret' for i in self.insns)
+        if not self.ok:
+            self.insns = []
         self.index = {i.address: n for n, i in enumerate(self.insns)}
 
 
