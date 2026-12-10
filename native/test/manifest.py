@@ -167,6 +167,7 @@ UNITS = [
     Unit('session_job_probe', 'Session job list scan probe unit test'),
     Unit('part_pool', 'Model part pool log unit test'),
     Unit('field_census', 'Field census unit test'),
+    Unit('humans_first', 'Humans first participant order unit test'),
     Unit('relocate', 'Capacity relocation plan unit test'),
     Unit('extension', 'Capacity extension table unit test'),
     Unit('fn_site', 'Function-scoped capacity accessor unit test'),
