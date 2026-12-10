@@ -148,4 +148,24 @@ inline std::string press_refusal(bool same_view_model, bool nodes, size_t vector
     return {};
 }
 
+// The rows a box press reads (content.package from_lists): the row of each named list that is a virtual list, in
+// order (row_of gives it, empty for any other list, which goes to left_out), else own. own is a virtual list's own
+// row; a list the game loaded passes none, and no rows leave it its own entrants.
+template <class RowOf>
+std::vector<std::string> press_rows(const std::vector<std::string> &named, RowOf row_of, const std::string &own,
+                                    std::vector<std::string> &left_out)
+{
+    std::vector<std::string> rows;
+    for (auto &name : named) {
+        std::string row = row_of(name);
+        if (row.empty())
+            left_out.push_back(name);
+        else
+            rows.push_back(row);
+    }
+    if (rows.empty() && !own.empty())
+        rows.push_back(own);
+    return rows;
+}
+
 }
