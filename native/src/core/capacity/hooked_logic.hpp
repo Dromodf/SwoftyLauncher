@@ -220,11 +220,11 @@ inline bool overlap(std::span<const Extent> mine, std::span<const Extent> theirs
     return false;
 }
 
-// The instructions the 5-byte jump at `site` covers, checked against the whole function [begin, end) whose bytes are
-// `func`: the site starts an instruction of a linear decode from `begin`, the covered instructions neither branch,
-// call, return nor move rsp, no direct branch of the function lands inside the span past its first byte, and the span
-// ends inside the function.
-inline Span span(const uint8_t *func, uint64_t begin, uint64_t end, uint64_t site)
+// The instructions a `jump`-byte jump at `site` covers (5, or more for a hook that writes an absolute jump because no
+// trampoline is in reach), checked against the whole function [begin, end) whose bytes are `func`: the site starts an
+// instruction of a linear decode from `begin`, the covered instructions neither branch, call, return nor move rsp, no
+// direct branch of the function lands inside the span past its first byte, and the span ends inside the function.
+inline Span span(const uint8_t *func, uint64_t begin, uint64_t end, uint64_t site, size_t jump = JUMP)
 {
     Span out;
     if (site < begin || site >= end)
@@ -253,7 +253,7 @@ inline Span span(const uint8_t *func, uint64_t begin, uint64_t end, uint64_t sit
             if (moves_rsp(i, ops))
                 return failed(out, "covers an instruction that moves rsp");
             out.count++;
-            if (at + i.length - site >= JUMP) {
+            if (at + i.length - site >= jump) {
                 in_span = false;
                 span_end = at + i.length;
             }

@@ -143,6 +143,10 @@ int main()
     expect(!s.ok && std::strstr(s.error, "lands inside"), "a branch target inside the span is refused");
     s = hk::span(LOOP, 0x1000, 0x1000 + sizeof LOOP, 0x1003);
     expect(s.ok && s.length == 6 && s.count == 2, "the branch target itself may start a span");
+    s = hk::span(LOOP, 0x1000, 0x1000 + sizeof LOOP, 0x1003, 6);
+    expect(s.ok && s.length == 6 && s.count == 2, "a longer jump that ends on an instruction covers exactly that");
+    s = hk::span(LOOP, 0x1000, 0x1000 + sizeof LOOP, 0x1003, 7);
+    expect(!s.ok && std::strstr(s.error, "branch"), "a longer jump is checked at its own length (here over the jne)");
     s = hk::span(LOOP, 0x1000, 0x1000 + 3, 0x1000);
     expect(!s.ok && std::strstr(s.error, "leaves"), "a span past the function end is refused");
     const uint8_t hooked[] = {0xe9, 0x00, 0x00, 0x00, 0x00, 0xc3};
