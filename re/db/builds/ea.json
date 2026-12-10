@@ -2315,6 +2315,9 @@
   "Ne_AnimPacketS4_SampleTrack": {
    "match": "0x3a28f50"
   },
+  "Car_TerminalDamage_UpdateVehicle": {
+   "match": "0x2f0a470"
+  },
   "site_Car_TerminalDamage_RecordAppend": {
    "match": "0x2f09df3"
   }
