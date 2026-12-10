@@ -28,8 +28,10 @@
 // Game_PitLane_SetPitCrewReady: the 'pitstop_crewready' handler is a jmp into a .data1 body that writes the garage
 // state at the stock offset, which the system plan leaves dead. The hook does what the body does on the grown arrays:
 // record +0x104 = 1 and the garage state of its slot = 2, the safety car's slot being the manager plan's when that
-// plan applied. It leaves out the body's channel log lines and its protector store, and skips a vehicle past the
-// records and a slot past the garage states (the stock body reads and writes past both).
+// plan applied. It leaves out the body's channel log lines and its protector store, writes nothing when the record
+// is null (as the body does), and skips a vehicle past the records and a slot past the garage states (the stock body
+// reads and writes past both). Without the plans a vehicle past the 27 stock records is skipped too, and every other
+// one runs the stock body.
 //
 // SWOFTY_CAP_PIT_SYSTEM=0 turns the plans and the hooks' extra work off (relocate.cpp).
 
@@ -116,9 +118,11 @@ void release_entry(void *sys)
 
 uint64_t crew_ready_entry(void *mgr, const void *msg)
 {
-    if (!mgr || !msg || !cap::applied(pit::system_plan))
+    if (!mgr || !msg)
         return h_crew.call<uint64_t>(mgr, msg);
-    const pl::CrewReadyShape &s = crew_shape();
+    bool grown = cap::applied(pit::system_plan);
+    const pl::CrewReadyShape stock{};
+    const pl::CrewReadyShape &s = grown ? crew_shape() : stock;
     uint8_t vehicle = static_cast<const uint8_t *>(msg)[0x10];
     pl::CrewReadyStep step = pl::crew_ready_record(s, vehicle);
     if (!step.record) {
@@ -127,6 +131,8 @@ uint64_t crew_ready_entry(void *mgr, const void *msg)
                         s.records);
         return 0;
     }
+    if (!grown)
+        return h_crew.call<uint64_t>(mgr, msg);
     void *record = read<void *>(mgr, step.record_at);
     if (!record)
         return 0;
