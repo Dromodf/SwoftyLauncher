@@ -37,6 +37,7 @@
 //
 // SWOFTY_TD_TEST_CAP=n (tests only, 1 to 27) lowers the stock table's capacity to n, so a field of 27 or fewer cars
 // runs records n and up through the extension, its stubs and the writer hook. A value outside 1 to 27 refuses the plan.
+// It stays test-only: the readers of records n to 26 are neither rows nor ports, so for them those cars have no record.
 
 namespace swofty_core::capacity::terminal_damage {
 
@@ -116,6 +117,7 @@ bool test_cap()
         return false;
     }
     EXTENSIONS[EXT_RECORDS].cap = held;
+    EXTENSIONS[EXT_RECORDS].note = "TEST ONLY, SWOFTY_TD_TEST_CAP";
     swofty::log("[cap] terminal damage: TEST ONLY: %s=%u puts the records from index %u on in the extension, where the "
                 "game holds %u; never set it outside a test",
                 TEST_CAP_ENV, held, held, td::GAME_RECORDS);

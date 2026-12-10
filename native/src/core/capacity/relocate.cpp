@@ -791,10 +791,13 @@ bool apply(const cap::Plan &p)
     swofty::log("[cap] %s: applied: %s 0x%x -> 0x%x bytes at 0x%llx, %zu accessors (%zu disp, %zu rip, %zu imm, %zu extension, "
                 "%zu hooked), %zu threads held",
                 p.name, what, was, l.size, where, written, counts[0], counts[2], counts[3], extension, hooked, threads);
-    for (size_t i = 0; i < p.extensions.size(); i++)
-        swofty::log("[cap] %s: extension %s: ids %u to %u at +0x%x (gap 0x%llx)%s%s", p.name, p.extensions[i].name,
-                    p.extensions[i].cap, cap::VEHICLES - 1, l.ext[i].start, (unsigned long long)l.ext[i].gap,
-                    cap::has_count(p.extensions[i]) ? ", total in its header" : "", l.ext[i].tag ? ", step tag" : "");
+    for (size_t i = 0; i < p.extensions.size(); i++) {
+        const cap::Extension &x = p.extensions[i];
+        swofty::log("[cap] %s: extension %s: ids %u to %u at +0x%x (gap 0x%llx)%s%s%s%s%s", p.name, x.name, x.cap,
+                    cap::VEHICLES - 1, l.ext[i].start, (unsigned long long)l.ext[i].gap,
+                    cap::has_count(x) ? ", total in its header" : "", l.ext[i].tag ? ", step tag" : "", x.note ? " (" : "",
+                    x.note ? x.note : "", x.note ? ")" : "");
+    }
     return true;
 }
 
