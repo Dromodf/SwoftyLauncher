@@ -149,7 +149,8 @@ bool keep_total(uint64_t, uint64_t)
         return false;
     }
     if (!cap::claim_hook(plan, WRITER, at, h->original_bytes().size())) {
-        delete h;
+        // The hook was live from its install, so a thread may be in its trampoline: it stays allocated, disabled.
+        (void)h->disable();
         return false;
     }
     reset_hook = h;
