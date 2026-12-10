@@ -1848,6 +1848,9 @@
   "Car_Systems_Reset_Thunk": {
    "match": "0x473b2d0"
   },
+  "Car_TerminalDamage_UpdateVehicle": {
+   "match": "0x2f0ca00"
+  },
   "Car_Tuning_SetChassisZCom": {
    "match": "0x466f840"
   },
@@ -11354,6 +11357,9 @@
   },
   "site_Car_SetupTuningApplied": {
    "match": "0xc129b1"
+  },
+  "site_Car_TerminalDamage_RecordAppend": {
+   "match": "0x2f0c383"
   },
   "site_Car_UpgradeSectionApplyCall": {
    "match": "0x473bf65"
