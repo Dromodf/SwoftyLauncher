@@ -111,6 +111,11 @@
             "broadcast_show_f1_logo": {
               "type": "boolean",
               "description": "The branding row's broadcast_show_f1_logo; missing: the copied row's"
+            },
+            "team_select_title": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,63}$",
+              "description": "The branding row's team_select_mini_title: the lang key the Grand Prix and Time Trial team select show as their title (stock lng_screen_team_select); missing: the copied row's"
             }
           },
           "additionalProperties": false
