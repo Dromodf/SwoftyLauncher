@@ -191,16 +191,25 @@ int main()
     expect(f.ok && !f.no_facts.empty() && f.no_facts.front() == "no f1_26_myteam world",
            "a track without facts for the box's world passes and says so");
     std::map<std::string, std::string> layer_rows = {
-        {"track_data.track_layers.TrackLayer[_metadata_=swofty_box_f1_2016_world].worldEri", "eri/f1_26"},
-        {"track_data.track_layers.TrackLayer[_metadata_=f1].worldEri", "eri/f1"},
-        {"track_data.track_layers.TrackLayer[_metadata_=f1_26].worldEri", "eri/f1_26"}};
-    trk::TextRead layer_read = [&layer_rows](const std::string &path) -> std::optional<std::string> {
+        {"track_data.track_layers.TrackLayer_40.worldEri", "eri/f1_26"},
+        {"track_data.track_layers.TrackLayer_2.worldEri", "eri/f1"},
+        {"track_data.track_layers.TrackLayer_9.worldEri", "eri/f1_26"},
+        {"track_data.track_layers.TrackLayer[_metadata_=swofty_box_f1_2016_world].worldEri", "eri/f1"}};
+    std::map<std::string, uint64_t> layer_labels = {{"swofty_box_f1_2016_world", 40}, {"f1", 2}, {"f1_26", 9}};
+    trk::ListDb layer_db;
+    layer_db.text = [&layer_rows](const std::string &path) -> std::optional<std::string> {
         auto it = layer_rows.find(path);
         return it == layer_rows.end() ? std::nullopt : std::optional<std::string>(it->second);
     };
-    expect(trk::own_layer(layer_read, "swofty_box_f1_2016") == "f1_26" && trk::own_layer(layer_read, "season_2025").empty() &&
-               trk::own_layer(layer_read, "swofty_box_other").empty(),
-           "a box's own layer is the stock row whose worldEri its layer row carries");
+    layer_db.row = [&layer_labels](const std::string &table, const std::string &label) -> std::optional<uint64_t> {
+        auto it = layer_labels.find(label);
+        if (table != "track_data.track_layers#TrackLayer" || it == layer_labels.end())
+            return std::nullopt;
+        return it->second;
+    };
+    expect(trk::own_layer(layer_db, "swofty_box_f1_2016") == "f1_26" && trk::own_layer(layer_db, "season_2025").empty() &&
+               trk::own_layer(layer_db, "swofty_box_other").empty() && trk::own_layer({}, "swofty_box_f1_2016").empty(),
+           "a box's own layer is the stock row whose worldEri its layer row carries, the rows found by index");
 
     trk::BoxInfo stock;
     stock.package = "game/f1_2026";
@@ -248,7 +257,8 @@ int main()
         {"entrants.vehicles.vehicle[_metadata_=ferrari_2016].asset_filename", "ferrari_car"},
         {"entrants.vehicles.vehicle[_metadata_=mclaren_2016].vehicle_package", "f1_2025"},
         {"entrants.vehicles.vehicle_packages.vehicle_package[_metadata_=f1_2025].ai_package_folder", "f1_2025"},
-        {"entrants.entrant_lists.entrant_list[_metadata_=cs_2016].season", "season_2016"}};
+        {"entrants.entrant_lists.entrant_list[_metadata_=cs_2016].season", "not_this"},
+        {"entrants.entrant_lists.entrant_list_5.season", "season_2016"}};
     trk::TextRead read = [&](const std::string &p) -> std::optional<std::string> {
         auto it = db.find(p);
         return it == db.end() ? std::nullopt : std::optional<std::string>(it->second);
@@ -264,9 +274,9 @@ int main()
                         Value::object({{"key", Value("mclaren")}, {"vehicle", Value("cs/mclaren_2016")}}),
                         Value::object({{"key", Value("haas")}})})}});
     trk::BoxInfo made = trk::box_from_package("cs/f1_2016", pkg, lookup, read);
-    expect(made.title == "F1 2016" && made.setup_mode == "swofty_f1" && made.season == "season_2016" && made.teams == 3 &&
-               made.cars == 7,
-           "a box from a package record: title, default setup mode, the list's season, teams and cars (no seats: two)");
+    expect(made.title == "F1 2016" && made.setup_mode == "swofty_f1" && made.season.empty() && made.teams == 3 && made.cars == 7,
+           "a box from a package record: title, default setup mode, teams and cars (no seats: two); no season without "
+           "the live database");
     expect(made.ai.size() == 3 && made.ai[0].folder == "f1_2016" && made.ai[0].asset == "ferrari_car" &&
                made.ai[1].folder == "f1_2025" && made.ai[1].asset == "mclaren_car" && made.ai[2].folder.empty(),
            "each car's AI folder from its package record or the database rows, its asset from the record or its row");
@@ -274,7 +284,8 @@ int main()
            "a box read without the live database follows no ai.asset_data row and has no live difficulties");
     std::map<std::string, uint64_t> ai_labels = {{"ai.asset_data.f1_2016#asset_data|ferrari_car", 0},
                                                  {"ai.asset_data.f1_2025#asset_data|mclaren_car", 3},
-                                                 {"tracks|melbourne", 7}};
+                                                 {"tracks|melbourne", 7},
+                                                 {"entrants.entrant_lists|cs_2016", 5}};
     trk::ListDb live;
     live.text = read;
     live.row = [&](const std::string &t, const std::string &l) -> std::optional<uint64_t> {
@@ -289,12 +300,35 @@ int main()
     db["ai.asset_data.f1_2025.asset_data[_metadata_=mclaren_car].track_data_file_path"] =
         "environment_package/tracks/<track_name>/ai/not/this/";
     made = trk::box_from_package("cs/f1_2016", pkg, lookup, read, {}, live);
+    expect(made.season.empty() && made.own_world.empty() && made.layer.empty(),
+           "a box that names no world leaves its list's season unread, as in game before");
     expect(made.ai[0].data == "f1_2016/ferrari_car" && made.ai[1].data == "f1_2026_vehicle_package/mercedes",
            "the ai.asset_data row, found by index: a stock-shaped one reads its own folder, one with literal folders "
            "reads those");
     db["ai.asset_data.f1_2025.asset_data_3.track_data_file_path"] = "somewhere/else/";
     expect(trk::box_from_package("cs/f1_2016", pkg, lookup, read, {}, live).ai[1].data.empty(),
            "a path with no ai/ folders gives none, and the guard checks the package folder as before");
+    {
+        Value named = pkg;
+        named["world"] = Value::object({{"name", Value("gt3")}});
+        db["entrants.entrant_lists.entrant_list_5.season"] = "swofty_world_gt3";
+        content::box_world::WorldTracks held = [](const std::string &world) -> std::optional<std::vector<std::string>> {
+            return world == "gt3" ? std::optional<std::vector<std::string>>(std::vector<std::string>{"melbourne"}) : std::nullopt;
+        };
+        trk::BoxInfo own = trk::box_from_package("cs/f1_2016", named, lookup, read, held, live);
+        expect(own.season == "swofty_world_gt3" && own.own_world == "gt3" && own.world_checked &&
+                   own.world_tracks == std::vector<std::string>{"melbourne"},
+               "a box that names its world: its list's season from the row found by index, the world and the tracks "
+               "that hold it");
+        expect(trk::fits(own, *base.by_code("melbourne"), trk::Mode::grand_prix, nullptr).ok &&
+                   trk::fits(own, *base.by_code("bahrain"), trk::Mode::grand_prix, nullptr).rule == trk::Rule::world,
+               "so the guard leaves out a track whose folder lacks it");
+        expect(trk::box_from_package("cs/f1_2016", named, lookup, read, held).own_world.empty(),
+               "without the live database the season, and so the world, stays unread");
+        db["entrants.entrant_lists.entrant_list_5.season"] = "season_2016";
+        expect(trk::box_from_package("cs/f1_2016", named, lookup, read, held, live).own_world.empty(),
+               "and a list in another season keeps the box off its world");
+    }
     db["tracks.Track_7.ai_track_difficulties.f1_2016.difficulty_ratio"] = "";
     expect(made.difficulties && made.difficulties("f1_2016", "melbourne") && !made.difficulties("f1_2025", "melbourne") &&
                !made.difficulties("f1_2016", "bahrain"),

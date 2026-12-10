@@ -296,6 +296,16 @@ inline std::string db_row_path(const char *table, const char *row, uint64_t inde
     return std::string(table) + "." + row + "_" + std::to_string(index);
 }
 
+inline constexpr const char *DB_LIST_TABLE = "entrants.entrant_lists";
+
+inline std::optional<std::string> list_row(const ListDb &db, const std::string &list)
+{
+    auto i = db.row ? db.row(DB_LIST_TABLE, list) : std::nullopt;
+    if (!i)
+        return std::nullopt;
+    return db_row_path(DB_LIST_TABLE, "entrant_list", *i);
+}
+
 inline constexpr const char *DB_VEHICLES = "entrants.vehicles.vehicle";
 inline constexpr const char *DB_SETUP_MODES = "game_setup.game_setup_modes";
 
@@ -310,7 +320,6 @@ inline int setup_mode_stat_of(const CellRead &read, const std::string &setup_mod
 }
 
 inline constexpr const char *DB_PACKAGES = "entrants.vehicles.vehicle_packages.vehicle_package";
-inline constexpr const char *DB_LISTS = "entrants.entrant_lists.entrant_list";
 
 inline std::string ref_key(std::string_view id)
 {
@@ -423,20 +432,23 @@ inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup,
 }
 
 // The stock layer row a box's own world copies (content/box_world.hpp): the one whose worldEri the box's layer row
-// carries. Empty for a list whose season is not a box's own.
-inline std::string own_layer(const TextRead &read, const std::string &season)
+// carries. The rows are found by index: the box's layer row is one the core adds. Empty for a list whose season is not
+// a box's own.
+inline std::string own_layer(const ListDb &db, const std::string &season)
 {
     namespace bw = content::box_world;
-    if (!read || season.rfind("swofty_box_", 0) != 0)
+    if (!db.row || !db.text || season.rfind("swofty_box_", 0) != 0)
         return {};
-    auto row = [](const std::string &label) {
-        return std::string(bw::LAYERS) + "." + bw::LAYER_ROW + "[_metadata_=" + label + "].worldEri";
+    const std::string table = std::string(bw::LAYERS) + "#" + bw::LAYER_ROW;
+    auto eri_of = [&](const std::string &label) {
+        auto i = db.row(table, label);
+        return i ? db_text(db.text, db_row_path(bw::LAYERS, bw::LAYER_ROW, *i) + ".worldEri") : std::string();
     };
-    std::string eri = db_text(read, row(season + "_world"));
+    std::string eri = eri_of(season + "_world");
     if (eri.empty())
         return {};
     for (auto &w : bw::STOCK)
-        if (db_text(read, row(w.layer)) == eri)
+        if (eri_of(w.layer) == eri)
             return w.layer;
     return {};
 }
@@ -458,8 +470,14 @@ inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const L
         b.title = "F1 " + std::to_string(pkg["season"].as_int());
     if (pkg["setup_mode"].is_string())
         b.setup_mode = std::string(pkg["setup_mode"].as_string());
-    b.season = db_text(read, std::string(DB_LISTS) + "[_metadata_=" + b.entrant_list + "].season");
-    b.layer = own_layer(read, b.season);
+    // The list's season, its row found by index, only for a box that names its own world (content.package 1.7
+    // world, on with SWOFTY_BOX_OWN_WORLDS=1): its swofty_world_ season gives the world the guard checks. Other boxes
+    // leave it unread, as they always have in game: their season would narrow worlds_for, and an 11 or 12 team box's
+    // garage world (a swofty_box_ season) would get the garages rule, a change to boxes players run today.
+    if (pkg["world"]["name"].is_string())
+        if (auto row = list_row(live, b.entrant_list))
+            b.season = db_text(live.text, *row + ".season");
+    b.layer = own_layer(live, b.season);
     if (pkg["world"]["name"].is_string() && b.season.rfind("swofty_world_", 0) == 0) {
         b.own_world = std::string(pkg["world"]["name"].as_string());
         if (auto t = tracks ? tracks(b.own_world) : std::nullopt) {
@@ -480,7 +498,6 @@ inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const L
     return b;
 }
 
-inline constexpr const char *DB_LIST_TABLE = "entrants.entrant_lists";
 inline constexpr const char *DB_ENTRANT_MODES = "entrants.entrant_setup_modes";
 inline constexpr const char *DB_GAME_MODES = "game_setup.game_setup_modes";
 inline constexpr const char *HOST_SETUP_MODE = "swofty_f1";
@@ -502,14 +519,6 @@ inline std::vector<std::string> db_names(const std::string &text)
         at = comma + 1;
     }
     return out;
-}
-
-inline std::optional<std::string> list_row(const ListDb &db, const std::string &list)
-{
-    auto i = db.row ? db.row(DB_LIST_TABLE, list) : std::nullopt;
-    if (!i)
-        return std::nullopt;
-    return db_row_path(DB_LIST_TABLE, "entrant_list", *i);
 }
 
 // An entrant list's entrants as the game's parser reads them: its entrant_list_references first, then its own
