@@ -14,18 +14,10 @@
 // to the hook's trampoline just past its copy of that instruction (relocate.cpp writes that address at `back`). The
 // stubs keep the flags the site's instruction leaves (pushfq/popfq around every compare they add) and hold nothing
 // position-dependent: the site's instruction is copied only when it is not rip-relative, and the stub returns through
-// an absolute jump. No Windows calls, so the host unit test builds and decodes them.
+// an absolute jump. No Windows calls, so the host unit test builds, decodes and runs them.
 namespace swofty_core::capacity::extstub {
 
-inline constexpr size_t MAX_STUB = 160;
-inline constexpr size_t STEP_SLOTS = 4;
-
-// Where an ext_step stub looks up the owners: STEP_SLOTS stock ends, then STEP_SLOTS extension starts (the ready hook
-// fills them, newest owner first in a ring).
-struct StepTable {
-    uint64_t end[STEP_SLOTS] = {};
-    uint64_t start[STEP_SLOTS] = {};
-};
+inline constexpr size_t MAX_STUB = 96;
 
 struct Stub {
     bool ok = false;
@@ -135,6 +127,17 @@ inline void reg_mem(Emit &e, ZydisMnemonic m, ZydisRegister reg, ZydisRegister b
     r.operands[1].mem.base = base;
     r.operands[1].mem.displacement = disp;
     r.operands[1].mem.size = m == ZYDIS_MNEMONIC_LEA ? 8 : uint16_t(ZydisRegisterGetWidth(ZYDIS_MACHINE_MODE_LONG_64, reg) / 8);
+    e.encode(r);
+}
+
+inline void reg_reg(Emit &e, ZydisMnemonic m, ZydisRegister a, ZydisRegister b)
+{
+    ZydisEncoderRequest r = request(m);
+    r.operand_count = 2;
+    r.operands[0].type = ZYDIS_OPERAND_TYPE_REGISTER;
+    r.operands[0].reg.value = a;
+    r.operands[1].type = ZYDIS_OPERAND_TYPE_REGISTER;
+    r.operands[1].reg.value = b;
     e.encode(r);
 }
 
@@ -248,9 +251,10 @@ inline Stub scaled(const uint8_t *code, size_t avail, const Extension &x, int64_
     return finish(s, e, "its stub does not encode");
 }
 
-// ext_step: a walk's step `add p, stride` or `lea p, [p + stride]` (p 64 bits). After it, a p equal to one of the
-// table's stock ends in `table` becomes the matching extension start.
-inline Stub step(const uint8_t *code, size_t avail, const Extension &x, const StepTable *table)
+// ext_step: a walk's step `add p, stride` or `lea p, [p + stride]` (p 64 bits). After it the stub reads the word at
+// p + l.tag_delta and moves p by the gap when that word xor key is p: p is then the stock end of the owner that tag
+// belongs to, the walk's own (extension_logic.hpp, step_tag).
+inline Stub step(const uint8_t *code, size_t avail, const Extension &x, const ExtLayout &l, uint64_t key)
 {
     ZydisDecodedInstruction i;
     ZydisDecodedOperand ops[ZYDIS_MAX_OPERAND_COUNT];
@@ -268,6 +272,8 @@ inline Stub step(const uint8_t *code, size_t avail, const Extension &x, const St
     ZydisRegister p = ops[0].reg.value;
     if (i.operand_width != 64 || p == ZYDIS_REGISTER_RSP)
         return refused("does not step a 64-bit pointer");
+    if (!l.tag || !fits_signed(l.tag_delta, 32) || !fits_signed(l.gap, 32) || !(key >> 63))
+        return refused("its extension has no step tag, or the tag or gap is out of reach");
     ZydisRegister t = p == ZYDIS_REGISTER_RAX ? ZYDIS_REGISTER_RCX : ZYDIS_REGISTER_RAX;
     Stub s;
     s.original = i.length;
@@ -275,17 +281,12 @@ inline Stub step(const uint8_t *code, size_t avail, const Extension &x, const St
     e.raw(code, i.length);
     e.byte(PUSHFQ);
     push_pop(e, t, true);
-    reg_imm(e, ZYDIS_MNEMONIC_MOV, t, int64_t(reinterpret_cast<uintptr_t>(table)));
-    size_t outs[STEP_SLOTS] = {};
-    for (size_t k = 0; k < STEP_SLOTS; k++) {
-        reg_mem(e, ZYDIS_MNEMONIC_CMP, p, t, int64_t(offsetof(StepTable, end) + 8 * k));
-        size_t next = e.jump(JNE);
-        reg_mem(e, ZYDIS_MNEMONIC_MOV, p, t, int64_t(offsetof(StepTable, start) + 8 * k));
-        outs[k] = e.jump(JMP8);
-        e.land(next);
-    }
-    for (size_t k = 0; k < STEP_SLOTS; k++)
-        e.land(outs[k]);
+    reg_imm(e, ZYDIS_MNEMONIC_MOV, t, int64_t(key));
+    reg_mem(e, ZYDIS_MNEMONIC_XOR, t, p, l.tag_delta);
+    reg_reg(e, ZYDIS_MNEMONIC_CMP, t, p);
+    size_t other = e.jump(JNE);
+    reg_mem(e, ZYDIS_MNEMONIC_LEA, p, p, l.gap);
+    e.land(other);
     push_pop(e, t, false);
     e.byte(POPFQ);
     return finish(s, e, "its stub does not encode");

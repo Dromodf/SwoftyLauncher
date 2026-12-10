@@ -179,6 +179,15 @@ inline Layout layout(const Plan &p)
     for (size_t i = 0; i < p.extensions.size(); i++)
         if (!extension_place(p.extensions[i], o.size, cursor, l.ext[i], l.error, sizeof l.error))
             return l;
+    uint64_t need = cursor;
+    for (size_t i = 0; i < p.extensions.size(); i++) {
+        bool stepped = false;
+        for (const Accessor &a : p.accessors)
+            stepped = stepped || (a.field == Field::ext_step && a.old_value == int64_t(p.extensions[i].stride));
+        if (stepped)
+            tag_place(p.extensions[i], cursor, l.ext[i], need);
+    }
+    cursor = cursor > need ? cursor : need;
     if (cursor > 0x7fff0000ull) {
         std::snprintf(l.error, sizeof l.error, "the grown owner needs 0x%llx bytes", (unsigned long long)cursor);
         return l;
@@ -407,6 +416,8 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
             std::snprintf(text, sizeof text, "does not step or multiply by the plan's 0x%llx", (unsigned long long)a.old_value);
             return fail(out, text);
         }
+        if (a.field == Field::ext_step && (!l.ext[size_t(x)].tag || !fits_signed(l.ext[size_t(x)].tag_delta, 32)))
+            return fail(out, "its extension has no step tag within 2 GB");
         out.hooked = true;
         out.from = a.old_value;
         out.to = l.ext[size_t(x)].gap;

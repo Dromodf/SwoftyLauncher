@@ -36,6 +36,10 @@ struct ExtLayout {
     uint32_t start = 0;
     uint32_t end = 0;
     int64_t gap = 0;
+    // With ext_step sites: the owner's tag word for this table (0 for none), and tag - stock end, the displacement a
+    // step stub reads at from its stepped pointer.
+    uint32_t tag = 0;
+    int64_t tag_delta = 0;
 };
 
 inline uint32_t stock_end(const Extension &x) { return x.base + x.cap * x.stride; }
@@ -112,11 +116,32 @@ inline uint64_t scaled_base(const Extension &x, const ExtLayout &l, uint64_t r, 
     return id >= x.cap ? r + uint64_t(l.gap) : r;
 }
 
-// ext_step: a walk's slot pointer after its step, for an owner at `owner`: the stock table's end becomes the
-// extension's first slot.
-inline uint64_t stepped(const Extension &x, const ExtLayout &l, uint64_t owner, uint64_t p)
+// ext_step. A step stub cannot tell which owner a walk is in, so each owner carries a tag per stepped table, written by
+// the ready hook: its stock end xor the plan's key. After the step the stub reads the word at p + tag_delta and moves p
+// to the extension only when that word is the tag of an owner whose stock end is p, the walk's own owner, so there is
+// no table of owners to fill up or go stale. The key has its top bit set, so a zeroed word or a canonical pointer never
+// reads as a tag. tag_place puts the tag where every read of a walk lands in bytes the game never writes: a stock walk
+// (p from base + stride to the stock end) reads from past every extension up to the tag, an extension walk (p past
+// start) past the tag, inside the grown owner (`need`). A new owner's ready hook zeroes those bytes, so a tag left by
+// a freed owner whose memory it reuses is gone before it is walked.
+inline uint64_t step_tag(const Extension &x, uint64_t owner, uint64_t key) { return (owner + stock_end(x)) ^ key; }
+
+// The stub's result for a stepped pointer p, given the word it reads at p + tag_delta.
+inline uint64_t stepped(const ExtLayout &l, uint64_t p, uint64_t word, uint64_t key)
 {
-    return p == owner + stock_end(x) ? owner + l.start : p;
+    return (word ^ key) == p ? p + uint64_t(l.gap) : p;
+}
+
+// Places x's tag after `cursor` (past every extension and earlier tag) and raises `need` to the size its walks read up
+// to.
+inline void tag_place(const Extension &x, uint64_t &cursor, ExtLayout &l, uint64_t &need)
+{
+    uint64_t at = (cursor + uint64_t(x.cap - 1) * x.stride + 7) & ~uint64_t(7);
+    l.tag = uint32_t(at);
+    l.tag_delta = int64_t(at) - int64_t(stock_end(x));
+    cursor = at + 8;
+    uint64_t reads = uint64_t(int64_t(l.end) + l.tag_delta) + 8;
+    need = need > reads ? need : reads;
 }
 
 // A walk's end pointer `owner + base + n*stride` for n >= cap slots moved into the extension, as an ext_scaled lea or

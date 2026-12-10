@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -61,31 +60,40 @@ struct State {
 constinit State states[MAX_PLANS];
 constinit size_t state_count = 0;
 
-// What a plan's ready hook needs, filled before the hook is enabled: the grown owner's bytes past the stock size are
-// zeroed, and each extension's step table gets the owner's stock end and extension start (ring of STEP_SLOTS owners).
+// What a plan's ready hook needs, filled before the hook is enabled: each new owner's bytes past the stock size are
+// zeroed and each stepped table's tag is written (extension_logic.hpp, step_tag).
 struct Ready {
     const cap::Plan *plan = nullptr;
     cap::Layout layout;
-    std::atomic<size_t> made{0};
+    uint64_t key = 0;
 };
 
 constinit Ready readies[MAX_PLANS];
-constinit cap::extstub::StepTable step_tables[MAX_PLANS][cap::MAX_EXTENSIONS];
 
 void on_ready(size_t slot, uint64_t owner)
 {
-    Ready &r = readies[slot];
+    const Ready &r = readies[slot];
     if (!r.plan || !owner)
         return;
     uint32_t stock = r.plan->owner.size;
     std::memset(reinterpret_cast<void *>(owner + stock), 0, r.layout.size - stock);
-    size_t k = r.made.fetch_add(1) % cap::extstub::STEP_SLOTS;
-    for (size_t x = 0; x < r.plan->extensions.size(); x++) {
-        cap::extstub::StepTable &t = step_tables[slot][x];
-        t.end[k] = 0;
-        t.start[k] = owner + r.layout.ext[x].start;
-        t.end[k] = owner + cap::stock_end(r.plan->extensions[x]);
-    }
+    for (size_t x = 0; x < r.plan->extensions.size(); x++)
+        if (r.layout.ext[x].tag) {
+            uint64_t tag = cap::step_tag(r.plan->extensions[x], owner, r.key);
+            std::memcpy(reinterpret_cast<void *>(owner + r.layout.ext[x].tag), &tag, sizeof tag);
+        }
+}
+
+// A per-plan key for the step tags with its top bit set (extension_logic.hpp): not secret, only unlike game data.
+uint64_t step_key(size_t slot)
+{
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    uint64_t z =
+        uint64_t(now.QuadPart) ^ (uint64_t(GetCurrentProcessId()) << 32) ^ (uint64_t(slot) << 56) ^ 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return (z ^ (z >> 31)) | (uint64_t(1) << 63);
 }
 
 template <size_t N> void ready_hook(safetyhook::Context &c) { on_ready(N, c.rax); }
@@ -290,8 +298,8 @@ bool freeze()
 }
 
 // Fills x.encoded (or x.stub for an extension site) and x.span for a hooked accessor, or says in x.patch.error why it
-// cannot be hooked. slot is the plan's index in states, whose step tables an ext_step stub reads.
-bool check_hooked(const cap::Plan &p, size_t slot, Pending &x)
+// cannot be hooked. key is the plan's step tag key.
+bool check_hooked(const cap::Plan &p, const cap::Layout &l, uint64_t key, Pending &x)
 {
     uint8_t buf[cap::hooked::MAX_INSN];
     if (!swofty::mem::readable(uintptr_t(x.at), sizeof buf)) {
@@ -310,7 +318,7 @@ bool check_hooked(const cap::Plan &p, size_t slot, Pending &x)
             x.stub = cap::extstub::scaled(buf, sizeof buf, ext, x.patch.to);
             break;
         default:
-            x.stub = cap::extstub::step(buf, sizeof buf, ext, &step_tables[slot][size_t(e)]);
+            x.stub = cap::extstub::step(buf, sizeof buf, ext, l.ext[size_t(e)], key);
             break;
         }
         if (!x.stub.ok) {
@@ -443,12 +451,13 @@ bool apply(const cap::Plan &p)
         block = base + (owner & 15);
     }
     w.block = block;
+    uint64_t key = p.extensions.empty() ? 0 : step_key(state_count);
     for (Pending &x : pending) {
         cap::Decoded d;
         decode_insn(x.at, d);
         w.site = x.at;
         x.patch = cap::patch(p, l, x.accessor, d, w);
-        if (x.patch.ok && x.patch.hooked && !check_hooked(p, state_count, x))
+        if (x.patch.ok && x.patch.hooked && !check_hooked(p, l, key, x))
             x.patch.ok = false;
         if (!x.patch.ok) {
             if (base)
@@ -479,8 +488,7 @@ bool apply(const cap::Plan &p)
             Ready &r = readies[slot];
             r.plan = nullptr;
             r.layout = l;
-            r.made.store(0);
-            std::memset(step_tables[slot], 0, sizeof step_tables[slot]);
+            r.key = key;
             auto hook =
                 safetyhook::MidHook::create(reinterpret_cast<void *>(at), READY_HOOKS[slot], safetyhook::MidHook::StartDisabled);
             if (hook)
@@ -689,9 +697,9 @@ bool apply(const cap::Plan &p)
                 "%zu hooked), %zu threads held",
                 p.name, what, was, l.size, where, written, counts[0], counts[2], counts[3], extension, hooked, threads);
     for (size_t i = 0; i < p.extensions.size(); i++)
-        swofty::log("[cap] %s: extension %s: ids %u to %u at +0x%x (gap 0x%llx)%s", p.name, p.extensions[i].name,
+        swofty::log("[cap] %s: extension %s: ids %u to %u at +0x%x (gap 0x%llx)%s%s", p.name, p.extensions[i].name,
                     p.extensions[i].cap, cap::VEHICLES - 1, l.ext[i].start, (unsigned long long)l.ext[i].gap,
-                    cap::has_count(p.extensions[i]) ? ", total in its header" : "");
+                    cap::has_count(p.extensions[i]) ? ", total in its header" : "", l.ext[i].tag ? ", step tag" : "");
     return true;
 }
 

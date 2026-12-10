@@ -4,7 +4,8 @@
 //
 // Sites (KB build): `imul r14, rbx, 0x70` in Car_TerminalDamage_UpdateVehicle (0x142f164b7), the writer's
 // `imul rcx, [rsi+0xc20], 0x70` (0x142f15e1c), a VehicleHelperSystem cache read `mov rax, [rcx+rdx*8+0xa0]` and a record
-// walk's `add rbx, 0x70`.
+// walk's `add rbx, 0x70`. On x86-64 Linux the step stub also runs, over owners in one arena: many live owners, a freed
+// owner's memory reused by a new one, and an owner made again at the same address.
 
 #include "core/capacity/extension_stub_logic.hpp"
 
@@ -13,6 +14,10 @@
 #include <cstring>
 #include <string>
 #include <vector>
+
+#if defined(__x86_64__) && defined(__linux__)
+#include <sys/mman.h>
+#endif
 
 namespace cap = swofty_core::capacity;
 namespace stub = swofty_core::capacity::extstub;
@@ -117,32 +122,142 @@ static void scaled_stubs()
     expect(!stub::scaled(same_reg, sizeof same_reg, CACHE, CACHE_GAP).ok, "a base that is also the index is refused");
 }
 
+constexpr cap::Accessor STEP[] = {{"site_step", cap::Field::ext_step, 0x70}};
+const cap::Extension RECORDS_TABLE[] = {RECORDS};
+const cap::Plan WALKED = {.name = "walked records",
+                          .env = "SWOFTY_TEST",
+                          .owner = cap::Owner::heap("site_td_size", 0xfa0),
+                          .accessors = STEP,
+                          .extensions = RECORDS_TABLE};
+constexpr uint64_t KEY = 0xc3a5c85c97cb3127ull | (uint64_t(1) << 63);
+
 static void step_stubs()
 {
-    static stub::StepTable table;
+    cap::Layout l = cap::layout(WALKED);
     const uint8_t add[] = {0x48, 0x83, 0xc3, 0x70};
-    stub::Stub s = stub::step(add, sizeof add, RECORDS, &table);
-    std::vector<std::string> l = listing(s);
+    stub::Stub s = stub::step(add, sizeof add, RECORDS, l.ext[0], KEY);
+    std::vector<std::string> got = listing(s);
     expect(s.ok && s.original == 4 && ends_with_jump_back(s), "a record walk's step gets a stub that jumps back");
-    expect(l.size() == 22 && l[0] == "add rbx, 0x70" && l[1] == "pushfq" && l[2] == "push rax" && l[4] == "cmp rbx, [rax]" &&
-               l[6] == "mov rbx, [rax+0x20]" && l[20] == "pop rax" && l[21] == "popfq",
-           "it steps, then swaps a stock end for its extension start from the table");
-    if (l.size() != 22)
-        same(l, {});
+    expect(same(got, {"add rbx, 0x70", "pushfq", "push rax", "mov rax, 0xC3A5C85C97CB3127", "xor rax, [rbx+0x1F20]",
+                      "cmp rax, rbx", "jnz 0x0000000000000023", "lea rbx, [rbx+0x390]", "pop rax", "popfq"}),
+           "it steps, then moves to the extension only when the word at the tag distance is this stock end's tag");
     const uint8_t add_rax[] = {0x48, 0x83, 0xc0, 0x70};
-    l = listing(stub::step(add_rax, sizeof add_rax, RECORDS, &table));
-    expect(l.size() == 22 && l[2] == "push rcx", "a walk on rax borrows rcx");
+    got = listing(stub::step(add_rax, sizeof add_rax, RECORDS, l.ext[0], KEY));
+    expect(got.size() == 10 && got[2] == "push rcx", "a walk on rax borrows rcx");
     const uint8_t lea[] = {0x48, 0x8d, 0x5b, 0x70};
-    expect(stub::step(lea, sizeof lea, RECORDS, &table).ok, "a lea step is handled alike");
+    expect(stub::step(lea, sizeof lea, RECORDS, l.ext[0], KEY).ok, "a lea step is handled alike");
     const uint8_t other[] = {0x48, 0x83, 0xc3, 0x68};
-    expect(!stub::step(other, sizeof other, RECORDS, &table).ok, "a step of another stride is refused");
+    expect(!stub::step(other, sizeof other, RECORDS, l.ext[0], KEY).ok, "a step of another stride is refused");
+    expect(!stub::step(add, sizeof add, RECORDS, cap::layout(WALKED).ext[1], KEY).ok, "a table without a step tag is refused");
+    expect(!stub::step(add, sizeof add, RECORDS, l.ext[0], KEY >> 1).ok, "a key without its top bit is refused");
 }
+
+#if defined(__x86_64__) && defined(__linux__)
+
+// The step stub's bytes run for real: copied into an executable page with the jump back aimed at a ret after them, and
+// called with rbx = p.
+static uint64_t run_rbx(const stub::Stub &s, uint64_t p)
+{
+    static uint8_t *page =
+        static_cast<uint8_t *>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    if (page == MAP_FAILED)
+        return 0;
+    std::memcpy(page, s.bytes, s.length);
+    page[s.length] = 0xc3;
+    uint64_t back = reinterpret_cast<uint64_t>(page + s.length);
+    std::memcpy(page + s.back, &back, sizeof back);
+    __builtin___clear_cache(reinterpret_cast<char *>(page), reinterpret_cast<char *>(page + s.length + 1));
+    uint64_t out = 0;
+    asm volatile("sub $128, %%rsp\n\t"
+                 "mov %[p], %%rbx\n\t"
+                 "call *%[code]\n\t"
+                 "mov %%rbx, %[out]\n\t"
+                 "add $128, %%rsp"
+                 : [out] "=&r"(out)
+                 : [p] "r"(p), [code] "r"(page)
+                 : "rax", "rbx", "rcx", "memory", "cc");
+    return out;
+}
+
+// What the ready hook does to a new owner: the grown bytes zeroed and the tag written. The stock bytes are left as the
+// test filled them, standing in for the game's data.
+static void ready(uint8_t *owner, const cap::Layout &l)
+{
+    std::memset(owner + WALKED.owner.size, 0, l.size - WALKED.owner.size);
+    uint64_t tag = cap::step_tag(RECORDS, reinterpret_cast<uint64_t>(owner), KEY);
+    std::memcpy(owner + l.ext[0].tag, &tag, sizeof tag);
+}
+
+// Walks all 64 slots from the stock table's start through the stub; true when every stepped pointer is that slot.
+static bool walks(const stub::Stub &s, const cap::Layout &l, uint8_t *owner)
+{
+    uint64_t o = reinterpret_cast<uint64_t>(owner), p = o + RECORDS.base;
+    for (uint32_t id = 1; id <= cap::VEHICLES; id++) {
+        p = run_rbx(s, p);
+        uint64_t want = id < cap::VEHICLES ? o + uint64_t(cap::slot_offset(RECORDS, l.ext[0], id))
+                                           : o + uint64_t(cap::slot_offset(RECORDS, l.ext[0], 63)) + RECORDS.stride;
+        if (p != want) {
+            std::printf("      | slot %u: 0x%llx, want 0x%llx\n", id, (unsigned long long)(p - o),
+                        (unsigned long long)(want - o));
+            return false;
+        }
+    }
+    return true;
+}
+
+static void step_runs()
+{
+    cap::Layout l = cap::layout(WALKED);
+    const uint8_t add[] = {0x48, 0x83, 0xc3, 0x70};
+    stub::Stub s = stub::step(add, sizeof add, RECORDS, l.ext[0], KEY);
+    constexpr size_t APART = 0x4000, OWNERS = 6;
+    std::vector<uint8_t> arena(APART * (OWNERS + 1));
+    uint8_t *first = reinterpret_cast<uint8_t *>((reinterpret_cast<uint64_t>(arena.data()) + 15) & ~uint64_t(15));
+    std::memset(first, 0xa5, APART * OWNERS);
+    for (size_t k = 0; k < OWNERS; k++)
+        ready(first + k * APART, l);
+    bool all = true;
+    for (size_t k = 0; k < OWNERS; k++)
+        all = walks(s, l, first + k * APART) && all;
+    expect(all, "six live owners each walk 64 slots, into their own extension at their own stock end (no owner limit)");
+
+    std::memset(first, 0xa5, APART * 2);
+    uint8_t *freed = first, *reused = first + 0x200;
+    ready(freed, l);
+    uint64_t stale = 0;
+    std::memcpy(&stale, freed + l.ext[0].tag, sizeof stale);
+    std::memset(reused, 0x5a, WALKED.owner.size);
+    ready(reused, l);
+    uint64_t left = 0;
+    std::memcpy(&left, freed + l.ext[0].tag, sizeof left);
+    expect(stale == cap::step_tag(RECORDS, reinterpret_cast<uint64_t>(freed), KEY) && left == 0 &&
+               freed + l.ext[0].tag >= reused + WALKED.owner.size,
+           "a freed owner's tag in memory a new owner reuses lies in the new owner's grown bytes, which its ready zeroes");
+    expect(walks(s, l, reused), "the new owner walks its own 64 slots");
+    std::memcpy(freed + l.ext[0].tag, &stale, sizeof stale);
+    uint64_t at = reinterpret_cast<uint64_t>(freed) + cap::stock_end(RECORDS);
+    expect(run_rbx(s, at - RECORDS.stride) == at + uint64_t(l.ext[0].gap),
+           "(why the ready hook zeroes: a stale tag kept alive would move the new owner's walk at the freed stock end)");
+    ready(reused, l);
+    ready(freed, l);
+    expect(walks(s, l, freed), "an owner made again at a freed owner's address gets the same tag and walks its own slots");
+    uint8_t *raw = first + APART;
+    std::memset(raw, 0, l.size);
+    uint64_t r = reinterpret_cast<uint64_t>(raw);
+    expect(run_rbx(s, r + cap::stock_end(RECORDS) - RECORDS.stride) == r + cap::stock_end(RECORDS),
+           "an owner its ready hook never saw has no tag and is not moved");
+}
+
+#endif
 
 int main()
 {
     index_stubs();
     scaled_stubs();
     step_stubs();
+#if defined(__x86_64__) && defined(__linux__)
+    step_runs();
+#endif
     if (failed) {
         std::printf("extension_stub_test: %d failure(s)\n", failed);
         return 1;

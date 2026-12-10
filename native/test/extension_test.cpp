@@ -107,15 +107,59 @@ static void slots()
     expect(cap::scaled_base(x, e, 0x1000, 26) == 0x1000 && cap::scaled_base(x, e, 0x1000, 27) == 0x1390,
            "ext_scaled raises the base by the gap from id 27 on");
     const uint64_t owner = 0x7f0000100000ull;
-    expect(cap::stepped(x, e, owner, owner + 0x50 + 26 * 0x70) == owner + 0x50 + 26 * 0x70,
-           "a step inside the stock table stays");
-    expect(cap::stepped(x, e, owner, owner + 0xc20) == owner + 0xfb0, "a step onto the stock end goes to the extension");
     expect(cap::end_pointer(x, e, owner, owner + 0x50 + 22 * 0x70) == owner + 0x50 + 22 * 0x70,
            "an end inside the stock table stays");
     expect(cap::end_pointer(x, e, owner, owner + 0x50 + 27 * 0x70) == owner + 0xfb0,
            "a walk of the stock slots ends at the extension's start, where its stepped pointer arrives");
     expect(cap::end_pointer(x, e, owner, owner + 0x50 + 60 * 0x70) == owner + 0xfb0 + 33 * 0x70,
            "an end past it moves into the extension");
+}
+
+// A plan with an ext_step site gets a tag word per stepped table. Walks through owners are modelled with the stub's
+// rule (cap::stepped): every word a walk reads must be its own owner's tag or a byte the game never writes.
+static void steps()
+{
+    constexpr cap::Accessor STEP[] = {{"site_step", cap::Field::ext_step, 0x70}};
+    const cap::Plan WALKED = {.name = "walked records",
+                              .env = "SWOFTY_TEST",
+                              .owner = cap::Owner::heap("site_td_size", 0xfa0),
+                              .accessors = STEP,
+                              .extensions = RECORDS};
+    cap::Layout l = cap::layout(WALKED);
+    const cap::ExtLayout &e = l.ext[0];
+    expect(l.ok && e.start == 0xfb0 && e.end == 0x1fe0, "a step site leaves the extension where it was");
+    expect(e.tag == 0x2b40 && e.tag_delta == 0x1f20 && l.size == 0x3f10,
+           "its tag sits 26 strides past the extensions, and the owner grows to hold every read of a walk");
+    expect(cap::layout(DAMAGE).ext[0].tag == 0 && cap::layout(DAMAGE).size == 0x1fe0, "a plan without step sites has no tag");
+    const uint64_t key = 0xc3a5c85c97cb3127ull | (uint64_t(1) << 63);
+    const cap::Extension &x = RECORDS[0];
+    uint64_t owners[] = {0x7f0000100000ull, 0x7f0000104000ull, 0x7f0000108000ull,
+                         0x7f000010c000ull, 0x7f0000110000ull, 0x7f0000114000ull};
+    auto word = [&](uint64_t at) -> uint64_t {
+        for (uint64_t o : owners)
+            if (at == o + e.tag)
+                return cap::step_tag(x, o, key);
+        return 0;
+    };
+    bool walks = true, reads = true;
+    for (uint64_t o : owners) {
+        uint64_t p = o + x.base;
+        for (uint32_t id = 1; id <= cap::VEHICLES; id++) {
+            p += x.stride;
+            uint64_t at = p + uint64_t(e.tag_delta);
+            reads = reads && at >= o + 0x1fe0 && at + 8 <= o + l.size && (word(at) == 0 || at == o + e.tag);
+            p = cap::stepped(e, p, word(at), key);
+            walks = walks &&
+                    p == o + uint64_t(cap::slot_offset(x, e, id < cap::VEHICLES ? id : 63)) + (id < cap::VEHICLES ? 0 : x.stride);
+        }
+    }
+    expect(walks, "six live owners each walk 64 slots, into their own extension at their own stock end");
+    expect(reads, "every word a walk reads is its own tag or a grown byte past every extension, inside the owner");
+    expect(cap::stepped(e, owners[0] + 0xc20, cap::step_tag(x, owners[1], key), key) == owners[0] + 0xc20,
+           "another owner's tag does not move a walk");
+    expect(cap::stepped(e, owners[0] + 0xc20, 0, key) == owners[0] + 0xc20 &&
+               cap::stepped(e, owners[0] + 0xc20, owners[0] + 0xc20, key) == owners[0] + 0xc20,
+           "a zeroed word or a pointer is no tag");
 }
 
 static void counts()
@@ -152,6 +196,7 @@ static void counts()
 int main()
 {
     layouts();
+    steps();
     refusals();
     slots();
     counts();
