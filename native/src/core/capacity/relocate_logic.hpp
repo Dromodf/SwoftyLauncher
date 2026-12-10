@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/capacity/capacity.hpp"
+#include "core/runtime/build_proof.hpp"
 
 #include <array>
 #include <climits>
@@ -61,12 +62,30 @@ struct Accessor {
     int64_t value = DERIVE;
 };
 
+// The rip-relative instructions a build is expected to hold toward one owner offset (lanes/COMMON.md item 5): the scan
+// confirms exactly `refs` of them on that build or the plan is refused. A build the list does not name refuses too.
+struct ScanCount {
+    runtime::build_proof::Build build = runtime::build_proof::Build::unknown;
+    uint32_t refs = 0;
+};
+
+// Every rip-relative instruction of the game's code section that addresses owner + offset (an image owner only), found
+// at apply and patched as a Field::rip accessor of old value `offset` (rip_scan_logic.hpp holds the rule).
+struct Scan {
+    uint32_t offset = 0;
+    std::span<const ScanCount> counts;
+};
+
 struct Plan {
     const char *name = nullptr;
     const char *env = nullptr;
     Owner owner;
     std::span<const Move> moves;
     std::span<const Accessor> accessors;
+    std::span<const Scan> scans = {};
+    // Runs once every field is written and every hook enabled, with the owner's old address and its block: a plan whose
+    // old owner other code keeps reading installs what keeps that copy current here. False undoes the plan (commit()).
+    bool (*finish)(uint64_t owner, uint64_t block) = nullptr;
     // The name of a plan listed before this one that must have applied first (lanes/COMMON.md item 9), or none.
     const char *after = nullptr;
 };
@@ -338,7 +357,7 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
 // How a plan's writes went: done, or the stage and the accessor that failed, after everything before it was undone
 // (restored false when an undo failed too, which leaves the game half patched).
 struct Committed {
-    enum class Stage : uint8_t { done, freeze, write, enable } stage = Stage::done;
+    enum class Stage : uint8_t { done, freeze, write, enable, finish } stage = Stage::done;
     size_t at = 0;
     bool restored = true;
     explicit operator bool() const { return stage == Stage::done; }
@@ -347,8 +366,9 @@ struct Committed {
 // Writes a plan, all or nothing. Frozen: every in-place accessor in order (Ops::write keeps the bytes it replaces);
 // thawed: every hooked accessor's hook enabled, each enable trapping the threads itself. A failed write puts the
 // writes before it back while still frozen; a failed enable disables the hooks enabled before it, then freezes again
-// and puts every in-place write back. Ops: freeze() -> bool (true once every other thread is held), thaw(),
-// write(i) -> bool, restore(i) -> bool, enable(i) -> bool, disable(i); hooked[i] is accessor i's kind.
+// and puts every in-place write back. Last, thawed, the plan's finish step; when it fails every hook is disabled and
+// every in-place write put back, frozen. Ops: freeze() -> bool (true once every other thread is held), thaw(),
+// write(i) -> bool, restore(i) -> bool, enable(i) -> bool, disable(i), finish() -> bool; hooked[i] is accessor i's kind.
 template <class Ops> inline Committed commit(Ops &ops, std::span<const bool> hooked)
 {
     Committed c;
@@ -386,6 +406,15 @@ template <class Ops> inline Committed commit(Ops &ops, std::span<const bool> hoo
         ops.thaw();
         return c;
     }
+    if (ops.finish())
+        return c;
+    c.stage = Committed::Stage::finish;
+    c.at = n;
+    for (size_t j = n; j-- > 0;)
+        if (hooked[j])
+            ops.disable(j);
+    c.restored = ops.freeze() && undo_writes(n);
+    ops.thaw();
     return c;
 }
 
