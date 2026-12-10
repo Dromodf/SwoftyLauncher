@@ -8,7 +8,7 @@
   "type": "code",
   "level": "L2",
   "subsystem": "car",
-  "evidence": "decomp:own capstone disasm Car_Physics_PreAdvance 0x144641610-0x14464265a;xref:0x144641e3e,0x144642199,0x1446421ad,0x144642246",
+  "evidence": "decomp:re/decomp/144641610.c;xref:0x144641e3e,0x144642199,0x1446421ad,0x144642246",
   "notes": "movzx eax, byte [g_Sess_VehicleCount] in Car_Physics_PreAdvance (0x144641610): the join after the slipstream pass (jumped to from 0x144641e3e, 0x144642199, 0x1446421ad and 0x144642246), where the function starts advancing the cars: it reads the count again, the job manager from [rsp+0xa8] and the step from xmm6 or [rsp+0x3c], all set before the pass, then runs Car_Physics_AdvanceCar per car serially or through Car_Physics_AdvanceCarJob. Continuing here from site_Car_PhysicsPreAdvance_TowStart skips the slipstream pass. Its rip displacement is a vehicle table plan accessor, so the pattern and the expected bytes stop before it."
  },
  "signature": {

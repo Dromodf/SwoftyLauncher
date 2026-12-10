@@ -8,7 +8,7 @@
   "type": "code",
   "level": "L2",
   "subsystem": "car",
-  "evidence": "decomp:own capstone disasm Car_Physics_PreAdvance 0x144641610-0x14464265a;xref:0x1446416ae,0x1446416c6,0x1446416e0",
+  "evidence": "decomp:re/decomp/144641610.c;xref:0x1446416ae,0x1446416c6,0x1446416e0",
   "notes": "xor edi,edi in Car_Physics_PreAdvance (0x144641610) after lea rdx, g_Sess_VehicleTable, reached only when the vehicle count is 2 or more (cmp r12d,1; jbe at 0x1446416ae): r12 = the vehicle count (movzx of g_Sess_VehicleCount), rdx = the vehicle table, xmm1 and xmm6 = the step, [rsp+0x38] and [rsp+0x3c] = the step. The slipstream pass starts here (first loop 0x1446416e0). Covers xor edi,edi and xor r13d,r13d (5 bytes), no branch lands inside."
  },
  "signature": {
