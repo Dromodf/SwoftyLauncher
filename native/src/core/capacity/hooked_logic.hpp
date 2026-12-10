@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <span>
 #include <vector>
 
 // Hooked accessors (Field::disp8, Field::imm_wide): an instruction that cannot be rewritten in place is re-encoded with
@@ -168,6 +169,36 @@ inline bool branches(const ZydisDecodedInstruction &i)
     default:
         return false;
     }
+}
+
+// One accessor of a plan for the overlap check: its instruction [at, at + length) and, when it is hooked, the span its
+// hook's jump covers [at, at + span); span 0 for an in-place accessor.
+struct Extent {
+    uint64_t at = 0;
+    uint32_t length = 0;
+    uint32_t span = 0;
+};
+
+// A hook copies the bytes of its span into its trampoline before the plan writes, so no other accessor of the plan may
+// have a byte in a hooked span: an in-place write there would be lost in the trampoline, and two hooks cannot share
+// bytes. True with the first pair (hooked first) that breaks this; in-place accessors may share an instruction.
+inline bool clash(std::span<const Extent> e, size_t &hooked, size_t &other)
+{
+    for (size_t i = 0; i < e.size(); i++) {
+        if (!e[i].span)
+            continue;
+        for (size_t j = 0; j < e.size(); j++) {
+            if (j == i)
+                continue;
+            uint64_t end = e[j].at + (e[j].span ? e[j].span : e[j].length);
+            if (e[j].at < e[i].at + e[i].span && e[i].at < end) {
+                hooked = i;
+                other = j;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // The instructions the 5-byte jump at `site` covers, checked against the whole function [begin, end) whose bytes are

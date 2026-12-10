@@ -224,6 +224,12 @@ int main()
     expect(!p.ok && std::strstr(p.error, "reach"), "a block out of reach is refused");
     p = cap::patch(HEAP, l, {"site_read", cap::Field::rip, 0x10}, rip, w);
     expect(!p.ok, "a rip-relative accessor of a heap owner is refused");
+    cap::Decoded image_small = disp32(0x6ce86e0 + 0x20);
+    image_small.disp_size = 1;
+    p = cap::patch(IMAGE, il, {"site_based", cap::Field::disp8, 0x6ce86e0 + 0x20, 0x40}, image_small, iw);
+    expect(!p.ok && std::strstr(p.error, "image owner is live"), "a disp8 accessor of an image owner is refused");
+    p = cap::patch(IMAGE, il, {"site_bound", cap::Field::imm_wide, 0x1a, 0x1234}, imm(0x1a, 1, 32), iw);
+    expect(!p.ok && std::strstr(p.error, "image owner is live"), "an imm_wide accessor of an image owner is refused");
 
     constexpr cap::Move OVERLAP[] = {{.from = 0x10, .to = 0x20, .size = 0x10}, {.from = 0x18, .to = 0x28, .size = 0x10}};
     constexpr cap::Owner SMALL_OWNER = cap::Owner::heap("s", 0x40);

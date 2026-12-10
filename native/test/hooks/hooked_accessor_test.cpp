@@ -60,8 +60,24 @@ static_assert(sizeof TRACK_SPACE == TRACK_SPACE_END - TRACK_SPACE_BEGIN);
 // mov rax, rcx; add rax, rdx; dec rcx; jne <add>; ret
 constexpr uint8_t LOOP[] = {0x48, 0x89, 0xc8, 0x48, 0x01, 0xd0, 0x48, 0xff, 0xc9, 0x75, 0xf8, 0xc3};
 
+static void clash_tests()
+{
+    size_t a = 99, b = 99;
+    const hk::Extent apart[] = {{0x1000, 6, 6}, {0x1006, 4, 0}, {0x1010, 7, 7}};
+    expect(!hk::clash(apart, a, b), "accessors next to a hooked span do not clash");
+    const hk::Extent inplace[] = {{0x1000, 6, 6}, {0x1003, 4, 0}};
+    expect(hk::clash(inplace, a, b) && a == 0 && b == 1, "an in-place accessor inside a hooked span clashes");
+    const hk::Extent before[] = {{0x1000, 8, 0}, {0x1004, 6, 6}};
+    expect(hk::clash(before, a, b) && a == 1 && b == 0, "an instruction running into a hooked span clashes");
+    const hk::Extent hooks[] = {{0x1000, 3, 6}, {0x1003, 4, 5}};
+    expect(hk::clash(hooks, a, b) && a == 0 && b == 1, "two hooked spans that share a byte clash");
+    const hk::Extent same[] = {{0x1000, 6, 0}, {0x1000, 6, 0}, {0x1010, 6, 6}};
+    expect(!hk::clash(same, a, b), "two in-place accessors may share an instruction");
+}
+
 int main()
 {
+    clash_tests();
     const uint8_t store50[] = {0xc5, 0xfa, 0x11, 0x44, 0xaf, 0x50, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc};
     hk::Encoded e = hk::with_disp(store50, sizeof store50, 0x2b0);
     expect(bytes_are(e, {0xc5, 0xfa, 0x11, 0x84, 0xaf, 0xb0, 0x02, 0x00, 0x00}) && e.original == 6,

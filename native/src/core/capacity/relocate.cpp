@@ -73,7 +73,17 @@ struct Pending {
     cap::hooked::Encoded encoded = {};
     cap::hooked::Span span = {};
     uint64_t old = 0;
+    uint8_t length = 0;
 };
+
+// True when the heap owner's instance global (an image global, checked readable before the freeze) holds an object. A
+// plain read, so it runs with the other threads held.
+bool owner_made(uint64_t instance)
+{
+    uint64_t existing = 0;
+    std::memcpy(&existing, reinterpret_cast<const void *>(instance), 8);
+    return existing != 0;
+}
 
 constexpr size_t STUB = 32;
 constexpr uint8_t JUMP_ABS[6] = {0xff, 0x25, 0, 0, 0, 0};
@@ -282,18 +292,18 @@ bool apply(const cap::Plan &p)
     if (!l.ok)
         return refuse(p, nullptr, l.error);
     bool image = p.owner.kind == cap::OwnerKind::image;
-    uint64_t owner = 0;
+    uint64_t owner = 0, instance = 0;
     if (image) {
         owner = swofty::api->resolve(p.owner.binding);
         if (!owner)
             return refuse(p, p.owner.binding, "does not resolve");
     } else if (p.owner.instance) {
-        uint64_t at = swofty::api->resolve(p.owner.instance), existing = 0;
-        if (!at)
+        instance = swofty::api->resolve(p.owner.instance);
+        if (!instance)
             return refuse(p, p.owner.instance, "does not resolve");
-        if (swofty::mem::readable(uintptr_t(at), 8))
-            std::memcpy(&existing, reinterpret_cast<const void *>(at), 8);
-        if (existing)
+        if (!swofty::mem::readable(uintptr_t(instance), 8))
+            return refuse(p, p.owner.instance, "is not readable");
+        if (owner_made(instance))
             return refuse(p, p.owner.instance, "the owner exists already, so a larger allocation comes too late");
     }
     std::vector<Pending> pending;
@@ -307,6 +317,7 @@ bool apply(const cap::Plan &p)
         if (!decode(w.site, d))
             return refuse(p, a.site, "does not decode");
         pending.push_back({w.site, a, {}});
+        pending.back().length = d.length;
     }
     // A plan's scans add their confirmed hits here, as Field::rip accessors of old value owner offset, before anything
     // is allocated or written (lanes/COMMON.md "Shared mechanisms" item 5).
@@ -331,17 +342,18 @@ bool apply(const cap::Plan &p)
         }
     }
     size_t hooked = 0;
+    std::vector<cap::hooked::Extent> extents(pending.size());
     for (size_t i = 0; i < pending.size(); i++) {
-        if (!pending[i].patch.hooked)
-            continue;
-        hooked++;
-        for (size_t j = 0; j < i; j++)
-            if (pending[j].patch.hooked && pending[i].at < pending[j].at + pending[j].span.length &&
-                pending[j].at < pending[i].at + pending[i].span.length) {
-                if (block)
-                    VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
-                return refuse(p, pending[i].accessor.site, "its hooked span overlaps another accessor's");
-            }
+        hooked += pending[i].patch.hooked ? 1 : 0;
+        extents[i] = {pending[i].at, pending[i].length, pending[i].patch.hooked ? pending[i].span.length : 0u};
+    }
+    size_t clash_hooked = 0, clash_other = 0;
+    if (cap::hooked::clash(extents, clash_hooked, clash_other)) {
+        if (block)
+            VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
+        char why[cap::ERROR_SIZE];
+        std::snprintf(why, sizeof why, "its hooked span holds the accessor %s", pending[clash_other].accessor.site);
+        return refuse(p, pending[clash_hooked].accessor.site, why);
     }
     uint8_t *stubs = nullptr;
     std::vector<safetyhook::InlineHook> made;
@@ -387,19 +399,27 @@ bool apply(const cap::Plan &p)
         const std::vector<size_t> &hook_of;
         const cap::Plan &p;
         const cap::Layout &l;
-        uint64_t owner, block;
-        bool image, copied = false;
+        uint64_t owner, block, instance;
+        bool image;
         size_t &threads;
+        bool first = true;
+        const char *why = nullptr;
         bool freeze()
         {
             if (!::freeze())
                 return false;
             threads = frozen.count;
-            if (image && !copied)
+            if (!first)
+                return true;
+            first = false;
+            if (instance && owner_made(instance)) {
+                why = "the owner was made while the plan was checked, so a larger allocation comes too late";
+                return false;
+            }
+            if (image)
                 for (size_t i = 0; i < p.moves.size(); i++)
                     std::memcpy(reinterpret_cast<void *>(block + l.offset[i]),
                                 reinterpret_cast<const void *>(owner + p.moves[i].from), p.moves[i].to - p.moves[i].from);
-            copied = true;
             return true;
         }
         void thaw() { ::thaw(); }
@@ -416,19 +436,30 @@ bool apply(const cap::Plan &p)
         }
         bool enable(size_t i) { return bool(made[hook_of[i]].enable()); }
         void disable(size_t i) { (void)made[hook_of[i]].disable(); }
-    } ops{pending, made, hook_of, p, l, owner, block, image, false, threads};
+    } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads};
     cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
     if (!done) {
-        const char *site = done.stage == cap::Committed::Stage::freeze ? nullptr : pending[done.at].accessor.site;
-        const char *why = done.stage == cap::Committed::Stage::freeze ? "a game thread could not be suspended"
-                          : done.stage == cap::Committed::Stage::write
-                              ? "could not be written; every write before it undone"
-                              : "its inline hook could not be enabled; every write undone";
+        using Stage = cap::Committed::Stage;
+        const char *site = done.stage == Stage::freeze ? nullptr : pending[done.at].accessor.site;
+        if (done.stage == Stage::enable) {
+            // Hooks ran live before the failure: a thread can still be in a trampoline, a stub or the block, so the
+            // disabled hooks are held and the stubs and the block are kept.
+            for (auto &h : made)
+                held_hooks().push_back(std::move(h));
+            made.clear();
+            unsigned long long at = pending[done.at].at;
+            if (!done.restored) {
+                swofty::log("[cap] %s: %s at 0x%llx: its inline hook could not be enabled, and an undo failed; the game is "
+                            "half patched",
+                            p.name, site, at);
+                return false;
+            }
+            return refuse(p, site, "its inline hook could not be enabled; every write undone");
+        }
         if (!done.restored) {
             unsigned long long at = pending[done.at].at;
-            swofty::log("[cap] %s: %s at 0x%llx: %s, and an undo failed; the game is half patched", p.name, site ? site : "", at,
-                        done.stage == cap::Committed::Stage::write ? "could not be written"
-                                                                   : "its inline hook could not be enabled");
+            swofty::log("[cap] %s: %s at 0x%llx: could not be written, and an undo failed; the game is half patched", p.name,
+                        site, at);
             return false;
         }
         made.clear();
@@ -436,7 +467,9 @@ bool apply(const cap::Plan &p)
             VirtualFree(stubs, 0, MEM_RELEASE);
         if (block)
             VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
-        return refuse(p, site, why);
+        if (done.stage == Stage::freeze)
+            return refuse(p, nullptr, ops.why ? ops.why : "a game thread could not be suspended");
+        return refuse(p, site, "could not be written; every write before it undone");
     }
     size_t written = pending.size();
     for (auto &h : made)

@@ -195,6 +195,8 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
     case Field::disp8:
     case Field::disp: {
         bool hooked = a.field == Field::disp8;
+        if (hooked && image)
+            return fail(out, "is hooked, and an image owner is live: a hooked accessor needs a heap owner not made yet");
         if (d.rip_relative || !d.disp_size)
             return fail(out, d.rip_relative ? "is rip-relative: list it as rip" : "has no displacement");
         if (d.disp_size != 4 && !hooked)
@@ -262,6 +264,8 @@ inline Patch patch(const Plan &p, const Layout &l, const Accessor &a, const Deco
     case Field::imm_wide:
     case Field::imm: {
         bool hooked = a.field == Field::imm_wide;
+        if (hooked && image)
+            return fail(out, "is hooked, and an image owner is live: a hooked accessor needs a heap owner not made yet");
         if (!d.imm_size || d.imm_relative)
             return fail(out, d.imm_relative ? "has a relative immediate" : "has no immediate");
         if (d.imm_size > 4)
