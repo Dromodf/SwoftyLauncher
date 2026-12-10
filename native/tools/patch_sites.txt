@@ -48,6 +48,7 @@ helper core/guards/frontend/setup_vm_guard.cpp \barm\(\d, S_
 helper core/guards/session/replay_grid_guard.cpp \barm_read\(h_
 helper core/telemetry/telemetry.cpp ^\s*hook\(h_
 helper core/capacity/relocate.cpp \bwrite_code\(
+helper core/capacity/vehicle_table.cpp \bplace\(
 
 core/assets/assets.cpp: if (auto ih = safetyhook::InlineHook::create(reinterpret_cast<void *>(ex), reinterpret_cast<void *>(&expand_hook))) => inline sig T_EXPAND
 core/assets/assets.cpp: safetyhook::InlineHook::create(reinterpret_cast<void *>(rl), reinterpret_cast<void *>(&release_hook))) { => inline sig T_RELEASE
@@ -78,6 +79,10 @@ core/capacity/relocate.cpp: if (!VirtualProtect(reinterpret_cast<void *>(at), n,
 core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.patch.bytes, x.patch.size); => bytes=8 accessors-in core/capacity/plans*.cpp
 core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.old, x.patch.size); => via
 core/capacity/relocate.cpp: auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(x.at), stub, safetyhook::InlineHook::StartDisabled); => inline accessors-in core/capacity/plans*.cpp
+core/capacity/vehicle_table.cpp: safetyhook::MidHook *place(uint64_t at, const char *what, safetyhook::MidHookFn fn) => none
+core/capacity/vehicle_table.cpp: runtime::loader::Installed r = runtime::loader::install(*h, uintptr_t(at), what, fn); => via
+core/capacity/vehicle_table.cpp: add_hook = place(adder, ADD, on_add); => mid binding ADD
+core/capacity/vehicle_table.cpp: remove_hook = add_hook ? place(remover, REMOVE, on_remove) : nullptr; => mid binding REMOVE
 core/career/content_hooks.cpp: if (!VirtualProtect(&twin[SLOT], sizeof(void *), PAGE_READWRITE, &old)) { => none
 core/career/career_start.cpp: auto r = loader::install(h_run, {S_RUN_ROUTE, "start gate", "career"}, reinterpret_cast<void *>(&run_route_hook)); => inline sig S_RUN_ROUTE
 core/career/hub_tab.cpp: if (laptop && !(install(h_end, end, S_TABS_END.what, tabs_end) && install(h_rnd, gate, S_RND_GATE.what, rnd_gate))) { => mid sig S_TABS_END S_RND_GATE

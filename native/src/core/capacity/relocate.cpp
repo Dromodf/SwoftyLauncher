@@ -1,5 +1,6 @@
 #include "core/capacity/hooked_logic.hpp"
 #include "core/capacity/relocate.hpp"
+#include "core/capacity/rip_scan.hpp"
 #include "core/runtime/loader/bindings.hpp"
 #include "core/runtime/loader/host_api.hpp"
 #include "core/runtime/runtime.hpp"
@@ -113,7 +114,7 @@ bool off(const char *name, char (&value)[16])
     return n && n < sizeof value && (!std::strcmp(value, "0") || !std::strcmp(value, "off"));
 }
 
-bool decode(uint64_t at, cap::Decoded &d)
+bool decode_insn(uint64_t at, cap::Decoded &d)
 {
     uint8_t buf[15];
     if (!swofty::mem::readable(uintptr_t(at), sizeof buf))
@@ -335,30 +336,43 @@ bool apply(const cap::Plan &p)
         if (!w.site)
             return refuse(p, a.site, "does not resolve");
         cap::Decoded d;
-        if (!decode(w.site, d))
+        if (!decode_insn(w.site, d))
             return refuse(p, a.site, "does not decode");
         pending.push_back({w.site, a, {}});
         pending.back().length = d.length;
     }
-    // A plan's scans add their confirmed hits here, as Field::rip accessors of old value owner offset, before anything
-    // is allocated or written (lanes/COMMON.md "Shared mechanisms" item 5).
-    uint64_t block = 0;
+    if (!p.scans.empty()) {
+        const char *why = nullptr;
+        const std::vector<cap::ScanHit> *hits = cap::scan_hits(p, &why);
+        if (!hits)
+            return refuse(p, nullptr, why);
+        for (const cap::ScanHit &h : *hits) {
+            cap::Decoded d;
+            if (!decode_insn(h.at, d))
+                return refuse(p, cap::scan_site(p, h.scan), "a hit does not decode");
+            pending.push_back({h.at, {cap::scan_site(p, h.scan), cap::Field::rip, p.scans[h.scan].offset}, {}});
+            pending.back().length = d.length;
+        }
+    }
+    // An image owner's block keeps the owner's alignment mod 16, so each move keeps the alignment it has in the image.
+    uint64_t base = 0, block = 0;
     if (image) {
-        block = allocate_near(l.size);
-        if (!block)
+        base = allocate_near(l.size + 16);
+        if (!base)
             return refuse(p, nullptr, "no free block within rip-relative reach of the image");
+        block = base + (owner & 15);
     }
     w.block = block;
     for (Pending &x : pending) {
         cap::Decoded d;
-        decode(x.at, d);
+        decode_insn(x.at, d);
         w.site = x.at;
         x.patch = cap::patch(p, l, x.accessor, d, w);
         if (x.patch.ok && x.patch.hooked && !check_hooked(x))
             x.patch.ok = false;
         if (!x.patch.ok) {
-            if (block)
-                VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
+            if (base)
+                VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
             return refuse(p, x.accessor.site, x.patch.error);
         }
     }
@@ -370,8 +384,8 @@ bool apply(const cap::Plan &p)
     }
     size_t clash_hooked = 0, clash_other = 0;
     if (cap::hooked::clash(extents, clash_hooked, clash_other)) {
-        if (block)
-            VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
+        if (base)
+            VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
         char why[cap::ERROR_SIZE];
         std::snprintf(why, sizeof why, "its hooked span holds the accessor %s", pending[clash_other].accessor.site);
         return refuse(p, pending[clash_hooked].accessor.site, why);
@@ -401,8 +415,8 @@ bool apply(const cap::Plan &p)
             made.clear();
             if (stubs)
                 VirtualFree(stubs, 0, MEM_RELEASE);
-            if (block)
-                VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
+            if (base)
+                VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
             return refuse(p, site, why);
         }
         FlushInstructionCache(GetCurrentProcess(), stubs, hooked * STUB);
@@ -457,11 +471,26 @@ bool apply(const cap::Plan &p)
         }
         bool enable(size_t i) { return bool(made[hook_of[i]].enable()); }
         void disable(size_t i) { (void)made[hook_of[i]].disable(); }
+        bool finish() { return !p.finish || p.finish(owner, block); }
     } ops{pending, made, hook_of, p, l, owner, block, instance, image, threads};
     cap::Committed done = cap::commit(ops, std::span<const bool>(kinds.get(), pending.size()));
     if (!done) {
         using Stage = cap::Committed::Stage;
-        const char *site = done.stage == Stage::freeze ? nullptr : pending[done.at].accessor.site;
+        bool at_site = done.stage == Stage::write || done.stage == Stage::enable;
+        const char *site = at_site ? pending[done.at].accessor.site : nullptr;
+        if (done.stage == Stage::finish) {
+            // The plan ran live before its finish step failed, so the hooks, the stubs and the block are kept.
+            for (auto &h : made)
+                held_hooks().push_back(std::move(h));
+            made.clear();
+            if (!done.restored) {
+                swofty::log("[cap] %s: what keeps the old owner current did not install, and an undo failed; the game is "
+                            "half patched",
+                            p.name);
+                return false;
+            }
+            return refuse(p, nullptr, "what keeps the old owner current did not install; every write undone");
+        }
         if (done.stage == Stage::enable) {
             // Hooks ran live before the failure: a thread can still be in a trampoline, a stub or the block, so the
             // disabled hooks are held and the stubs and the block are kept.
@@ -486,8 +515,8 @@ bool apply(const cap::Plan &p)
         made.clear();
         if (stubs)
             VirtualFree(stubs, 0, MEM_RELEASE);
-        if (block)
-            VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
+        if (base)
+            VirtualFree(reinterpret_cast<void *>(base), 0, MEM_RELEASE);
         if (done.stage == Stage::freeze)
             return refuse(p, nullptr, ops.why ? ops.why : "a game thread could not be suspended");
         return refuse(p, site, "could not be written; every write before it undone");
@@ -528,6 +557,14 @@ void apply_all()
     }
     std::span<const cap::Plan *const> list = cap::plans();
     std::unique_ptr<bool[]> ok(new bool[list.size()]());
+    // The plans that can still apply: listed, not off, and their `after` (if any) one of these.
+    std::unique_ptr<bool[]> viable(new bool[list.size()]());
+    for (size_t i = 0; i < list.size(); i++) {
+        char unused[16] = {};
+        viable[i] = list[i] && !off(list[i]->env, unused) &&
+                    cap::after_state(list, i, std::span<const bool>(viable.get(), i)) == cap::After::ok;
+    }
+    cap::run_scans(list, std::span<const bool>(viable.get(), list.size()));
     size_t done = 0;
     for (size_t i = 0; i < list.size(); i++) {
         if (!list[i])
@@ -551,6 +588,8 @@ void apply_all()
 namespace swofty_core::capacity {
 
 bool applied(const Plan &p) { return state_of(p) != nullptr; }
+
+bool decode(uint64_t at, Decoded &d) { return decode_insn(at, d); }
 
 uint32_t offset_of(const Plan &p, uint32_t old_offset)
 {
