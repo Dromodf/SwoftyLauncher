@@ -1198,14 +1198,21 @@ void assign_slot(void *ctx, void *entrant, uint32_t team)
     seats.reserve(rows.size());
     for (const live::Row &r : rows)
         seats.push_back({live::stat_of(r.rec.team_stat_id), live::position_of(r.rec)});
-    if (!sm::any_race_seat(seats)) {
-        static std::atomic<bool> told{false};
-        if (!told.exchange(true)) {
+    bool began = false, table = false;
+    {
+        static std::mutex pass_lock;
+        static sm::Pass pass;
+        std::lock_guard<std::mutex> g(pass_lock);
+        table = sm::table_for(pass, c, GetTickCount64(), seats, began);
+    }
+    if (!table) {
+        if (began) {
             size_t teamless = 0;
             for (const sm::Row &r : seats)
                 teamless += r.team == sm::NO_TEAM;
-            swofty::log("[career] season change: no team holds a race seat in the %zu entrant rows read (%zu without a "
-                        "team), so they are not the seat table and no move is skipped",
+            swofty::log("[career] season change: no team holds a race seat in the %zu entrant rows read at the start of "
+                        "the moves (%zu without a team), so they are not the seat table and no move of this pass is "
+                        "skipped",
                         seats.size(), teamless);
         }
         return orig_assign_slot(ctx, entrant, team);
