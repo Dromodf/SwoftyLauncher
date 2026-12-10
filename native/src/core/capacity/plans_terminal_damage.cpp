@@ -34,9 +34,11 @@
 // the game's do, and the AI pit calls (Sess_RaceStrategy_UpdateVehicle, and Game_AiPitDecision_UpdateDroppedPlayerCar
 // for a dropped online player's car) read its part states to pit a car with a part in state 3. The front wing readers
 // (the pit stop's garage state, the tyre and wing change, the garage hold and the safety car's lap change) read its
-// front wing level (+0x28), and the AI car job its state, wing level and +0x20, the same way. Nothing touches a system
-// the ready hook did not zero (cap::ext::latest), and the plan is refused when the guard is turned off or its site does
-// not resolve, since nothing would keep the total then.
+// front wing level (+0x28), and the AI car job its state, wing level and +0x20, the same way. So do the pit stop's
+// front jack and wing change and the out-or-critically-damaged check the safety car rejoin and unlap take; both stop at
+// car 26 before the read (lane pit's pit status bound), so they reach the extension only under a lowered cap until that
+// bound is raised. Nothing touches a system the ready hook did not zero (cap::ext::latest), and the plan is refused
+// when the guard is turned off or its site does not resolve, since nothing would keep the total then.
 //
 // SWOFTY_CAP_TERMINAL_DAMAGE=0 turns it off; the guard then keeps the records past the 27th in the core, where the game
 // does not read them.
@@ -185,6 +187,26 @@ constexpr cap::FnAt AT_14063EB45[] = {{cap::Build::kb, 0x7d5, "486bc070"},
                                       {cap::Build::ea, 0x7d5, "486bc070"},
                                       {cap::Build::ea_1_0_145, 0x7d5, "486bc070"}};
 static_assert(cap::fn_table_ok(AT_14063EB45));
+constexpr cap::FnAt AT_1403BAC8A[] = {{cap::Build::kb, 0x27a, "493998200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x27a, "493998200c0000"},
+                                      {cap::Build::ea, 0x27a, "493998200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x27a, "493998200c0000"}};
+static_assert(cap::fn_table_ok(AT_1403BAC8A));
+constexpr cap::FnAt AT_1403BAC93[] = {{cap::Build::kb, 0x283, "486bc370"},
+                                      {cap::Build::steam_1_0_145, 0x283, "486bc370"},
+                                      {cap::Build::ea, 0x283, "486bc370"},
+                                      {cap::Build::ea_1_0_145, 0x283, "486bc370"}};
+static_assert(cap::fn_table_ok(AT_1403BAC93));
+constexpr cap::FnAt AT_142F2936F[] = {{cap::Build::kb, 0x5f, "4d3981200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x5f, "4d3981200c0000"},
+                                      {cap::Build::ea, 0x5f, "4d3981200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x5f, "4d3981200c0000"}};
+static_assert(cap::fn_table_ok(AT_142F2936F));
+constexpr cap::FnAt AT_142F29378[] = {{cap::Build::kb, 0x68, "496bc070"},
+                                      {cap::Build::steam_1_0_145, 0x68, "496bc070"},
+                                      {cap::Build::ea, 0x68, "496bc070"},
+                                      {cap::Build::ea_1_0_145, 0x68, "496bc070"}};
+static_assert(cap::fn_table_ok(AT_142F29378));
 
 constexpr Accessor ACCESSORS[] = {
     {"site_Car_TerminalDamage_SystemSize", cap::Field::imm, 0xfa0},
@@ -284,6 +306,22 @@ constexpr Accessor ACCESSORS[] = {
      .field = cap::Field::ext_index,
      .old_value = 0x70,
      .fn = {"Ai_Job_UpdateCarsParallel", AT_14063EB45}},
+    {.site = "Game_PitStopAction_FrontJackAndWingChange+0x27a",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Game_PitStopAction_FrontJackAndWingChange", AT_1403BAC8A}},
+    {.site = "Game_PitStopAction_FrontJackAndWingChange+0x283",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Game_PitStopAction_FrontJackAndWingChange", AT_1403BAC93}},
+    {.site = "Sess_Race_IsVehicleOutOrCriticallyDamaged+0x5f",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_Race_IsVehicleOutOrCriticallyDamaged", AT_142F2936F}},
+    {.site = "Sess_Race_IsVehicleOutOrCriticallyDamaged+0x68",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_Race_IsVehicleOutOrCriticallyDamaged", AT_142F29378}},
 };
 static_assert(td::SYSTEM_SIZE == 0xfa0 && td::COUNT == 0xc20 && td::RECORD == 0x70);
 

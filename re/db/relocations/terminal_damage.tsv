@@ -99,6 +99,18 @@ va	field	old	new	site	section	evidence	notes
 0x1407f23a1	hook			site_Car_TerminalDamage_SystemReady	.xtls	decomp:re/decomp/1407e5420.c;xref:0x1407f239e	ready hook: mov rdi, rax after the allocation call, rax the new system (zeroes its extension)
 0x142f15ce0	hook			Car_TyreDamageMonitor_Update	.xtls	decomp:re/decomp/142f15ce0.c	finish hook at the writer's entry (on_rebuild): clears the extension and its total before the writer rebuilds the records
 0x1403bac8a	ext_count	0xc20		Game_PitStopAction_FrontJackAndWingChange+0x27a	.xtls	decomp:re/decomp/1403baa10.c;xref:0x1403bac91	front jack and wing change: cmp [r8+0xc20], rbx, the car being served against the record count (r8 = [[[[rdi]+0x3c0]+0x98]+0x2d8]), jbe 0x1403bac9c when it has no record; behind cmp bpl, 0x1a at 0x1403bac64 (lane pit's pit status bound), so it sees ids up to 26
+0x1403bac8a	fsite	0x27a	493998200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1403baa50	
+0x1403bac8a	fsite	0x27a	493998200c0000	ea	.xtls	scan:relocations.py fsites, start 0x1403bb150	
+0x1403bac8a	fsite	0x27a	493998200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1403bb190	
 0x1403bac93	ext_index	0x70		Game_PitStopAction_FrontJackAndWingChange+0x283	.xtls	decomp:re/decomp/1403baa10.c;xref:0x1403bac97	front jack and wing change: imul rax, rbx, 0x70; mov eax, [r8+rax+0x78] reads the front wing level through the product, which decides whether the wing is replaced
+0x1403bac93	fsite	0x283	486bc370	steam-26566308	.xtls	scan:relocations.py fsites, start 0x1403baa50	
+0x1403bac93	fsite	0x283	486bc370	ea	.xtls	scan:relocations.py fsites, start 0x1403bb150	
+0x1403bac93	fsite	0x283	486bc370	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x1403bb190	
 0x142f2936f	ext_count	0xc20		Sess_Race_IsVehicleOutOrCriticallyDamaged+0x5f	.xtls	decomp:re/decomp/142f29310.c;xref:0x142f29376	out or critically damaged: cmp [r9+0xc20], r8, the vehicle id against the record count (r9 = [[rcx+0x1b0]+0x2d8]), jbe 0x142f29381 when it has no record; behind cmp dl, 0x1a at 0x142f29345 (lane pit's pit status bound), so it sees ids up to 26
+0x142f2936f	fsite	0x5f	4d3981200c0000	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142f2b8a0	
+0x142f2936f	fsite	0x5f	4d3981200c0000	ea	.xtls	scan:relocations.py fsites, start 0x142f1d2f0	
+0x142f2936f	fsite	0x5f	4d3981200c0000	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142f1f880	
 0x142f29378	ext_index	0x70		Sess_Race_IsVehicleOutOrCriticallyDamaged+0x68	.xtls	decomp:re/decomp/142f29310.c;xref:0x142f2937c	out or critically damaged: imul rax, r8, 0x70; mov eax, [r9+rax+0x78] reads the front wing level through the product, which the safety car rejoin and unlap checks take
+0x142f29378	fsite	0x68	496bc070	steam-26566308	.xtls	scan:relocations.py fsites, start 0x142f2b8a0	
+0x142f29378	fsite	0x68	496bc070	ea	.xtls	scan:relocations.py fsites, start 0x142f1d2f0	
+0x142f29378	fsite	0x68	496bc070	ea-1-0-145	.xtls	scan:relocations.py fsites, start 0x142f1f880	
