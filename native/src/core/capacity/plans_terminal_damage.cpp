@@ -28,9 +28,17 @@
 // terminal damage records guard (guards/cars/terminal_damage.cpp) keeps the total at each append and appends past the
 // 27th into the extension. Car_TerminalDamage_UpdateVehicle (the record index in dl) compares the index with the total
 // (ext_count) and takes the record's offset from an imul the stub raises by the gap from record 27 on (ext_index); the
-// record pointer and every record field it reads come from that product. Nothing touches a system the ready hook did
-// not zero (cap::ext::latest), and the plan is refused when the guard is turned off or its site does not resolve, since
-// nothing would keep the total then.
+// record pointer and every record field it reads come from that product. The retire flow in Sess_InGameRace_Update
+// reads a vehicle's record state the same way (count compare, then an imul by the stride) to put a car whose record
+// says 4 on its watch list and to retire one whose record says 5, so cars past the 27th retire on terminal damage as
+// the game's do, and the AI pit calls (Sess_RaceStrategy_UpdateVehicle, and Game_AiPitDecision_UpdateDroppedPlayerCar
+// for a dropped online player's car) read its part states to pit a car with a part in state 3. The front wing readers
+// (the pit stop's garage state, the tyre and wing change, the garage hold and the safety car's lap change) read its
+// front wing level (+0x28), and the AI car job its state, wing level and +0x20, the same way. So do the pit stop's
+// front jack and wing change and the out-or-critically-damaged check the safety car rejoin and unlap take; both stop at
+// car 26 before the read (lane pit's pit status bound), so they reach the extension only under a lowered cap until that
+// bound is raised. Nothing touches a system the ready hook did not zero (cap::ext::latest), and the plan is refused
+// when the guard is turned off or its site does not resolve, since nothing would keep the total then.
 //
 // SWOFTY_CAP_TERMINAL_DAMAGE=0 turns it off; the guard then keeps the records past the 27th in the core, where the game
 // does not read them.
@@ -69,6 +77,136 @@ constexpr cap::FnAt AT_142F164B7[] = {{cap::Build::kb, 0x27, "4c6bf370"},
                                       {cap::Build::ea, 0x27, "4c6bf370"},
                                       {cap::Build::ea_1_0_145, 0x27, "4c6bf370"}};
 static_assert(cap::fn_table_ok(AT_142F164B7));
+constexpr cap::FnAt AT_142D62370[] = {{cap::Build::kb, 0x600, "4c3982200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x600, "4c3982200c0000"},
+                                      {cap::Build::ea, 0x600, "4c3982200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x600, "4c3982200c0000"}};
+static_assert(cap::fn_table_ok(AT_142D62370));
+constexpr cap::FnAt AT_142D62379[] = {{cap::Build::kb, 0x609, "4d6bc070"},
+                                      {cap::Build::steam_1_0_145, 0x609, "4d6bc070"},
+                                      {cap::Build::ea, 0x609, "4d6bc070"},
+                                      {cap::Build::ea_1_0_145, 0x609, "4d6bc070"}};
+static_assert(cap::fn_table_ok(AT_142D62379));
+constexpr cap::FnAt AT_142D62CA8[] = {{cap::Build::kb, 0xf38, "483998200c0000"},
+                                      {cap::Build::steam_1_0_145, 0xf38, "483998200c0000"},
+                                      {cap::Build::ea, 0xf38, "483998200c0000"},
+                                      {cap::Build::ea_1_0_145, 0xf38, "483998200c0000"}};
+static_assert(cap::fn_table_ok(AT_142D62CA8));
+constexpr cap::FnAt AT_142D62CB1[] = {{cap::Build::kb, 0xf41, "486bcb70"},
+                                      {cap::Build::steam_1_0_145, 0xf41, "486bcb70"},
+                                      {cap::Build::ea, 0xf41, "486bcb70"},
+                                      {cap::Build::ea_1_0_145, 0xf41, "486bcb70"}};
+static_assert(cap::fn_table_ok(AT_142D62CB1));
+constexpr cap::FnAt AT_14369E552[] = {{cap::Build::kb, 0x1842, "493990200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x1842, "493990200c0000"},
+                                      {cap::Build::ea, 0x1842, "493990200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x1842, "493990200c0000"}};
+static_assert(cap::fn_table_ok(AT_14369E552));
+constexpr cap::FnAt AT_14369E55F[] = {{cap::Build::kb, 0x184f, "4c6bca70"},
+                                      {cap::Build::steam_1_0_145, 0x184f, "4c6bca70"},
+                                      {cap::Build::ea, 0x184f, "4c6bca70"},
+                                      {cap::Build::ea_1_0_145, 0x184f, "4c6bca70"}};
+static_assert(cap::fn_table_ok(AT_14369E55F));
+constexpr cap::FnAt AT_143690BB1[] = {{cap::Build::kb, 0x6c1, "493990200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x6c1, "493990200c0000"},
+                                      {cap::Build::ea, 0x6c1, "493990200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x6c1, "493990200c0000"}};
+static_assert(cap::fn_table_ok(AT_143690BB1));
+constexpr cap::FnAt AT_143690BBA[] = {{cap::Build::kb, 0x6ca, "486bd270"},
+                                      {cap::Build::steam_1_0_145, 0x6ca, "486bd270"},
+                                      {cap::Build::ea, 0x6ca, "486bd270"},
+                                      {cap::Build::ea_1_0_145, 0x6ca, "486bd270"}};
+static_assert(cap::fn_table_ok(AT_143690BBA));
+constexpr cap::FnAt AT_1403BA38D[] = {{cap::Build::kb, 0x6d, "483999200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x6d, "483999200c0000"},
+                                      {cap::Build::ea, 0x6d, "483999200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x6d, "483999200c0000"}};
+static_assert(cap::fn_table_ok(AT_1403BA38D));
+constexpr cap::FnAt AT_1403BA396[] = {{cap::Build::kb, 0x76, "486bd370"},
+                                      {cap::Build::steam_1_0_145, 0x76, "486bd370"},
+                                      {cap::Build::ea, 0x76, "486bd370"},
+                                      {cap::Build::ea_1_0_145, 0x76, "486bd370"}};
+static_assert(cap::fn_table_ok(AT_1403BA396));
+constexpr cap::FnAt AT_1434BDEC9[] = {{cap::Build::kb, 0x169, "4939b0200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x169, "4939b0200c0000"},
+                                      {cap::Build::ea, 0x169, "4939b0200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x169, "4939b0200c0000"}};
+static_assert(cap::fn_table_ok(AT_1434BDEC9));
+constexpr cap::FnAt AT_1434BDED2[] = {{cap::Build::kb, 0x172, "486bc670"},
+                                      {cap::Build::steam_1_0_145, 0x172, "486bc670"},
+                                      {cap::Build::ea, 0x172, "486bc670"},
+                                      {cap::Build::ea_1_0_145, 0x172, "486bc670"}};
+static_assert(cap::fn_table_ok(AT_1434BDED2));
+constexpr cap::FnAt AT_1434B9FE2[] = {{cap::Build::kb, 0x1c02, "4d3988200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x1c02, "4d3988200c0000"},
+                                      {cap::Build::ea, 0x1c02, "4d3988200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x1c02, "4d3988200c0000"}};
+static_assert(cap::fn_table_ok(AT_1434B9FE2));
+constexpr cap::FnAt AT_1434B9FEB[] = {{cap::Build::kb, 0x1c0b, "486b4c245070"},
+                                      {cap::Build::steam_1_0_145, 0x1c0b, "486b4c245070"},
+                                      {cap::Build::ea, 0x1c0b, "486b4c245070"},
+                                      {cap::Build::ea_1_0_145, 0x1c0b, "486b4c245070"}};
+static_assert(cap::fn_table_ok(AT_1434B9FEB));
+constexpr cap::FnAt AT_142F2293D[] = {{cap::Build::kb, 0x57d, "493992200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x57d, "493992200c0000"},
+                                      {cap::Build::ea, 0x57d, "493992200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x57d, "493992200c0000"}};
+static_assert(cap::fn_table_ok(AT_142F2293D));
+constexpr cap::FnAt AT_142F22946[] = {{cap::Build::kb, 0x586, "4c6bc270"},
+                                      {cap::Build::steam_1_0_145, 0x586, "4c6bc270"},
+                                      {cap::Build::ea, 0x586, "4c6bc270"},
+                                      {cap::Build::ea_1_0_145, 0x586, "4c6bc270"}};
+static_assert(cap::fn_table_ok(AT_142F22946));
+constexpr cap::FnAt AT_14063EB0C[] = {{cap::Build::kb, 0x79c, "483981200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x79c, "483981200c0000"},
+                                      {cap::Build::ea, 0x79c, "483981200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x79c, "483981200c0000"}};
+static_assert(cap::fn_table_ok(AT_14063EB0C));
+constexpr cap::FnAt AT_14063EB15[] = {{cap::Build::kb, 0x7a5, "4c6bc070"},
+                                      {cap::Build::steam_1_0_145, 0x7a5, "4c6bc070"},
+                                      {cap::Build::ea, 0x7a5, "4c6bc070"},
+                                      {cap::Build::ea_1_0_145, 0x7a5, "4c6bc070"}};
+static_assert(cap::fn_table_ok(AT_14063EB15));
+constexpr cap::FnAt AT_14063EB25[] = {{cap::Build::kb, 0x7b5, "483981200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x7b5, "483981200c0000"},
+                                      {cap::Build::ea, 0x7b5, "483981200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x7b5, "483981200c0000"}};
+static_assert(cap::fn_table_ok(AT_14063EB25));
+constexpr cap::FnAt AT_14063EB2E[] = {{cap::Build::kb, 0x7be, "486bd070"},
+                                      {cap::Build::steam_1_0_145, 0x7be, "486bd070"},
+                                      {cap::Build::ea, 0x7be, "486bd070"},
+                                      {cap::Build::ea_1_0_145, 0x7be, "486bd070"}};
+static_assert(cap::fn_table_ok(AT_14063EB2E));
+constexpr cap::FnAt AT_14063EB3C[] = {{cap::Build::kb, 0x7cc, "483981200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x7cc, "483981200c0000"},
+                                      {cap::Build::ea, 0x7cc, "483981200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x7cc, "483981200c0000"}};
+static_assert(cap::fn_table_ok(AT_14063EB3C));
+constexpr cap::FnAt AT_14063EB45[] = {{cap::Build::kb, 0x7d5, "486bc070"},
+                                      {cap::Build::steam_1_0_145, 0x7d5, "486bc070"},
+                                      {cap::Build::ea, 0x7d5, "486bc070"},
+                                      {cap::Build::ea_1_0_145, 0x7d5, "486bc070"}};
+static_assert(cap::fn_table_ok(AT_14063EB45));
+constexpr cap::FnAt AT_1403BAC8A[] = {{cap::Build::kb, 0x27a, "493998200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x27a, "493998200c0000"},
+                                      {cap::Build::ea, 0x27a, "493998200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x27a, "493998200c0000"}};
+static_assert(cap::fn_table_ok(AT_1403BAC8A));
+constexpr cap::FnAt AT_1403BAC93[] = {{cap::Build::kb, 0x283, "486bc370"},
+                                      {cap::Build::steam_1_0_145, 0x283, "486bc370"},
+                                      {cap::Build::ea, 0x283, "486bc370"},
+                                      {cap::Build::ea_1_0_145, 0x283, "486bc370"}};
+static_assert(cap::fn_table_ok(AT_1403BAC93));
+constexpr cap::FnAt AT_142F2936F[] = {{cap::Build::kb, 0x5f, "4d3981200c0000"},
+                                      {cap::Build::steam_1_0_145, 0x5f, "4d3981200c0000"},
+                                      {cap::Build::ea, 0x5f, "4d3981200c0000"},
+                                      {cap::Build::ea_1_0_145, 0x5f, "4d3981200c0000"}};
+static_assert(cap::fn_table_ok(AT_142F2936F));
+constexpr cap::FnAt AT_142F29378[] = {{cap::Build::kb, 0x68, "496bc070"},
+                                      {cap::Build::steam_1_0_145, 0x68, "496bc070"},
+                                      {cap::Build::ea, 0x68, "496bc070"},
+                                      {cap::Build::ea_1_0_145, 0x68, "496bc070"}};
+static_assert(cap::fn_table_ok(AT_142F29378));
 
 constexpr Accessor ACCESSORS[] = {
     {"site_Car_TerminalDamage_SystemSize", cap::Field::imm, 0xfa0},
@@ -80,6 +218,110 @@ constexpr Accessor ACCESSORS[] = {
      .field = cap::Field::ext_index,
      .old_value = 0x70,
      .fn = {"Car_TerminalDamage_UpdateVehicle", AT_142F164B7}},
+    {.site = "Sess_InGameRace_Update+0x600",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_InGameRace_Update", AT_142D62370}},
+    {.site = "Sess_InGameRace_Update+0x609",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_InGameRace_Update", AT_142D62379}},
+    {.site = "Sess_InGameRace_Update+0xf38",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_InGameRace_Update", AT_142D62CA8}},
+    {.site = "Sess_InGameRace_Update+0xf41",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_InGameRace_Update", AT_142D62CB1}},
+    {.site = "Sess_RaceStrategy_UpdateVehicle+0x1842",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_RaceStrategy_UpdateVehicle", AT_14369E552}},
+    {.site = "Sess_RaceStrategy_UpdateVehicle+0x184f",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_RaceStrategy_UpdateVehicle", AT_14369E55F}},
+    {.site = "Game_AiPitDecision_UpdateDroppedPlayerCar+0x6c1",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Game_AiPitDecision_UpdateDroppedPlayerCar", AT_143690BB1}},
+    {.site = "Game_AiPitDecision_UpdateDroppedPlayerCar+0x6ca",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Game_AiPitDecision_UpdateDroppedPlayerCar", AT_143690BBA}},
+    {.site = "Game_PitStopLogic_StateInGarage+0x6d",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Game_PitStopLogic_StateInGarage", AT_1403BA38D}},
+    {.site = "Game_PitStopLogic_StateInGarage+0x76",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Game_PitStopLogic_StateInGarage", AT_1403BA396}},
+    {.site = "Car_Tyre_ChangeToNextCompound+0x169",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Car_Tyre_ChangeToNextCompound", AT_1434BDEC9}},
+    {.site = "Car_Tyre_ChangeToNextCompound+0x172",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Car_Tyre_ChangeToNextCompound", AT_1434BDED2}},
+    {.site = "Game_PitLane_HoldInGarage+0x1c02",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Game_PitLane_HoldInGarage", AT_1434B9FE2}},
+    {.site = "Game_PitLane_HoldInGarage+0x1c0b",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Game_PitLane_HoldInGarage", AT_1434B9FEB}},
+    {.site = "Sess_SafetyCar_OnLapChanged+0x57d",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_SafetyCar_OnLapChanged", AT_142F2293D}},
+    {.site = "Sess_SafetyCar_OnLapChanged+0x586",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_SafetyCar_OnLapChanged", AT_142F22946}},
+    {.site = "Ai_Job_UpdateCarsParallel+0x79c",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Ai_Job_UpdateCarsParallel", AT_14063EB0C}},
+    {.site = "Ai_Job_UpdateCarsParallel+0x7a5",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Ai_Job_UpdateCarsParallel", AT_14063EB15}},
+    {.site = "Ai_Job_UpdateCarsParallel+0x7b5",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Ai_Job_UpdateCarsParallel", AT_14063EB25}},
+    {.site = "Ai_Job_UpdateCarsParallel+0x7be",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Ai_Job_UpdateCarsParallel", AT_14063EB2E}},
+    {.site = "Ai_Job_UpdateCarsParallel+0x7cc",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Ai_Job_UpdateCarsParallel", AT_14063EB3C}},
+    {.site = "Ai_Job_UpdateCarsParallel+0x7d5",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Ai_Job_UpdateCarsParallel", AT_14063EB45}},
+    {.site = "Game_PitStopAction_FrontJackAndWingChange+0x27a",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Game_PitStopAction_FrontJackAndWingChange", AT_1403BAC8A}},
+    {.site = "Game_PitStopAction_FrontJackAndWingChange+0x283",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Game_PitStopAction_FrontJackAndWingChange", AT_1403BAC93}},
+    {.site = "Sess_Race_IsVehicleOutOrCriticallyDamaged+0x5f",
+     .field = cap::Field::ext_count,
+     .old_value = 0xc20,
+     .fn = {"Sess_Race_IsVehicleOutOrCriticallyDamaged", AT_142F2936F}},
+    {.site = "Sess_Race_IsVehicleOutOrCriticallyDamaged+0x68",
+     .field = cap::Field::ext_index,
+     .old_value = 0x70,
+     .fn = {"Sess_Race_IsVehicleOutOrCriticallyDamaged", AT_142F29378}},
 };
 static_assert(td::SYSTEM_SIZE == 0xfa0 && td::COUNT == 0xc20 && td::RECORD == 0x70);
 
