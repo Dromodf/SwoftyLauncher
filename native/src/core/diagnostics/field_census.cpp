@@ -3,9 +3,12 @@
 
 #include <windows.h>
 
+#include <swofty/mixin.hpp>
+
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 // Field census: which instructions touch a range of a game object. A diagnostics switch for the RE work on fixed
