@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_PitLane_SetPitCrewReady(void *mgr, const void *msg)",
-  "evidence": "decomp:own disasm 0x1434b8130 (jmp) and its .data1 body 0x1503d23c0-0x1503d250e;xref:0x1434c7d86",
-  "notes": "The pit lane manager's 'pitstop_crewready' bus handler (Game_PitLane_Ctor lea's it at 0x1434c7d86 into the subscriber {callback, mgr}); a 5-byte jmp into protected code. The body logs PitLaneMovementManager::setPitCrewReady, takes the vehicle id from the message byte +0x10, reads the record [mgr+0x938+id*0x10] with no bound, sets record +0x104 = 1 and writes 2 to the garage state [[mgr+0xae8]+0x210+slot*4], slot = record +0xe0 >> 1 or 12 for 99; returns 0. The signature resolves the lea, after the Mersenne index store that tells it from the safety_car_deployment subscription"
+  "evidence": "decomp:own disasm 0x1434b8130 (jmp) and its .data1 body 0x1503d23c0-0x1503d250e;xref:0x1434c7d86;xref:0x1434b481e",
+  "notes": "The pit lane manager's 'pitstop_crewready' bus handler (Game_PitLane_Ctor lea's it at 0x1434c7d86 into the subscriber {callback, mgr}); a 5-byte jmp into protected code. The body logs PitLaneMovementManager::setPitCrewReady, takes the vehicle id from the message byte +0x10, reads the record [mgr+0x938+id*0x10] with no bound, sets record +0x104 = 1 and writes 2 to the garage state [[mgr+0xae8]+0x210+slot*4], slot = record +0xe0 >> 1 or 12 for 99; returns 0. The signature resolves the lea, after the Mersenne index store that tells it from the safety_car_deployment subscription. It writes nothing when the record is null and logs a second line, 'PittingVehicle::setCrewReady %d true' with record +0x10a (gt3-v1, V280000). Also referenced by the unsubscribe lea at 0x1434b481e in Game_PitLane_UnsubscribeAndFreeCrewData"
  },
  "signature": {
   "id": "game.pit_lane_set_pit_crew_ready",
