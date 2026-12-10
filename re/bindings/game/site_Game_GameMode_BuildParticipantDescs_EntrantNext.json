@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "site_Game_GameMode_BuildParticipantDescs_EntrantNext",
+ "table": "globals",
+ "author": "vtable",
+ "row": {
+  "addr": "0x1407b19e0",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own disasm 0x1407b19ae-0x1407b1b37;xref:0x1407b1a03,0x1407b1a16",
+  "notes": "add r14,0x88 in Game_GameMode_BuildParticipantDescs (0x1407b17f0): the step to the next session entrant, where an entrant that does not resolve or does not fit the AI budget goes"
+ },
+ "signature": {
+  "id": "game.game_mode_build_participant_descs_entrant_next",
+  "section": ".xtls",
+  "pattern": "90 49 81 C6 88 00 00 00 49 39 EE 0F 84",
+  "match": "0x1407b19df",
+  "anchor": "0x1",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1407b19e0",
+  "kind": "mid",
+  "expect": "49 81 C6 88 00 00 00",
+  "names": [
+   "site_Game_GameMode_BuildParticipantDescs_EntrantNext"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "vtable",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/session/humans_first_guard.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "vtable",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407b19df",
+    "target": "0x1407b19e0"
+   },
+   "sigcheck": "passed",
+   "digest": "3829ebc227dce8bd4769f23d3aca13a5d4332a4155b3dcdc2ff3aabc8662d89a"
+  },
+  {
+   "by": "vtable",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407b1a1f",
+    "target": "0x1407b1a20"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "d6a7b6ea4bb79dd70f6d3dce3d9a19a56e1d73e69716ac35437960302b9701a7"
+  }
+ ]
+}

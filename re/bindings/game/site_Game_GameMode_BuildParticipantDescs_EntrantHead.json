@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "site_Game_GameMode_BuildParticipantDescs_EntrantHead",
+ "table": "globals",
+ "author": "vtable",
+ "row": {
+  "addr": "0x1407b19f0",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own disasm 0x1407b19ae-0x1407b1b37;xref:0x1407b19dd,0x1407b19ea",
+  "notes": "mov rcx,[rsi+0xf78] in Game_GameMode_BuildParticipantDescs (0x1407b17f0): the head of its walk over the session entrant vector (r14 the 0x88-byte entrant, rbp the end, rsi the game mode), before Sess_ResolveEntityHandle; an entrant flagged 0x10 at +0x4b (the human seat) skips the AI budget in r13, every accepted entrant gets +0x82 = its participant index and a participant desc in that order"
+ },
+ "signature": {
+  "id": "game.game_mode_build_participant_descs_entrant_head",
+  "section": ".xtls",
+  "pattern": "48 8B 8E 78 0F 00 00 49 8D 56 5C E8",
+  "match": "0x1407b19f0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1407b19f0",
+  "kind": "mid",
+  "expect": "48 8B 8E 78 0F 00 00",
+  "names": [
+   "site_Game_GameMode_BuildParticipantDescs_EntrantHead"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "vtable",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/session/humans_first_guard.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "vtable",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407b19f0",
+    "target": "0x1407b19f0"
+   },
+   "sigcheck": "passed",
+   "digest": "92c74be23897c60882ea74eef80dcb05fcbf9f0fec2b509c8a51903b3ffa26ef"
+  },
+  {
+   "by": "vtable",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407b1a30",
+    "target": "0x1407b1a30"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "0159c6391352dc9615bc0c4f5ed0f89354219ca07b84977db352110b73dcaa9c"
+  }
+ ]
+}
