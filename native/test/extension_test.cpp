@@ -104,8 +104,13 @@ static void slots()
     expect(cap::index_result(x, e, 26, 64) == 26 * 0x70 && cap::index_result(x, e, 27, 64) == 27 * 0x70 + 0x390,
            "ext_index adds the gap from id 27 on");
     expect(cap::index_result(x, e, 0x1'0000'001bull, 32) == 27 * 0x70 + 0x390, "a 32-bit imul compares the id at its width");
-    expect(cap::scaled_base(x, e, 0x1000, 26) == 0x1000 && cap::scaled_base(x, e, 0x1000, 27) == 0x1390,
+    expect(cap::scaled_base(x, e, 0x1000, 26, 0x70) == 0x1000 && cap::scaled_base(x, e, 0x1000, 27, 0x70) == 0x1390,
            "ext_scaled raises the base by the gap from id 27 on");
+    expect(cap::scaled_base(x, e, 0x1000, 26 * 0x70, 1) == 0x1000 && cap::scaled_base(x, e, 0x1000, 27 * 0x70 - 1, 1) == 0x1000 &&
+               cap::scaled_base(x, e, 0x1000, 27 * 0x70, 1) == 0x1390,
+           "a byte offset index (scale 1) is raised from id 27's offset on");
+    expect(cap::scaled_limit(x, 8) == 0 && cap::scaled_base(x, e, 0x1000, 40, 8) == 0x1000,
+           "a scale that is neither the stride nor 1 has no limit");
     const uint64_t owner = 0x7f0000100000ull;
     expect(cap::end_pointer(x, e, owner, owner + 0x50 + 22 * 0x70) == owner + 0x50 + 22 * 0x70,
            "an end inside the stock table stays");

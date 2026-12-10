@@ -24,6 +24,10 @@
 [log ai/ai_marker_cap_guard.cpp]
 [ai] marker cap: an AI lane has %u markers on one channel, more than the game's 256 (side %u, brake %u, corner end %u, corner start %u, ch4 %u, retire %u, width class %u); core compiled its tables (%llu bytes, %u channels dropped)%s
 
+[log ai/ai_vehicle_slots_guard.cpp]
+[ai] vehicle slot %u (register id 0x%02x) %s; left to the game
+[ai] vehicle slot %u is past the game's 30 names: %s, recordable id 0x%02x, teardown id %s%s
+
 [log career/activity_resume_guard.cpp]
 [career] activity resume: the championship has no race length fields (its track is not in the game mode's track list); the report keeps the default
 [career] activity resume guard: %s: the hook failed: %s
