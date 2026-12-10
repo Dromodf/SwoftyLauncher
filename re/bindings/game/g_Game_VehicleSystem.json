@@ -8,8 +8,8 @@
   "type": "void *",
   "level": "L2",
   "subsystem": "game",
-  "evidence": "decomp:own disasm 0x1407e82ad-0x1407e8479;xref:0x1407e8357,0x140603424,0x140604040",
-  "notes": "The VehicleSystem singleton (vtable 0x1457f8290, 0x290 bytes): stored by Game_GameConfig_AddAllSystems at 0x1407e8357 right after the inline constructor's first stores; read by 15 functions, which use its entity vector +0x28/+0x30. The vehicle system capacity plan's instance: the plan refuses when it is already set"
+  "evidence": "decomp:re/decomp/1407e5420.c;xref:0x1407e8357,0x140603424,0x140604040",
+  "notes": "The VehicleSystem singleton (vtable 0x1457f8290, 0x290 bytes): stored by Game_GameConfig_AddAllSystems at 0x1407e8357 right after the inline constructor's first stores; read by 15 functions: most use its entity vector +0x28/+0x30, 0x1414a7c50 copies the pointer to +0x7c8/+0x940 and 0x1438959c0 only null-tests it. The vehicle system capacity plan's instance: the plan refuses when it is already set. Own disasm read: 0x1407e82ad-0x1407e8479."
  },
  "signature": {
   "id": "game.vehicle_system",

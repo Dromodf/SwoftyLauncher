@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "game",
-  "evidence": "decomp:own disasm 0x142f43490-0x142f434f6;xref:0x142f434ad,0x142f434c9",
-  "notes": "mov r9, [rcx+r8+0xb0] in VehicleSystem vtable slot 25 (0x142f43490, leaf, no .pdata): the slot read of its byte-offset walk (r8 from 0 by 8 to count*8, step 0x142f434c2); the jmp at 0x142f434ad enters the loop here. The vehicle system capacity plan sends offsets from 26*8 to the extension"
+  "evidence": "decomp:re/decomp/142f43490.c;xref:0x142f434ad,0x142f434c9",
+  "notes": "mov r9, [rcx+r8+0xb0] in VehicleSystem vtable slot 25 (0x142f43490, leaf, no .pdata): the slot read of its byte-offset walk (r8 from 0 by 8 to count*8, step 0x142f434c2); the jmp at 0x142f434ad enters the loop here. The vehicle system capacity plan sends offsets from 26*8 to the extension. Own disasm read: 0x142f43490-0x142f434f6."
  },
  "signature": {
   "id": "game.vehicle_system_cars_state_bit_slot",

@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "game",
-  "evidence": "decomp:own disasm 0x142f43490-0x142f434f6;xref:0x1457f8358",
-  "notes": "mov rax, [rcx+0x180], the count, first instruction of VehicleSystem vtable 0x1457f8290 slot 25 (cell 0x1457f8358, its only reference), a leaf with no .pdata entry. The slot walks the table +0xb0 by byte offset up to count*8 (read at 0x142f434cb) and, on each car's +0x58 component, clears bit 2 of the xor-masked flags +0x9ea8 (mask +0x9eb0) when [sys+0x78]+0x1e8 is 4, else sets it. The vehicle system capacity plan points it at the extension header's total"
+  "evidence": "decomp:re/decomp/142f43490.c;xref:0x1457f8358",
+  "notes": "mov rax, [rcx+0x180], the count, first instruction of VehicleSystem vtable 0x1457f8290 slot 25 (cell 0x1457f8358, its only reference), a leaf with no .pdata entry. The slot walks the table +0xb0 by byte offset up to count*8 (read at 0x142f434cb) and, on each car's +0x58 component, clears bit 2 of the xor-masked flags +0x9ea8 (mask +0x9eb0) when [sys+0x78]+0x1e8 is 4, else sets it. The vehicle system capacity plan points it at the extension header's total. Own disasm read: 0x142f43490-0x142f434f6."
  },
  "signature": {
   "id": "game.vehicle_system_cars_state_bit_count",

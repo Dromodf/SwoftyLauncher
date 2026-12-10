@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void f(void *sys)",
-  "evidence": "decomp:re/decomp/142f420a0.c;xref:0x1457f82b0;decomp:own disasm 0x142f420a0-0x142f4348d;xref:0x1457f82b0",
-  "notes": "Full body read. Vtable 0x1457f8290 cell 0x1457f82b0 (slot 4, neighbours are code ptrs). Loads Gdb collision_assistance.collisionMassModifier_human/_ai into this+0x278/0x280 (values to +0x270/+0x274); from bodyFlex row (carsFlex) reads 16-byte vectors (wingDamping, wingImpulseCoeff, wingMaxMag, wingFreq, ... via 0x1457f8440 keys) into this+0x1d0..0x250; then per car (this+0xb0 list) writes human/ai mass modifier to car+0x558 -> +0x3e4. (lane owner review requested) Capacity: walks the table +0xb0 up to the count +0x180 (count 0x142f4211c, end lea rcx,[rsi+rcx*8] 0x142f42133 plus add rcx,0xb0 0x142f42137, step add rax,8 0x142f42171) and fills the VehicleHelperSystem cache per car (store 0x142f42140); rows in re/db/relocations/vehicle_system.tsv"
+  "evidence": "decomp:re/decomp/142f420a0.c;xref:0x1457f82b0",
+  "notes": "Full body read. Vtable 0x1457f8290 cell 0x1457f82b0 (slot 4, neighbours are code ptrs). Loads Gdb collision_assistance.collisionMassModifier_human/_ai into this+0x278/0x280 (values to +0x270/+0x274); from table cars, row bodyFlex, reads twelve 16-byte vectors: wingFlexAngles, wingVelocities, wingAmplitudes, wingPhases into this+0x190..+0x1c0, wingDamping, wingImpulseCoeff, wingMaxMag, wingFreq into +0x1d0..+0x200 and resonanceAmp, resonanceFreq, resonancePhase into +0x230..+0x250; wingAmp and wingAmplitudes both write +0x1b0 (wingAmplitudes last) and nothing writes +0x210/+0x220; then per car (this+0xb0 list) writes human/ai mass modifier to car+0x558 -> +0x3e4. (lane owner review requested) Capacity: walks the table +0xb0 up to the count +0x180 (count 0x142f4211c, end lea rcx,[rsi+rcx*8] 0x142f42133 plus add rcx,0xb0 0x142f42137, step add rax,8 0x142f42171) and fills the VehicleHelperSystem cache per car (store 0x142f42140); rows in re/db/relocations/vehicle_system.tsv. Own disasm read: 0x142f420a0-0x142f4348d."
  },
  "signature": {
   "id": "game.vehicle_system_load_tuning",

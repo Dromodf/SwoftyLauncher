@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "ui",
-  "evidence": "decomp:own disasm 0x1437f6db0-0x1437f6e60;xref:0x1437f6e21",
-  "notes": "cmp [rdx+0x180], rcx in Ui_F1CsMinimapCarMarkerOutlines_SyncFloatBindings: the marker's car id (byte +0xc) against the VehicleSystem's count; rdx = [this+0x38] is the VehicleSystem (its entity vector +0x28/+0x30 bounds the id first at 0x1437f6e09). jbe 0x1437f6e3e marks the marker stale. The vehicle system capacity plan points it at the extension header's total"
+  "evidence": "decomp:re/decomp/1437f6db0.c;xref:0x1437f6e21",
+  "notes": "cmp [rdx+0x180], rcx in Ui_F1CsMinimapCarMarkerOutlines_SyncFloatBindings: the marker's car id (byte +0xc) against the VehicleSystem's count; rdx = [this+0x38] is the VehicleSystem (its entity vector +0x28/+0x30 bounds the id first at 0x1437f6e09). jbe 0x1437f6e3e marks the marker stale. The vehicle system capacity plan points it at the extension header's total. Own disasm read: 0x1437f6db0-0x1437f6e60."
  },
  "signature": {
   "id": "ui.f1_cs_minimap_car_marker_vehicle_count",

@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "session",
-  "evidence": "decomp:own disasm 0x1436ae470-0x1436ae5f9;xref:0x1436ae483",
-  "notes": "mov rax, [rax+rdx*8+0xb0] in Sess_Get_VehicleTrackFactor: rax = [this+0xd8], the VehicleSystem, rdx the car id byte (movzx at 0x1436ae48a); there is no count check, so at stock id 26 reads the count as a slot. Its +0x58 live car is read next. The vehicle system capacity plan sends ids from 26 to the extension"
+  "evidence": "decomp:re/decomp/1436ae470.c;xref:0x1436ae483",
+  "notes": "mov rax, [rax+rdx*8+0xb0] in Sess_Get_VehicleTrackFactor: rax = [this+0xd8], the VehicleSystem, rdx the car id byte (movzx at 0x1436ae48a); there is no count check, so at stock id 26 reads the count as a slot. Its +0x58 live car is read next. The vehicle system capacity plan sends ids from 26 to the extension. Own disasm read: 0x1436ae470-0x1436ae5f9."
  },
  "signature": {
   "id": "session.vehicle_track_factor_vehicle_slot",

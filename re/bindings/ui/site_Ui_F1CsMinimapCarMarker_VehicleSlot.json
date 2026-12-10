@@ -8,8 +8,8 @@
   "type": "code",
   "level": "L2",
   "subsystem": "ui",
-  "evidence": "decomp:own disasm 0x1437f6db0-0x1437f6e60;xref:0x1437f6e1a",
-  "notes": "mov rcx, [rdx+rcx*8+0xb0] in Ui_F1CsMinimapCarMarkerOutlines_SyncFloatBindings: the VehicleSystem slot of the marker's car id after the count check at 0x1437f6e1a; its +0x58 live car is compared with the marker's car (+0x10), else the marker is marked stale. Only pointer reads follow. The vehicle system capacity plan sends ids from 26 to the extension"
+  "evidence": "decomp:re/decomp/1437f6db0.c;xref:0x1437f6e1a",
+  "notes": "mov rcx, [rdx+rcx*8+0xb0] in Ui_F1CsMinimapCarMarkerOutlines_SyncFloatBindings: the VehicleSystem slot of the marker's car id after the count check at 0x1437f6e1a; its +0x58 live car is compared with the marker's car (+0x10), else the marker is marked stale. Only pointer reads follow. The vehicle system capacity plan sends ids from 26 to the extension. Own disasm read: 0x1437f6db0-0x1437f6e60."
  },
  "signature": {
   "id": "ui.f1_cs_minimap_car_marker_vehicle_slot",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void f(void *owner)",
-  "evidence": "decomp:re/decomp/142943e00.c;xref:0x1457b1840;decomp:own disasm 0x142943e00-0x1429442fc;xref:0x1457b1840",
-  "notes": "Read in full. Vtable cell 0x1457b1840 = slot 18 of vtable 0x1457b17b0 (neighbour cells are code). Global bus [0x14618b3b8]+8: alive flag +0x68 clear -> errno 0x58; else allocs a 0x10 binding {0x142944300,this} and Ne_Subscribe_BusMessage 0x143987810 \"MessageVehicleEnteredGarage\" (alloc fail -> errno 0xc). Then also init: 0x1429444e0(this), Sess_Get_PlayerVehicleIndex, zeroed 0x10400 buffer at this+0x280, 0x98 struct at this+0x270. Rename proposal Game_Garage_Init_SubscribeVehicleEnteredGarage. (lane owner review requested) Capacity: bounded VehicleSystem read of the player's slot cmp [rcx+0x180], id (0x14294407d); mov rax, [rcx+id*8+0xb0] (0x14294408a), VehicleSystem at this+0x260"
+  "evidence": "decomp:re/decomp/142943e00.c;xref:0x1457b1840",
+  "notes": "Read in full. Vtable cell 0x1457b1840 = slot 18 of vtable 0x1457b17b0 (neighbour cells are code). Global bus [0x14618b3b8]+8: alive flag +0x68 clear -> errno 0x58; else allocs a 0x10 binding {0x142944300,this} and Ne_Subscribe_BusMessage 0x143987810 \"MessageVehicleEnteredGarage\" (alloc fail -> errno 0xc). Then also init: 0x1429444e0(this), Sess_Get_PlayerVehicleIndex, zeroed 0x10400 buffer at this+0x280, 0x98 struct at this+0x270. Rename proposal Game_Garage_Init_SubscribeVehicleEnteredGarage. (lane owner review requested) Capacity: bounded VehicleSystem read of the player's slot cmp [rcx+0x180], id (0x14294407d); mov rax, [rcx+id*8+0xb0] (0x14294408a), VehicleSystem at this+0x260. Own disasm read: 0x142943e00-0x1429442fc."
  },
  "signature": {
   "id": "game.msg_subscribe_vehicle_entered_garage_a_43e00",

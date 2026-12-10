@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/140e2d050.c;xref:0x140e2c789,0x140e2c7a4;decomp:own disasm 0x140e2d050-0x140e2d5ba;xref:0x140e2c789",
-  "notes": "Not a static dtor: registered as Ne_Subscribe_BusMessage handler (lea 0x140e2c789, call 0x140e2c7a4 in Game_Stat_Collision_SubscribeMsgHandlers, msg name string r_car_to_world_col). Checks msg magic CARW/CARB and payload type tags, car idx byte at msg+0x10, car-to-msg position distance vs threshold at this+0x88, finds car record (stride 0x88, idx byte +0x82), dedups by u16 key in hash set this+0x30 and inserts key plus timestamp. (lane owner review requested) Better name: Game_Stat_Collision_OnCarToWorldColMsg (bound record keeps its name). Capacity: bounded VehicleSystem read cmp [rcx+0x180], id (0x140e2d156); mov rcx, [rcx+id*8+0xb0] (0x140e2d163), VehicleSystem at this+0x80 (stored in 0x140e2d890 from the VehicleSystem type record 0x146096aa8); after it only the car's own pointers and a bounded search of the 0x88-byte car records"
+  "evidence": "decomp:re/decomp/140e2d050.c;xref:0x140e2c789,0x140e2c7a4",
+  "notes": "Not a static dtor: registered as Ne_Subscribe_BusMessage handler (lea 0x140e2c789, call 0x140e2c7a4 in Game_Stat_Collision_SubscribeMsgHandlers, msg name string r_car_to_world_col). Checks msg magic CARW/CARB and payload type tags, car idx byte at msg+0x10, car-to-msg position distance vs threshold at this+0x88, finds car record (stride 0x88, idx byte +0x82), dedups by u16 key in hash set this+0x30 and inserts key plus timestamp. (lane owner review requested) Better name: Game_Stat_Collision_OnCarToWorldColMsg (bound record keeps its name). Capacity: bounded VehicleSystem read cmp [rcx+0x180], id (0x140e2d156); mov rcx, [rcx+id*8+0xb0] (0x140e2d163), VehicleSystem at this+0x80 (stored in 0x140e2d890 from the VehicleSystem type record 0x146096aa8); after it only the car's own pointers and a bounded search of the 0x88-byte car records. Own disasm read: 0x140e2d050-0x140e2d5ba."
  },
  "signature": {
   "id": "game.static_dtor_stat_collision_subscribe_msg_handlers",
