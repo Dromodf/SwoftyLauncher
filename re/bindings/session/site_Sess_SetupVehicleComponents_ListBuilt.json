@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "site_Sess_SetupVehicleComponents_ListBuilt",
+ "table": "globals",
+ "author": "cap",
+ "row": {
+  "addr": "0x142f45d10",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "session",
+  "evidence": "decomp:own disasm 0x142f45960-0x142f46206;xref:0x142f459a7,0x142f45cca,0x142f45d0e",
+  "notes": "mov rax, [rsi+0x30] in Sess_Setup_VehicleComponents where the empty path (je at 0x142f459a7), the no-count path (je at 0x142f45cca) and the end of the car-flag walk (0x142f45d0e) join, after every write of the VehicleSystem table (+0xb0) and count (+0x180); rsi is the VehicleSystem. Only branched to at its first byte. The vehicle system plan's hook there sets the game's count to min(total, 26)"
+ },
+ "signature": {
+  "id": "session.setup_vehicle_components_list_built",
+  "section": ".xtls",
+  "pattern": "48 39 C8 75 D0 48 8B 46 30 48 2B 46 28",
+  "match": "0x142f45d0b",
+  "anchor": "0x5",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142f45d10",
+  "kind": "mid",
+  "expect": "48 8B 46 30",
+  "names": [
+   "site_Sess_SetupVehicleComponents_ListBuilt"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "cap",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/capacity/plans_vehicle_system.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "cap",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f45d0b",
+    "target": "0x142f45d10"
+   },
+   "sigcheck": "passed",
+   "digest": "af0c3433d519aa01c1cc8d5ff1fb669f3cdb155fab84132c776d17a234b5be45"
+  },
+  {
+   "by": "cap",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f4829b",
+    "target": "0x142f482a0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "721d8a3af3ba83301353f1f17579657a799e3c8b951567c7c5c1101fb58f5157"
+  }
+ ]
+}

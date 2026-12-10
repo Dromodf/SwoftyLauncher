@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "site_Game_VehicleSystem_AllocSize",
+ "table": "globals",
+ "author": "cap",
+ "row": {
+  "addr": "0x1407e82b4",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own disasm 0x1407e82ad-0x1407e8479;xref:0x1407e82bf,0x1407e8357,0x1407e835e",
+  "notes": "mov edx, 0x290 in Game_GameConfig_AddAllSystems: the allocation size of the VehicleSystem (allocator call [rax+0x18] at 0x1407e82bf, alignment 0x10); the result is constructed inline (vtable 0x1457f8290 at 0x1407e835e, singleton store 0x146ce66b0 at 0x1407e8357, count +0x180 = 0 at 0x1407e838a). The size site of the vehicle system capacity plan"
+ },
+ "signature": {
+  "id": "game.vehicle_system_alloc_size",
+  "section": ".xtls",
+  "pattern": "BA 90 02 00 00 41 B8 10 00 00 00 FF 50 18 48 89 C7",
+  "match": "0x1407e82b4",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1407e82b4",
+  "kind": "mid",
+  "expect": "BA 90 02 00 00",
+  "names": [
+   "site_Game_VehicleSystem_AllocSize"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-10",
+    "by": "cap",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/capacity/plans_vehicle_system.cpp"
+  ]
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "cap",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407e82b4",
+    "target": "0x1407e82b4"
+   },
+   "sigcheck": "passed",
+   "digest": "5a9233fb6fc7b98570bf520a836f0ac2e7d7d7c677835c76b192345fca1437e5"
+  },
+  {
+   "by": "cap",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407e82f4",
+    "target": "0x1407e82f4"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b69e96ea4d0af1025342b0aa41f0a6a62880b24f456f361c8fffa2cc4b47fe9f"
+  }
+ ]
+}

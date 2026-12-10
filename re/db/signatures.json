@@ -2618,6 +2618,136 @@
     }
    ],
    "used_by": []
+  },
+  {
+   "id": "game.vehicle_system_load_tuning",
+   "section": ".xtls",
+   "pattern": "56 57 53 48 81 EC 50 04 00 00 C5 F8 29 B4 24 40 04 00 00 48 89 CE",
+   "match": "0x142f420a0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142f420a0",
+   "kind": "func_start",
+   "names": [
+    "Game_VehicleSystem_LoadTuning"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-10",
+     "by": "cap",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/capacity/plans_vehicle_system.cpp"
+   ]
+  },
+  {
+   "id": "game.vehicle_system_clear_slot_callback",
+   "section": ".xtls",
+   "pattern": "48 83 EC 28 0F B6 42 10 48 39 81 80 01 00 00",
+   "match": "0x142f43bd0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142f43bd0",
+   "kind": "func_start",
+   "names": [
+    "Game_VehicleSystem_ClearSlotCallback"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-10",
+     "by": "cap",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/capacity/plans_vehicle_system.cpp"
+   ]
+  },
+  {
+   "id": "game.vehicle_system_reset_all_cars_state",
+   "section": ".xtls",
+   "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 28 48 89 CE 48 8B 41 30 48 2B 41 28",
+   "match": "0x142f44410",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142f44410",
+   "kind": "func_start",
+   "names": [
+    "Game_VehicleSystem_ResetAllCarsState"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-10",
+     "by": "cap",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/capacity/plans_vehicle_system.cpp"
+   ]
+  },
+  {
+   "id": "game.static_dtor_stat_collision_subscribe_msg_handlers",
+   "section": ".xtls",
+   "pattern": "41 57 41 56 56 57 55 53 48 83 EC 58 C5 F9 29 74 24 40 48 8B 42 38",
+   "match": "0x140e2d050",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x140e2d050",
+   "kind": "func_start",
+   "names": [
+    "Game_StaticDtor_Stat_Collision_SubscribeMsgHandlers"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-10",
+     "by": "cap",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/capacity/plans_vehicle_system.cpp"
+   ]
+  },
+  {
+   "id": "game.msg_subscribe_vehicle_entered_garage_a_43e00",
+   "section": ".xtls",
+   "pattern": "41 57 41 56 56 57 53 48 83 EC 40 C5 F8 29 74 24 30 48 89 CE 48 8B 05 ?? ?? ?? ?? 48 8B 78 08",
+   "match": "0x142943e00",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142943e00",
+   "kind": "func_start",
+   "names": [
+    "Game_Msg_SubscribeVehicleEnteredGarage_A_43e00"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-10",
+     "by": "cap",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/capacity/plans_vehicle_system.cpp"
+   ]
   }
  ]
 }
