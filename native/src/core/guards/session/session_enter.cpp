@@ -63,8 +63,8 @@ void name_hash(SwoftyContext *c)
     if (every) {
         uint32_t index = f.replace ? f.index : se::slot_index(guards::read_catching_faults, nullptr, c->rsp);
         if (f.replace)
-            swofty::log("[session] AI record: vehicle slot %u (hash %llx) borrows %llx", index,
-                        (unsigned long long)c->r13, (unsigned long long)f.key);
+            swofty::log("[session] AI record: vehicle slot %u (hash %llx) borrows %llx", index, (unsigned long long)c->r13,
+                        (unsigned long long)f.key);
         else
             swofty::log("[session] AI record: vehicle slot %u (hash %llx) %s", index, (unsigned long long)c->r13,
                         f.decided ? "has its own" : "undecided");
