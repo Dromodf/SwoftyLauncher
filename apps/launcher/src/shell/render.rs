@@ -99,15 +99,7 @@ impl Render for Shell {
                 .id("tools-page-scroll")
                 .size_full()
                 .overflow_y_scroll()
-                .child(div().flex_shrink_0().child(self.standalone_tools(p, cx)))
-                .child(div().flex_shrink_0().child(self.tools_page(p, window, cx)))
-                .children(self.developer_section(p, cx).map(|dev| {
-                    div()
-                        .flex_shrink_0()
-                        .px(px(crate::ui::tokens::space::GUTTER))
-                        .pb(px(16.))
-                        .child(dev)
-                }))
+                .child(div().flex_shrink_0().child(self.tools_page(p, cx)))
                 .into_any_element(),
             Page::Addons => self.addons_page(p, cx),
             Page::Browser => self.browser_page(p, cx),

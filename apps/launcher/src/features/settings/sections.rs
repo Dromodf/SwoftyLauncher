@@ -413,7 +413,7 @@ impl Shell {
         }
         let mut dev = SettingsSection::new(tr("Developer")).row(
             SettingRow::new(tr("Developer mode"))
-                .description(tr("Shows the Tools page with the swofty dev actions"))
+                .description(tr("Enables swofty dev commands and the option to replay tours"))
                 .control(developer),
         );
         if self.prefs.developer_mode {
