@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/capacity/capacity.hpp"
+#include "core/runtime/build_proof.hpp"
 
 #include <array>
 #include <climits>
@@ -60,12 +61,31 @@ struct Accessor {
     int64_t value = DERIVE;
 };
 
+// The rip-relative instructions a build is expected to hold toward one owner offset (lanes/COMMON.md item 5): the scan
+// confirms exactly `refs` of them on that build or the plan is refused. A build the list does not name refuses too.
+struct ScanCount {
+    runtime::build_proof::Build build = runtime::build_proof::Build::unknown;
+    uint32_t refs = 0;
+};
+
+// Every rip-relative instruction of the game's code section that addresses owner + offset (an image owner only), found
+// at apply and patched as a Field::rip accessor of old value `offset` (rip_scan_logic.hpp holds the rule).
+struct Scan {
+    uint32_t offset = 0;
+    std::span<const ScanCount> counts;
+};
+
 struct Plan {
     const char *name = nullptr;
     const char *env = nullptr;
     Owner owner;
     std::span<const Move> moves;
     std::span<const Accessor> accessors;
+    std::span<const Scan> scans = {};
+    // Runs once every field is written, with the owner's old address and its block: a plan whose old owner other code
+    // keeps reading installs what keeps that copy current here. False puts every written field back and refuses the
+    // plan.
+    bool (*after)(uint64_t owner, uint64_t block) = nullptr;
 };
 
 struct Layout {
