@@ -21,7 +21,7 @@ void draw_pit_board()
         return;
     if (auto box = pit::pit_box(*me))
         swofty::log("[pit-board] box %u, side %u", unsigned(*box), unsigned(pit::side(*me).value_or(0)));
-    for (uint32_t v = 0; v < SWOFTY_LIVE_MAX_CARS; v++)
+    for (uint32_t v = 0; v < live::max_cars; v++)
         if (auto c = live::car(v); c && pit::safety_car(*c))
             swofty::log("[pit-board] safety car (vehicle %u) in box %u", v, unsigned(pit::safety_car_box));
 }

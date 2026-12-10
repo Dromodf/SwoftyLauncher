@@ -731,7 +731,7 @@ void fuel_tick()
             return;
         rules = g_fuel_rules;
     }
-    const SwoftyLive *live = SwoftyCoreLive();
+    const SwoftyLive *live = SwoftyCoreLive()->wide();
     SwoftyLiveSession ses{};
     if (!live || live->session(&ses) != SWOFTY_ASSET_OK || !(ses.have & SWOFTY_LIVE_SHAVE_TYPE)) {
         g_session_type.store(0, std::memory_order_relaxed);

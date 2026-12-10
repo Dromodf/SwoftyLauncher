@@ -76,7 +76,7 @@ int32_t red_flag_option()
 
 bool player_pit(uint32_t &vehicle, uint8_t &pit)
 {
-    const SwoftyLive *live = SwoftyCoreLive();
+    const SwoftyLive *live = SwoftyCoreLive()->wide();
     SwoftyLiveSession ses{};
     SwoftyLiveCar car{};
     if (!live || live->session(&ses) != SWOFTY_ASSET_OK || !(ses.have & SWOFTY_LIVE_SHAVE_PLAYER) || ses.player < 0 ||
