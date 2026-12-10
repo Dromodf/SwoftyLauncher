@@ -496,15 +496,18 @@ impl Multiplayer {
                 installs.first(),
                 state.steps.iter_mut().find(|s| s.id == "addons"),
             ) {
-                step.detail = Some(super::fix::progress_line(&matching::Progress {
-                    name: first.name.clone(),
-                    version: first.version.clone().unwrap_or_default(),
-                    done: 0,
-                    total: installs.len(),
-                    bytes: 120 << 20,
-                    total_bytes: 450 << 20,
-                    ..Default::default()
-                }));
+                step.detail = Some(super::fix::progress_line(
+                    &matching::Progress {
+                        name: first.name.clone(),
+                        version: first.version.clone().unwrap_or_default(),
+                        done: 0,
+                        total: installs.len(),
+                        bytes: 120 << 20,
+                        total_bytes: 450 << 20,
+                        ..Default::default()
+                    },
+                    false,
+                ));
             }
         }
         self.careers.saw(&state);

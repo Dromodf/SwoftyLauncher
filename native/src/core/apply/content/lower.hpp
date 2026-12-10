@@ -878,11 +878,12 @@ inline void lower_named_world(const std::string &id, const Value &rec, const std
 // box_worlds: give a box with more teams than its world has garages a world of its own (box_world.hpp). own_worlds
 // (SWOFTY_BOX_OWN_WORLDS=1): a box whose record names a world gets that one instead (lower_named_world); tracks lists
 // the track folders that hold it. Without it a record whose world names a season or branding block gets those on the
-// stock world (season_without_archive).
+// stock world (season_without_archive). piece: a virtual list only composed lists read (boot.hpp, composed_pieces),
+// which takes no scenario, category value or leaderboard.
 inline void lower_package(const std::string &id, const Value &rec, const Lookup &lookup, Plan &plan, const StatIds &stat = {},
                           const PersonMap *wear = nullptr, const Read &read = {}, const ConstructorTeams *constructors = nullptr,
                           const Dropped *dropped = nullptr, bool box_worlds = false, bool own_worlds = false,
-                          const box_world::WorldTracks *tracks = nullptr)
+                          const box_world::WorldTracks *tracks = nullptr, bool piece = false)
 {
     plan.owner = addon_of(id);
     if (std::string gone = dropped_ref(rec, dropped); !gone.empty()) {
@@ -975,7 +976,7 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
         for (auto &[field, value] : *db["entrant_list_set"].if_object())
             row[field] = value;
     std::optional<int64_t> board_id;
-    std::optional<Board> board = board_of(id, rec);
+    std::optional<Board> board = piece ? std::nullopt : board_of(id, rec);
     if (board) {
         row["leaderboard"] = board->label;
         std::string at = std::string(LEADERBOARD_ROWS) + "[_metadata_=" + board->label + "]";
@@ -1046,19 +1047,22 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
         plan.lines.push_back("content.package " + id + ": entrant list " + list + " has " + std::to_string(slot) + " entrants; " +
                              list_from + " holds " + std::to_string(*list_rows) + ", the rest are left out");
     }
-    Value scenario =
-        Value::object({{"_metadata_", list}, {"display_name", title}, {"entrant_list", list}, {"game_setup_mode", mode}});
-    auto scenario_id = stat_of(stat, SCENARIO_IDS, id, scenario_pin);
-    if (scenario_id)
-        scenario["statId"] = std::to_string(*scenario_id);
-    push_row(plan, "game_setup.scenarios", std::string(SCENARIOS) + "[_metadata_=f1]", std::move(scenario));
-    std::string category_tag = title;
-    if (title.rfind("lng_", 0) != 0) {
-        category_tag = title_tag(list);
-        plan.texts.emplace_back(category_tag, title);
+    std::optional<int64_t> scenario_id;
+    if (!piece) {
+        Value scenario =
+            Value::object({{"_metadata_", list}, {"display_name", title}, {"entrant_list", list}, {"game_setup_mode", mode}});
+        scenario_id = stat_of(stat, SCENARIO_IDS, id, scenario_pin);
+        if (scenario_id)
+            scenario["statId"] = std::to_string(*scenario_id);
+        push_row(plan, "game_setup.scenarios", std::string(SCENARIOS) + "[_metadata_=f1]", std::move(scenario));
+        std::string category_tag = title;
+        if (title.rfind("lng_", 0) != 0) {
+            category_tag = title_tag(list);
+            plan.texts.emplace_back(category_tag, title);
+        }
+        push_row(plan, CATEGORY, std::string(CATEGORY) + ".value[_metadata_=f1_2025]",
+                 Value::object({{"_metadata_", list}, {"game_value", list}, {"loc_tag", category_tag}}));
     }
-    push_row(plan, CATEGORY, std::string(CATEGORY) + ".value[_metadata_=f1_2025]",
-             Value::object({{"_metadata_", list}, {"game_value", list}, {"loc_tag", category_tag}}));
     for (const char *field : {"entrant_lists", "selectable_entrant_lists"})
         if (!virt)
             push_op(plan, append_op(std::string(SETUP_ROW) + "[_metadata_=" + mode + "]", field, list));
@@ -1081,7 +1085,8 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
         (list_id ? ", stat id " + std::to_string(*list_id) : std::string()) +
         (board ? ", leaderboard " + board->label + (board_id ? " (stat id " + std::to_string(*board_id) + ")" : std::string())
                : std::string()) +
-        (scenario_id ? ", scenario stat id " + std::to_string(*scenario_id) : std::string()));
+        (scenario_id ? ", scenario stat id " + std::to_string(*scenario_id) : std::string()) +
+        (piece ? ", a piece of a composed list (no scenario, category value or leaderboard)" : std::string()));
 }
 
 using BaseImage = std::function<std::string(const std::string &package)>;

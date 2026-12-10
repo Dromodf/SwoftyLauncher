@@ -9,7 +9,7 @@ use gpui_kit::*;
 use swofty_core::online::multiplayer::types::Career;
 use swofty_i18n::{tr, trf};
 
-use super::career::{Listing, Offer, Pick, career_meta, career_title, coop_about, outdated_lines, pickable};
+use super::career::{Listing, Offer, Pick, career_meta, career_title, outdated_lines, pickable};
 use super::rooms::{action_card, list_loading, list_note};
 use crate::shell::{Page, Shell};
 use crate::ui::format::capitalised;
@@ -18,8 +18,8 @@ use crate::ui::theme::Palette;
 use crate::ui::{Callout, badge};
 
 impl Shell {
-    /// The Co-op page's main column: starting a career and joining a partner's by its invite code, what Co-op
-    /// is, then the player's careers.
+    /// The Co-op page's main column: starting a career and joining a partner's by its invite code, and the
+    /// player's careers.
     pub(crate) fn coop_column(&mut self, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let careers = &self.rooms.careers;
         let listing = careers.listing();
@@ -40,18 +40,11 @@ impl Shell {
             Listing::Careers(_) => careers.error.as_deref().map(capitalised),
             _ => None,
         };
-        let about = v_flex()
-            .gap(px(2.))
-            .text_size(px(13.))
-            .line_height(px(19.))
-            .text_color(p.text_muted)
-            .children(coop_about());
         v_flex()
             .gap(px(12.))
             .child(self.coop_addons_banner(p, cx))
             .children(self.room_strip(Page::Coop, p, cx))
             .when(!elsewhere, |d| d.child(self.coop_actions(p, cx)))
-            .child(about)
             .when_some(self.rooms.notice.clone(), |d, n| {
                 d.child(div().text_size(px(13.)).text_color(p.text_muted).child(n))
             })
@@ -173,7 +166,7 @@ impl Shell {
                     "coop-new",
                     IconName::Plus,
                     tr("New career"),
-                    tr("Pick its kind, open a room, and create the career in F1 25"),
+                    None,
                     (true, busy),
                     p,
                 )
@@ -184,7 +177,7 @@ impl Shell {
                     "coop-code-open",
                     IconName::KeyRound,
                     tr("Join with code"),
-                    tr("Join your partner's room with its invite code"),
+                    None,
                     (false, busy),
                     p,
                 )
@@ -256,7 +249,8 @@ impl Shell {
             .as_deref()
             .is_some_and(|code| self.rooms.is_own_room(code));
         let busy = self.rooms.occupied() || careers.offer() != Offer::Ready;
-        let starting = self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned());
+        let starting = (self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned()))
+            || careers.preparing.as_deref() == Some(id);
         // Only the player who started a career records its addons, and not while a room plays it.
         let addons = career.owned.then(|| {
             let ask = id.to_owned();
@@ -307,7 +301,7 @@ impl Shell {
                 .px(px(18.))
                 .label(tr("Continue"))
                 .loading(starting)
-                .disabled(open || busy || elsewhere)
+                .disabled(open || busy || elsewhere || careers.preparing.is_some())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.coop_start(pick.clone(), window, cx);
                 }))
