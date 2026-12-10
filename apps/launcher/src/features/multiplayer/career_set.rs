@@ -1,11 +1,9 @@
 //! A career's kind and addon set: what the New career popup offers and sends, the room server's verdict on a
-//! set, what the Update addons popup shows, and the addons only career rooms list. The reads at the bottom run
-//! off the UI thread.
+//! set and what the Update addons popup shows. The reads at the bottom run off the UI thread.
 
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use swofty_core::catalog::{self, Addon};
@@ -27,8 +25,6 @@ const SINGLE_SEASON_FROM: semver::Version = semver::Version::new(0, 12, 0);
 const SEASONS: RangeInclusive<u16> = 2008..=2025;
 /// The Progressive option that lists the seasons it starts in.
 const START_SEASON: &str = "start_season";
-/// How long the addons only career rooms list stand before the Co-op page reads them again.
-pub(crate) const ROOM_ADDONS_EVERY: Duration = Duration::from_secs(600);
 
 /// Whether this player's game owns the F1 2026 content, as F1 25 last told the launcher.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -391,71 +387,6 @@ pub(crate) fn dropped_names(ids: &[String], update: &SetUpdate) -> Vec<String> {
                 .map_or_else(|| id.clone(), |e| e.label().to_owned())
         })
         .collect()
-}
-
-/// The addons only career rooms list, as the Co-op page last read them for this account.
-#[derive(Debug, Default)]
-pub(crate) struct RoomAddons {
-    pub(crate) list: Vec<Addon>,
-    pub(crate) at: Option<Instant>,
-    pub(crate) reading: bool,
-    /// The addon being installed.
-    pub(crate) installing: Option<String>,
-    /// The last install that failed, and why.
-    pub(crate) failed: Option<(String, String)>,
-    /// The sign-in the list was read for.
-    pub(crate) account: Option<String>,
-}
-
-impl RoomAddons {
-    pub(crate) fn due(&self, now: Instant) -> bool {
-        !self.reading && super::state::due(self.at, ROOM_ADDONS_EVERY, now)
-    }
-
-    /// Keeps the list for the sign-in `token` only.
-    pub(crate) fn belongs_to(&mut self, token: Option<&str>) {
-        if self.account.as_deref() != token {
-            *self = Self {
-                account: token.map(str::to_owned),
-                ..Self::default()
-            };
-        }
-    }
-
-    /// Takes a read: a failed one leaves the list as it was, and the page shows nothing it can't install.
-    pub(crate) fn took(&mut self, result: Result<Vec<Addon>, String>, now: Instant) {
-        self.reading = false;
-        self.at = Some(now);
-        match result {
-            Ok(list) => self.list = list,
-            Err(e) => eprintln!("swofty-launcher: couldn't read the career rooms' addons: {e}"),
-        }
-    }
-}
-
-/// What a listed addon's button does for the installed `have`.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum AddonAction {
-    Install(catalog::Version),
-    Update(catalog::Version),
-    Installed,
-    /// No version this launcher can install.
-    Unavailable,
-}
-
-pub(crate) fn addon_action(addon: &Addon, have: Option<&semver::Version>) -> AddonAction {
-    let launcher = swofty_core::updates::release::current_version();
-    let Some(v) = addon.offered(&launcher) else {
-        return match have {
-            Some(_) => AddonAction::Installed,
-            None => AddonAction::Unavailable,
-        };
-    };
-    match have {
-        None => AddonAction::Install(v.clone()),
-        Some(h) if *h < v.version => AddonAction::Update(v.clone()),
-        Some(_) => AddonAction::Installed,
-    }
 }
 
 /// The Addon Browser's listing with the addons only career rooms list for this account. A list that doesn't

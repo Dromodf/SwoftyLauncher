@@ -2502,11 +2502,11 @@ mod career_sets {
 
     use super::super::career::{Careers, Pick, career_meta};
     use super::super::career_set::{
-        AddonAction, NewCareer, Offered, Owns, Rnd, Seasons, addon_action, career_kind_line, cosmetic_line,
-        dropped_names, kind_blocked, left_out_reason, with_needed,
+        NewCareer, Offered, Owns, Rnd, Seasons, career_kind_line, cosmetic_line, dropped_names, kind_blocked,
+        left_out_reason, with_needed,
     };
     use super::super::fix::{FixFailure, FixView, Target, patch, seed_sources, target};
-    use super::super::preview::{DIALOGS, career_dialog, fixture, room, room_addons};
+    use super::super::preview::{DIALOGS, career_dialog, fixture, room};
     use super::super::state::RoomDialog;
     use super::{failed_step, session, step, stepped};
 
@@ -2701,11 +2701,6 @@ mod career_sets {
             );
         }
         assert!(career_dialog(true, Some("nope".into())).0.is_none());
-        assert_eq!(
-            room_addons(true, Some(std::ffi::OsStr::new("1"))).unwrap().len(),
-            2
-        );
-        assert!(room_addons(false, Some(std::ffi::OsStr::new("1"))).is_none());
     }
 
     #[test]
@@ -2973,20 +2968,5 @@ mod career_sets {
             "another member's problem warns"
         );
         assert!(fixture("terms-nope").is_none());
-    }
-
-    #[test]
-    fn a_career_rooms_addon_installs_updates_or_shows_it_is_in() {
-        let list = room_addons(true, Some(std::ffi::OsStr::new("1"))).unwrap();
-        let addon = &list[0];
-        assert!(matches!(addon_action(addon, None), AddonAction::Install(_)));
-        assert!(matches!(
-            addon_action(addon, Some(&semver::Version::new(0, 0, 1))),
-            AddonAction::Update(_)
-        ));
-        assert_eq!(
-            addon_action(addon, Some(&semver::Version::new(0, 1, 0))),
-            AddonAction::Installed
-        );
     }
 }

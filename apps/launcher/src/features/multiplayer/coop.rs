@@ -3,7 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable, h_flex, v_flex};
+use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::online::multiplayer::types::Career;
@@ -48,6 +48,7 @@ impl Shell {
             .children(coop_about());
         v_flex()
             .gap(px(12.))
+            .child(self.coop_addons_banner(p, cx))
             .children(self.room_strip(Page::Coop, p, cx))
             .when(!elsewhere, |d| d.child(self.coop_actions(p, cx)))
             .child(about)
@@ -65,8 +66,98 @@ impl Shell {
                     .child(self.coop_list(elsewhere, p, cx))
                     .children(failed.map(Callout::error)),
             )
-            .children(self.room_addons_section(p, cx))
             .into_any_element()
+    }
+
+    /// The banner at the top of the Co-op page, which opens the Addon Browser on the addons that work in Co-op
+    /// careers.
+    fn coop_addons_banner(&self, p: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        let tint = p.tab_trial;
+        h_flex()
+            .id("coop-addons-banner")
+            .relative()
+            .flex_shrink_0()
+            .w_full()
+            .min_h(px(116.))
+            .px(px(24.))
+            .py(px(20.))
+            .gap(px(18.))
+            .items_center()
+            .rounded(px(10.))
+            .overflow_hidden()
+            .border_1()
+            .border_color(tint.opacity(0.35))
+            .bg(p.surface.blend(tint.opacity(0.14)))
+            .cursor_pointer()
+            .hover(move |s| {
+                s.bg(p.surface.blend(tint.opacity(0.2)))
+                    .border_color(tint.opacity(0.6))
+            })
+            .on_click(cx.listener(|this, _, _, cx| this.show_coop_addons(cx)))
+            .child(
+                div().absolute().top(px(-30.)).right(px(-18.)).child(
+                    Icon::new(IconName::Users)
+                        .size(px(170.))
+                        .text_color(tint.opacity(0.1)),
+                ),
+            )
+            .child(
+                div()
+                    .size(px(64.))
+                    .flex_shrink_0()
+                    .rounded(px(16.))
+                    .bg(tint.opacity(0.18))
+                    .border_1()
+                    .border_color(tint.opacity(0.4))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(Icon::new(IconName::Package).size(px(30.)).text_color(tint)),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(3.))
+                    .child(
+                        h_flex()
+                            .gap(px(6.))
+                            .items_center()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tint)
+                            .child(Icon::new(IconName::Users).size(px(13.)))
+                            .child(tr("CO-OP ADDONS")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(tr("Want to play Co-op with addons?")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(p.text_muted)
+                            .child(tr(
+                                "Addons marked Co-op work in Co-op careers, and your partner gets the same ones automatically.",
+                            )),
+                    ),
+            )
+            .child(
+                Button::new("coop-addons-browse")
+                    .primary()
+                    .h(px(38.))
+                    .px(px(16.))
+                    .flex_shrink_0()
+                    .icon(IconName::PackageSearch)
+                    .label(tr("Browse Co-op addons"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.show_coop_addons(cx);
+                    })),
+            )
     }
 
     /// The two ways into a co-op room that aren't a saved career: starting a new career, and joining a

@@ -22,6 +22,7 @@ fn version(v: &str, sha256: &str, size: u64) -> catalog::Version {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         platforms: Vec::new(),
         requires: Some(Vec::new()),
     }
@@ -43,6 +44,7 @@ fn listed(id: &str, name: &str, versions: Vec<catalog::Version>) -> Addon {
         publishers: Vec::new(),
         downloads: 0,
         downloads_30d: 0,
+        coop_only: false,
         stars: 0,
         level_content: false,
         trend: None,

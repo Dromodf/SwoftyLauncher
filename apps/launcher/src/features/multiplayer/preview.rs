@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 
 use serde_json::{Value, json};
-use swofty_core::catalog::{self, Addon};
 use swofty_core::online::multiplayer::client::state_of;
 use swofty_core::online::multiplayer::types::{
     Career, CareerKind, F1_2026_ADDON, MY_TEAM_EXISTING_ADDON, PROGRESSIVE_ADDON, RoomSummary, SessionState,
@@ -37,8 +36,6 @@ pub(super) const LIST_REFUSED_ENV: &str = "SWOFTY_CAREERS_REFUSED_PREVIEW";
 pub(super) const DIALOG_ENV: &str = "SWOFTY_CAREER_DIALOG_PREVIEW";
 /// Names one of [`EDITS`]: the career editor, open on the previewed career with id 4411 as it is drawn there.
 pub(super) const EDITS_ENV: &str = "SWOFTY_CAREER_EDITS_PREVIEW";
-/// Set to anything, the Co-op page lists two addons only career rooms use.
-pub(super) const ROOM_ADDONS_ENV: &str = "SWOFTY_ROOM_ADDONS_PREVIEW";
 
 /// The popups a debug build can open by name, as `SWOFTY_CAREER_DIALOG_PREVIEW=<name>`.
 pub(super) const DIALOGS: &[&str] = &[
@@ -248,21 +245,6 @@ pub(super) fn career_dialog(
         }
     };
     (Some(dialog), new, change)
-}
-
-/// The addons only career rooms list, for [`ROOM_ADDONS_ENV`] in a `debug` build.
-pub(super) fn room_addons(debug: bool, value: Option<&OsStr>) -> Option<Vec<Addon>> {
-    value.filter(|_| debug)?;
-    let version = |v: &str| json!({"version": v, "size": 4_200_000, "sha256": "ab".repeat(32), "url": "http://localhost/x"});
-    catalog::parse(
-        &json!({"addons": [
-            {"id": F1_2026_ADDON, "name": "Co-op F1 2026", "author": "Swofty",
-             "summary": "The 2026 season for careers played together.", "versions": [version("0.1.0")]},
-            {"id": "x.sharedwall", "name": "Shared Pit Wall", "author": "Swofty",
-             "summary": "One strategy screen for both drivers of a team.", "versions": [version("1.1.0")]},
-        ]})
-        .to_string(),
-    )
 }
 
 /// The sentence [`REFUSED_ENV`] or [`LIST_REFUSED_ENV`] holds, in a `debug` build.

@@ -21,7 +21,7 @@ use swofty_i18n::{tr, trf};
 
 use super::career::Careers;
 use super::career_edits::CareerEditor;
-use super::career_set::{NewCareer, RoomAddons, SetChange};
+use super::career_set::{NewCareer, SetChange};
 use super::fix::RoomFix;
 use super::model::{
     Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, is_coop_room, kept_form,
@@ -204,8 +204,6 @@ pub(crate) struct Multiplayer {
     pub(super) new_career: NewCareer,
     /// The Update addons popup's career and what the room server said of it.
     pub(super) set_change: SetChange,
-    /// The addons only career rooms list, which the Co-op page offers to install.
-    pub(super) room_addons: RoomAddons,
 }
 
 impl Multiplayer {
@@ -257,13 +255,6 @@ impl Multiplayer {
         if let Some(state) = &state {
             careers.saw(state);
         }
-        let mut room_addons = RoomAddons::default();
-        if let Some(list) = preview::room_addons(debug, std::env::var_os(preview::ROOM_ADDONS_ENV).as_deref())
-        {
-            room_addons.list = list;
-            room_addons.at = Some(Instant::now());
-            demo = true;
-        }
         Self {
             visible: false,
             refused: None,
@@ -304,7 +295,6 @@ impl Multiplayer {
             demo_marks,
             new_career: NewCareer::default(),
             set_change: SetChange::default(),
-            room_addons,
         }
     }
 
@@ -346,10 +336,9 @@ impl Multiplayer {
         }
     }
 
-    /// Reads the player's careers and the career rooms' addons again at once, as they press Refresh.
+    /// Reads the player's careers again at once, as they press Refresh.
     pub(crate) fn refresh_careers(&mut self) {
         self.careers.refresh();
-        self.room_addons.at = None;
     }
 
     /// Closes a popup nothing was asked of, as the player moves on from the page `left`. A room that is being
@@ -366,7 +355,6 @@ impl Multiplayer {
     /// Forgets the careers once the sign-in they were read for isn't the one signed in any more.
     pub(crate) fn follow_account(&mut self, token: Option<&str>) {
         self.careers.belongs_to(token);
-        self.room_addons.belongs_to(token);
     }
 
     /// Whether the room this launcher is in, or is opening, is a co-op room: what the room says once there is

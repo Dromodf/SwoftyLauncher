@@ -1,6 +1,6 @@
 //! The Co-op page's popups for a career's kind and addons: New career (its kind, then the addons the room server
-//! takes into its set), Update addons for a saved career, and the addons only career rooms list. What they say
-//! is worked out in [`super::career_set`].
+//! takes into its set) and Update addons for a saved career. What they say is worked out in
+//! [`super::career_set`].
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -8,22 +8,19 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_core::catalog;
 use swofty_core::online::multiplayer::client as diag;
 use swofty_core::online::multiplayer::types::{CareerKind, SetEntry, SetVerdict};
 use swofty_i18n::{tr, trf, trn};
 
 use super::career::{career_title, coop_room_name};
 use super::career_set::{
-    AddonAction, Checked, NewCareer, Rnd, Seasons, SetChange, addon_action, career_kind_line, cosmetic_line,
-    dropped_names, entry_line, kind_about, kind_blocked, kind_name, left_out_reason, listed_for_rooms,
-    read_offer, update_candidates,
+    Checked, NewCareer, Rnd, Seasons, SetChange, career_kind_line, cosmetic_line, dropped_names, entry_line,
+    kind_about, kind_blocked, kind_name, left_out_reason, read_offer, update_candidates,
 };
 use super::model::Start;
 use super::room_dialog::{dialog_card, dialog_close};
 use super::state::RoomDialog;
 use crate::shell::Shell;
-use crate::shell::notices::{self, Notification};
 use crate::ui::format::capitalised;
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
@@ -231,63 +228,6 @@ impl Shell {
                         s.rooms.careers.refresh();
                     }
                     Err(e) => change.error = Some(capitalised(&e)),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    /// Installs or updates the addon `id` from the career rooms' list, with fresh download links, off the UI
-    /// thread.
-    fn room_addon_install(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some(token) = self.room_token() else {
-            return;
-        };
-        let list = &mut self.rooms.room_addons;
-        if list.installing.is_some() {
-            return;
-        }
-        list.installing = Some(id.clone());
-        list.failed = None;
-        let store = self.store.clone();
-        cx.spawn(async move |this, cx| {
-            let asked = id.clone();
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let listed = listed_for_rooms(&store, &token);
-                    let launcher = swofty_core::updates::release::current_version();
-                    let addon = listed
-                        .iter()
-                        .find(|a| a.id == asked)
-                        .ok_or_else(|| tr("the room server no longer lists it").to_owned())?;
-                    let v = addon
-                        .offered(&launcher)
-                        .ok_or_else(|| tr("no version of it works with this launcher").to_owned())?;
-                    crate::app::app_log::note(&format!(
-                        "installing {} {} for career rooms",
-                        addon.id, v.version
-                    ));
-                    catalog::requires::install(&store, &listed, addon, v, &|_| {})
-                        .map(|done| done.last().map(|m| format!("{} {}", m.name, m.version)))
-                        .map_err(|e| e.to_string())
-                })
-                .await;
-            this.update(cx, |s, cx| {
-                s.rooms.room_addons.installing = None;
-                match result {
-                    Ok(done) => {
-                        s.reload(cx);
-                        let title = done.map_or_else(
-                            || tr("Installed").to_owned(),
-                            |name| trf!("Installed {name}", name = name),
-                        );
-                        notices::post(Notification::success(title), cx);
-                    }
-                    Err(e) => s.rooms.room_addons.failed = Some((id, capitalised(&e))),
                 }
                 cx.notify();
             })
@@ -659,103 +599,6 @@ impl Shell {
             .child(body)
             .children(change.error.clone().map(|e| Callout::error(e).title(tr("The room server refused the update"))))
             .child(self.career_foot(None, update, cx))
-    }
-
-    /// The addons only career rooms list, with a button to install each one. Nothing shows while there are
-    /// none, or the list didn't read.
-    pub(super) fn room_addons_section(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let list = &self.rooms.room_addons;
-        if list.list.is_empty() {
-            return None;
-        }
-        let rows = list.list.iter().enumerate().map(|(i, addon)| {
-            let have = self
-                .library
-                .addons
-                .iter()
-                .find(|m| m.manifest.id == addon.id)
-                .map(|m| m.manifest.version.clone());
-            let action = addon_action(addon, have.as_ref());
-            let installing = list.installing.as_deref() == Some(addon.id.as_str());
-            let (word, primary, enabled) = match &action {
-                AddonAction::Install(_) => (tr("Install"), true, true),
-                AddonAction::Update(_) => (tr("Update"), true, true),
-                AddonAction::Installed => (tr("Installed"), false, false),
-                AddonAction::Unavailable => (tr("Needs a newer launcher"), false, false),
-            };
-            let version = match (&action, &have) {
-                (AddonAction::Install(v) | AddonAction::Update(v), _) => Some(v.version.to_string()),
-                (_, Some(h)) => Some(h.to_string()),
-                _ => None,
-            };
-            let id = addon.id.clone();
-            let button = Button::new(SharedString::from(format!("coop-addon-{}", addon.id)))
-                .when(primary, |b| b.primary())
-                .when(!primary, |b| b.outline())
-                .h(px(32.))
-                .px(px(16.))
-                .label(word)
-                .loading(installing)
-                .disabled(!enabled || list.installing.is_some())
-                .on_click(cx.listener(move |this, _, _, cx| this.room_addon_install(id.clone(), cx)));
-            let failed = list
-                .failed
-                .as_ref()
-                .filter(|(id, _)| *id == addon.id)
-                .map(|(_, why)| div().text_size(px(12.)).text_color(p.error).child(why.clone()));
-            h_flex()
-                .px(px(16.))
-                .py(px(12.))
-                .gap(px(14.))
-                .items_center()
-                .when(i > 0, |d| d.border_t_1().border_color(p.border_variant))
-                .child(badge(IconName::Package, 36., p))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(2.))
-                        .child(
-                            h_flex()
-                                .gap(px(8.))
-                                .items_center()
-                                .child(
-                                    div()
-                                        .text_size(px(15.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .truncate()
-                                        .child(addon.name.clone()),
-                                )
-                                .children(version.map(Pill::new)),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(p.text_muted)
-                                .truncate()
-                                .child(addon.summary.clone()),
-                        )
-                        .children(failed),
-                )
-                .child(button)
-        });
-        Some(
-            v_flex()
-                .gap(px(8.))
-                .child(self.section_head(trf!("CO-OP ADDONS \u{00b7} {count}", count = list.list.len()), p))
-                .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
-                    "Addons only Co-op careers use. A career that needs one installs it by itself, and you can install them here first.",
-                )))
-                .child(
-                    v_flex()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(p.border)
-                        .overflow_hidden()
-                        .children(rows),
-                )
-                .into_any_element(),
-        )
     }
 
     fn career_head(

@@ -462,32 +462,6 @@ impl Multiplayer {
         .detach();
     }
 
-    /// Reads the addons only career rooms list for this account off the UI thread, for the Co-op page to offer.
-    pub(super) fn poll_room_addons<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
-        let (m, needs) = host.split();
-        let Some(token) = needs.token.map(str::to_owned) else {
-            return;
-        };
-        m.room_addons.belongs_to(Some(&token));
-        m.room_addons.reading = true;
-        let asked = token.clone();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { diag::room_addons(&token) })
-                .await;
-            this.update(cx, |host, cx| {
-                let list = &mut host.split().0.room_addons;
-                if list.account.as_deref() == Some(asked.as_str()) {
-                    list.took(result, Instant::now());
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     /// Deletes the saved career with `id` off the UI thread. The room server refuses anyone but the player who
     /// started it, and the page shows why, while the account that asked is still the one signed in.
     pub(super) fn delete_career<H: Host<Self>>(host: &mut H, id: String, cx: &mut Context<H>) {
@@ -744,10 +718,6 @@ impl Multiplayer {
         let (m, needs) = <H as Host<Self>>::split(host);
         if needs.coop && m.careers.due(now) {
             Self::poll_careers(host, cx);
-        }
-        let (m, needs) = <H as Host<Self>>::split(host);
-        if needs.coop && m.careers.available() && m.room_addons.due(now) {
-            Self::poll_room_addons(host, cx);
         }
         let m = <H as Host<Self>>::split(host).0;
         if m.session.is_none() && m.lobby.print_due() {

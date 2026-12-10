@@ -247,6 +247,11 @@ impl CareerKind {
         out
     }
 
+    /// Whether `id` is an addon some kind of career brings along by itself.
+    pub fn brought(id: &str) -> bool {
+        Self::ALL.iter().any(|k| k.addons().contains(&id))
+    }
+
     /// The content every player of a career of this kind must own.
     pub fn needs(self) -> Option<&'static str> {
         (self == Self::F12026).then_some(F1_2026)
