@@ -37,10 +37,12 @@ struct State {
 constinit State states[MAX_PLANS];
 constinit size_t state_count = 0;
 
+// One instruction the plan writes: a listed accessor at its resolved site, or one a scan found (its site name is the
+// scan's).
 struct Pending {
     uint64_t at = 0;
+    cap::Accessor accessor;
     cap::Patch patch;
-    const char *site = nullptr;
 };
 
 const State *state_of(const cap::Plan &p)
@@ -166,8 +168,10 @@ bool apply(const cap::Plan &p)
         cap::Decoded d;
         if (!decode(w.site, d))
             return refuse(p, a.site, "does not decode");
-        pending.push_back({w.site, {}, a.site});
+        pending.push_back({w.site, a, {}});
     }
+    // A plan's scans add their confirmed hits here, as Field::rip accessors of old value owner offset, before anything
+    // is allocated or written (lanes/COMMON.md "Shared mechanisms" item 5).
     uint64_t block = 0;
     if (image) {
         block = allocate_near(l.size);
@@ -175,15 +179,15 @@ bool apply(const cap::Plan &p)
             return refuse(p, nullptr, "no free block within rip-relative reach of the image");
     }
     w.block = block;
-    for (size_t i = 0; i < p.accessors.size(); i++) {
+    for (Pending &x : pending) {
         cap::Decoded d;
-        decode(pending[i].at, d);
-        w.site = pending[i].at;
-        pending[i].patch = cap::patch(p, l, p.accessors[i], d, w);
-        if (!pending[i].patch.ok) {
+        decode(x.at, d);
+        w.site = x.at;
+        x.patch = cap::patch(p, l, x.accessor, d, w);
+        if (!x.patch.ok) {
             if (block)
                 VirtualFree(reinterpret_cast<void *>(block), 0, MEM_RELEASE);
-            return refuse(p, pending[i].site, pending[i].patch.error);
+            return refuse(p, x.accessor.site, x.patch.error);
         }
     }
     if (image)
@@ -193,17 +197,18 @@ bool apply(const cap::Plan &p)
     size_t written = 0, counts[4] = {};
     for (size_t i = 0; i < pending.size(); i++) {
         const cap::Patch &x = pending[i].patch;
+        const char *site = pending[i].accessor.site;
         if (!write_code(pending[i].at + x.offset, x.bytes, x.size)) {
             unsigned long long at = pending[i].at;
-            swofty::log("[cap] %s: %s at 0x%llx could not be written after %zu others; the game is half patched", p.name,
-                        pending[i].site, at, written);
+            swofty::log("[cap] %s: %s at 0x%llx could not be written after %zu others; the game is half patched", p.name, site,
+                        at, written);
             return false;
         }
         written++;
-        counts[size_t(p.accessors[i].field)]++;
+        counts[size_t(pending[i].accessor.field)]++;
         if (i < LOGGED_PATCHES) {
             unsigned long long at = pending[i].at, from = x.from, to = x.to;
-            swofty::log("[cap] %s: %s at 0x%llx: 0x%llx -> 0x%llx", p.name, pending[i].site, at, from, to);
+            swofty::log("[cap] %s: %s at 0x%llx: 0x%llx -> 0x%llx", p.name, site, at, from, to);
         }
     }
     states[state_count++] = {&p, l, block};
