@@ -140,6 +140,22 @@ mod tests {
     }
 
     #[test]
+    fn platform_names_match_the_package_and_ipc_reference() {
+        for (platform, name) in [
+            (Platform::LinuxX86_64, "linux-x86_64"),
+            (Platform::LinuxAarch64, "linux-aarch64"),
+            (Platform::WindowsX86_64, "windows-x86_64"),
+            (Platform::WindowsAarch64, "windows-aarch64"),
+        ] {
+            assert_eq!(serde_json::to_value(platform).unwrap(), name);
+            assert_eq!(
+                serde_json::from_value::<Platform>(serde_json::json!(name)).unwrap(),
+                platform
+            );
+        }
+    }
+
+    #[test]
     fn published_catalog_matches_the_installer_contract() {
         let embedded = include_bytes!("../../../../docs/public/standalone-tools/v1.json");
         assert!(catalog::Catalog::parse(embedded).is_ok());

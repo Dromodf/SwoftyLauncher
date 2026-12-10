@@ -104,6 +104,7 @@ impl Shell {
                 vec![Link::new(Page::Settings, None), Link::new(Page::Tools, None)],
                 2,
             ),
+            _ => return None,
         };
         let (inline, more) = split_overflow(links, fixed, (layout_width - 140.).max(300.));
         let split = (tab == Some(Tab::Library) && inline.len() + more.len() > fixed).then_some(fixed);

@@ -11,8 +11,10 @@ use crate::{Result, io_err};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Platform {
+    #[serde(rename = "linux-x86_64")]
     LinuxX86_64,
     LinuxAarch64,
+    #[serde(rename = "windows-x86_64")]
     WindowsX86_64,
     WindowsAarch64,
 }
