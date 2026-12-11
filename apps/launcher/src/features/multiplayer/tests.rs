@@ -1025,9 +1025,14 @@ mod room_fit {
 
     use swofty_core::online::multiplayer::matching::{Blocker, Unlisted};
 
-    use super::super::fix::{ADDONS_MISSING, FixFailure, FixView, RoomFix, SETTLE, missing_addons, patch};
+    use swofty_core::online::multiplayer::types::LaunchAsk;
+
+    use super::super::fix::{
+        ADDONS_MISSING, ASK_WAIT, FixFailure, FixView, Handed, NAMED_ASK_WAIT, RoomFix, SETTLE,
+        missing_addons, patch,
+    };
     use super::super::model::{Fit, Mark, OwnPrint, StepCard, join_steps, room_fit, room_tiles};
-    use super::{room, stepped};
+    use super::{room, session, stepped};
 
     fn sha(c: char) -> String {
         c.to_string().repeat(64)
@@ -1225,9 +1230,9 @@ mod room_fit {
         let t0 = Instant::now();
         let mut fix = RoomFix::default();
         let host = print("sha256:h1");
-        assert!(!fix.holds(None, t0), "an older module sends no host print");
+        assert!(!fix.holds(None, None, t0), "an older module sends no host print");
         assert!(!fix.due(None, false));
-        assert!(fix.holds(Some(host.digest.as_str()), t0));
+        assert!(fix.holds(Some(host.digest.as_str()), None, t0));
         assert!(fix.due(Some(host.digest.as_str()), false));
         assert!(
             !fix.due(Some(host.digest.as_str()), true),
@@ -1254,7 +1259,7 @@ mod room_fit {
             )),
             t0,
         );
-        assert!(fix.holds(Some(host.digest.as_str()), t0 + SETTLE));
+        assert!(fix.holds(Some(host.digest.as_str()), None, t0 + SETTLE));
         assert!(
             !fix.due(Some(host.digest.as_str()), false),
             "a failure waits for Retry"
@@ -1269,18 +1274,122 @@ mod room_fit {
         assert!(!fix.retry());
         assert!(fix.due(Some(host.digest.as_str()), false));
         fix.begin(&host.digest);
-        fix.finish(Ok(()), t0);
+        fix.finish(Ok(Handed::default()), t0);
         assert!(
-            fix.holds(Some(host.digest.as_str()), t0),
+            fix.holds(Some(host.digest.as_str()), None, t0),
             "the session takes the room profile first"
         );
-        assert!(!fix.holds(Some(host.digest.as_str()), t0 + SETTLE));
+        assert!(!fix.holds(Some(host.digest.as_str()), None, t0 + SETTLE));
         assert!(
-            fix.holds(Some("sha256:h2"), t0 + Duration::from_secs(5)),
+            fix.holds(Some("sha256:h2"), None, t0 + Duration::from_secs(5)),
             "the host changed"
         );
         assert!(fix.due(Some("sha256:h2"), false));
         assert_eq!(fix.view(), None, "nothing to show once it is done");
+    }
+
+    fn ask(seq: u32, local: Option<&str>) -> LaunchAsk {
+        LaunchAsk {
+            seq,
+            row_ids: None,
+            id_addons: 0,
+            setting_addons: 0,
+            restart: true,
+            why: String::new(),
+            direct_start: String::new(),
+            profile: None,
+            local: local.map(str::to_owned),
+        }
+    }
+
+    fn matched(digest: &str, handed: Handed, at: Instant) -> RoomFix {
+        let mut fix = RoomFix::default();
+        fix.begin(digest);
+        fix.finish(Ok(handed), at);
+        fix
+    }
+
+    #[test]
+    fn a_joiners_launch_waits_for_the_match_once_the_session_has_the_hosts_print() {
+        let t0 = Instant::now();
+        let fix = RoomFix::default();
+        let joiner = session(Phase::Connecting("joining".into()), false);
+        let host = print("sha256:h1");
+        assert!(
+            fix.waits(&joiner, Some(&host), &ask(1, None), t0),
+            "the ask the session made with the host's print waits for the match"
+        );
+        assert!(!fix.waits(&joiner, None, &ask(1, None), t0), "no host print yet");
+        let hosting = session(Phase::Connecting("creating".into()), true);
+        assert!(
+            !fix.waits(&hosting, Some(&host), &ask(1, None), t0),
+            "the host matches nobody"
+        );
+        let fix = matched(&host.digest, Handed::default(), t0);
+        assert!(!fix.waits(&joiner, Some(&host), &ask(1, None), t0 + SETTLE));
+        assert!(
+            fix.waits(&joiner, Some(&print("sha256:h2")), &ask(1, None), t0 + SETTLE),
+            "a match for another host print doesn't count"
+        );
+    }
+
+    #[test]
+    fn the_launch_after_the_match_waits_for_an_ask_from_the_room_profiles_fingerprint() {
+        let t0 = Instant::now();
+        let host = print("sha256:h1");
+        let key = Some(host.digest.as_str());
+        let handed = Handed {
+            print: "room".into(),
+            out: Some(4),
+        };
+        let mut fix = matched(&host.digest, handed, t0);
+        let before = ask(4, Some("library"));
+        assert!(fix.holds(key, Some(&before), t0 + SETTLE));
+        assert!(fix.holds(key, Some(&before), t0 + NAMED_ASK_WAIT - Duration::from_millis(1)));
+        assert!(
+            !fix.holds(key, Some(&before), t0 + NAMED_ASK_WAIT),
+            "it can't wait forever on a session that never asks again"
+        );
+        let after = ask(5, Some("room"));
+        assert!(
+            fix.holds(key, Some(&after), t0),
+            "the session takes the room profile first"
+        );
+        assert!(!fix.holds(key, Some(&after), t0 + SETTLE));
+        fix.took();
+        assert!(
+            !fix.holds(key, Some(&ask(6, Some("game"))), t0 + SETTLE),
+            "a later ask comes from the game the launch started"
+        );
+    }
+
+    #[test]
+    fn an_ask_that_names_no_fingerprint_waits_a_while_for_the_session_to_ask_again() {
+        let t0 = Instant::now();
+        let host = print("sha256:h1");
+        let key = Some(host.digest.as_str());
+        let handed = Handed {
+            print: "room".into(),
+            out: Some(4),
+        };
+        let fix = matched(&host.digest, handed, t0);
+        assert!(
+            fix.holds(key, Some(&ask(4, None)), t0 + SETTLE),
+            "the ask out during the match"
+        );
+        assert!(
+            !fix.holds(key, Some(&ask(4, None)), t0 + ASK_WAIT),
+            "nothing changed for it to ask again"
+        );
+        assert!(
+            !fix.holds(key, Some(&ask(5, None)), t0 + SETTLE),
+            "asked again after the match"
+        );
+        let fix = matched(&host.digest, Handed::default(), t0);
+        assert!(
+            !fix.holds(key, Some(&ask(1, None)), t0 + SETTLE),
+            "no ask was out during the match"
+        );
     }
 
     #[test]
@@ -2886,6 +2995,7 @@ mod career_sets {
             why: String::new(),
             direct_start: String::new(),
             profile: Some(set(2)),
+            local: None,
         });
         assert_eq!(
             target(Some(&asked), Some(&print)).unwrap().key(),

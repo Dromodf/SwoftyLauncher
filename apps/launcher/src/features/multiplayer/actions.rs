@@ -775,7 +775,7 @@ impl Multiplayer {
         };
         m.host_print = session.host_print();
         let launched = m.game.launching || needs.running;
-        let target = fix::target(m.state.as_ref(), m.host_print.as_ref());
+        let target = fix::target(Some(&session.state()), m.host_print.as_ref());
         let key = target.as_ref().map(fix::Target::key);
         if !m.fix.due(key.as_deref(), launched) {
             return;
@@ -847,10 +847,15 @@ impl Multiplayer {
                         for line in &lines {
                             diag::line(format!("launcher: {line}"));
                         }
-                        if let Some(session) = &m.session {
+                        let out = m.session.as_ref().and_then(|session| {
+                            let out = session.state().launch.map(|a| a.seq);
                             session.update_local(&local);
-                        }
-                        Ok(())
+                            out
+                        });
+                        Ok(fix::Handed {
+                            print: local.fingerprint.digest.clone(),
+                            out,
+                        })
                     }
                     Err(why) => {
                         diag::line(format!("launcher: couldn't build the room's addons: {why}"));
@@ -985,7 +990,9 @@ impl Multiplayer {
         let Some(withdrawn) = m.game.withdraw(m.session.as_ref(), m.leaving) else {
             return;
         };
-        diag::line("launch: the session no longer asks for F1 25; the room's Play is cancelled");
+        diag::line(
+            "launch: the session no longer asks for this launch of F1 25; the room's Play is cancelled",
+        );
         match withdrawn {
             Withdrawn::Checks => <H as Host<Launching>>::split(host).0.play_pending.cancel(),
             Withdrawn::Prompt if window.has_active_dialog(cx) => window.close_dialog(cx),
@@ -995,7 +1002,8 @@ impl Multiplayer {
     }
 
     /// Starts F1 25 for the room when the session asks, the game is closed and the launcher has put the
-    /// game folder back.
+    /// game folder back. The session's state and the host's print are read afresh, so an ask that comes with
+    /// the host's addons waits for their match ([`fix::RoomFix::waits`]).
     pub(super) fn launch<H: Host<Self> + PromptHost<Launching>>(
         host: &mut H,
         window: &mut Window,
@@ -1005,19 +1013,20 @@ impl Multiplayer {
         let Some(session) = &m.session else {
             return;
         };
-        let key = fix::target(m.state.as_ref(), m.host_print.as_ref()).map(|t| t.key());
-        if m.fix.holds(key.as_deref(), Instant::now()) {
-            return;
-        }
         let Some(ask) = m.game.due(session, needs.busy || needs.running) else {
             return;
         };
+        let (state, print) = (session.state(), session.host_print());
+        if m.fix.waits(&state, print.as_ref(), &ask, Instant::now()) {
+            return;
+        }
         if let Some(dir) = needs.game_dir {
             diag::forget_status(dir);
         }
         let Some(mut room) = m.game.begin(session, ask, &needs.store.root) else {
             return;
         };
+        m.fix.took();
         if let Some(built) = m.played.built() {
             room.profile = Some(built.to_owned());
         }

@@ -8,7 +8,8 @@ use swofty_core::online::multiplayer::matching::{
     self, Blocker, CAREER_PROFILE, Own, Progress, ROOM_PROFILE, Unlisted,
 };
 use swofty_core::online::multiplayer::types::{
-    CareerKind, CareerProfile, CareerTerms, FixStep, HostPrint, Phase, SessionState, StepProblem, StepState,
+    CareerKind, CareerProfile, CareerTerms, FixStep, HostPrint, LaunchAsk, Phase, SessionState, StepProblem,
+    StepState,
 };
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf, trn};
@@ -25,11 +26,30 @@ pub(crate) struct RoomFix {
     pub(super) failed: Option<FixFailure>,
     pub(super) done: bool,
     pub(super) finished_at: Option<Instant>,
+    /// What the match that finished gave the session.
+    pub(super) handed: Option<Handed>,
+}
+
+/// What a finished match gave the session: the digest of the fingerprint it made, and the seq of the launch ask
+/// the session had out before it got that fingerprint.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Handed {
+    pub(crate) print: String,
+    pub(crate) out: Option<u32>,
 }
 
 /// How long the room launch waits after the match for the session to take the room profile's fingerprint, so
 /// its launch ask lends the host's ids for the addons just installed.
 pub(crate) const SETTLE: Duration = Duration::from_secs(1);
+
+/// How long after the match the room launch waits for the session to ask again when its ask doesn't say which
+/// fingerprint it is from: such a module asks again only when what it lends changes, so past this the launch takes
+/// the ask it has.
+pub(crate) const ASK_WAIT: Duration = Duration::from_secs(6);
+
+/// How long after the match the room launch waits for an ask from the fingerprint the match gave the session
+/// while the session's ask names another one.
+pub(crate) const NAMED_ASK_WAIT: Duration = Duration::from_secs(30);
 
 /// The problem code of an addons step that waits for addons the player has to add to the Library.
 pub(crate) const ADDONS_MISSING: &str = "addons_missing";
@@ -155,13 +175,50 @@ pub(crate) enum FixView {
 }
 
 impl RoomFix {
-    /// Whether the room launch waits at `now` for the target with `key` ([`Target::key`]): the profile isn't
-    /// built for it, or was built less than [`SETTLE`] ago.
-    pub(crate) fn holds(&self, key: Option<&str>, now: Instant) -> bool {
-        let settled = self
+    /// Whether the room launch waits at `now` for the target with `key` ([`Target::key`]) before it takes up
+    /// `ask`: the profile isn't built for it, was built less than [`SETTLE`] ago, or `ask` is one the session made
+    /// before the match gave it the room profile's fingerprint ([`RoomFix::ask_wait`]).
+    pub(crate) fn holds(&self, key: Option<&str>, ask: Option<&LaunchAsk>, now: Instant) -> bool {
+        let Some(key) = key else {
+            return false;
+        };
+        let built = self.done && self.for_digest.as_deref() == Some(key);
+        let Some(since) = self
             .finished_at
-            .is_some_and(|at| now.saturating_duration_since(at) >= SETTLE);
-        key.is_some_and(|k| !(self.done && settled && self.for_digest.as_deref() == Some(k)))
+            .filter(|_| built)
+            .map(|at| now.saturating_duration_since(at))
+        else {
+            return true;
+        };
+        since < SETTLE
+            || ask
+                .and_then(|a| self.ask_wait(a))
+                .is_some_and(|wait| since < wait)
+    }
+
+    /// Whether the room launch waits at `now` before it takes up `ask`, with the session's `state` and the host's
+    /// print as the session has them now ([`RoomFix::holds`] for their [`target`]).
+    pub(crate) fn waits(
+        &self,
+        state: &SessionState,
+        host_print: Option<&HostPrint>,
+        ask: &LaunchAsk,
+        now: Instant,
+    ) -> bool {
+        let key = target(Some(state), host_print).map(|t| t.key());
+        self.holds(key.as_deref(), Some(ask), now)
+    }
+
+    /// How long after the match the room launch waits while `ask` comes from the fingerprint the session had
+    /// before the match: it names another fingerprint than the match gave the session ([`NAMED_ASK_WAIT`]), or,
+    /// from a module that names none, it is the ask that was out then ([`ASK_WAIT`]). `None` for an ask from the
+    /// match's fingerprint.
+    fn ask_wait(&self, ask: &LaunchAsk) -> Option<Duration> {
+        let handed = self.handed.as_ref()?;
+        match &ask.local {
+            Some(local) => (*local != handed.print).then_some(NAMED_ASK_WAIT),
+            None => (handed.out == Some(ask.seq)).then_some(ASK_WAIT),
+        }
     }
 
     /// Whether a match should start for the target with `key`: one isn't running or failed, it isn't for this
@@ -182,16 +239,26 @@ impl RoomFix {
         self.failed = None;
         self.done = false;
         self.finished_at = None;
+        self.handed = None;
         progress
     }
 
-    pub(crate) fn finish(&mut self, result: Result<(), FixFailure>, now: Instant) {
+    pub(crate) fn finish(&mut self, result: Result<Handed, FixFailure>, now: Instant) {
         self.running = None;
         self.finished_at = Some(now);
         match result {
-            Ok(()) => self.done = true,
+            Ok(handed) => {
+                self.done = true;
+                self.handed = Some(handed);
+            }
             Err(why) => self.failed = Some(why),
         }
+    }
+
+    /// The room launch took up an ask after the match: later asks come from the game it started, not from the
+    /// fingerprint the session had before the match.
+    pub(crate) fn took(&mut self) {
+        self.handed = None;
     }
 
     /// Clears a failure so the match runs again. True when there was one.
